@@ -1129,6 +1129,17 @@ mcub_info:
   custom_text_error: "<b>Помилка у форматуванні:</b> {error}"
   error_see_logs: "{warning} <b>Помилка, дивись логи</b>"
 security_chats:
+  view_module: Групи модулів
+  view_sudo: SUDO
+  view_admin: ADMIN
+  view_group: Група
+  view_members: Учасники
+  view_permissions: Надані дозволи
+  view_delete: Видалити
+  view_no_groups: Груп модулів немає
+  view_no_members: Учасників немає
+  view_no_permissions: Дозволів немає
+  view_auto: автоматично
   not_owner: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Тільки власник може використовувати цю команду.'
   usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.trust</code> / <code>.untrust</code> (реплай, @username або ID)'
   sec_user_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача додано до списку довірених.</b>'
@@ -1254,7 +1265,6 @@ security_chats:
     <code>.sgroup remove mygroup @user</code> — видалити; можна відповіддю на повідомлення
     <code>.sgroup grant mygroup inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>
     <code>.sgroup grant mygroup command:userbot:ping</code> — надати право на команду
-    <blockquote>Команда .sgroup принимает аргументы. Примеры: <code>.sgroup create имя</code>, <code>.sgroup add имя @user</code>, <code>.sgroup grant имя inline:whisper</code>.</blockquote>
   sgroup_created: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Групу доступу <b>{name}</b> створено.'
   sgroup_deleted: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Групу доступу <b>{name}</b> видалено.'
   sgroup_already_exists: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Група <b>{name}</b> вже існує.'

@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
+import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -174,6 +177,49 @@ class SecurityChatRules:
         return not (self.allowed_chats or self.ignored_chats or self.blacklisted_users)
 
 
+_COMMAND_REGISTRIES = {
+    "guest": ("guest_handler", "guest_handler_owners"),
+    "inline": ("inline_handlers", "inline_handlers_owners"),
+    "bot": ("bot_command_handlers", "bot_command_owners"),
+    "userbot": ("command_handlers", "command_owners"),
+}
+
+
+def _owns_target(kernel, owner, target):
+    namespace, _, name = target.partition(":")
+    if not owner or namespace not in _COMMAND_REGISTRIES or not name or "*" in name:
+        return False
+    handlers, owners = _COMMAND_REGISTRIES[namespace]
+    return (getattr(kernel, owners, {}).get(name) == owner
+            and name in getattr(kernel, handlers, {}))
+
+
+async def _sync_module_group(kernel, owner: str, name: str) -> str:
+    if not owner or not isinstance(name, str) or not re.fullmatch(r"[\w-]{1,64}", name):
+        raise ValueError("Expected a group name of 1–64 letters, digits, underscores or hyphens")
+    name = name.lower()
+    security = kernel.security
+    async with security._group_sync_lock:
+        db = kernel.db
+        raw = await db.db_get(security.DB_MOD, security.DB_KEY_GROUPS)
+        groups = json.loads(raw) if raw is not None else {}
+        group = groups.setdefault(name, {"module": owner, "users": [], "permissions": []})
+        if group.get("module") != owner:
+            raise ValueError(f"Security group {name!r} already belongs to another owner")
+        rules = [r for r in group["permissions"] if not r.get("module_generated")]
+        for namespace, (_, owners) in _COMMAND_REGISTRIES.items():
+            for cmd in sorted(getattr(kernel, owners, {})):
+                target = f"{namespace}:{cmd}"
+                if _owns_target(kernel, owner, target):
+                    rule = {"type": "command", "target": target, "allow": "all"}
+                    if rule not in rules:
+                        rules.append({**rule, "module_generated": True})
+        group["permissions"] = rules
+        await db.db_set(security.DB_MOD, security.DB_KEY_GROUPS, json.dumps(groups))
+        security.invalidate_cache()
+    return name
+
+
 class SecurityChats:
     """Unified security authority for chats, users, groups and action permissions."""
 
@@ -186,6 +232,7 @@ class SecurityChats:
     DB_MOD = "security"
 
     def __init__(self, kernel: Any | None = None) -> None:
+        self._group_sync_lock = asyncio.Lock()
         self.kernel = kernel
         self.logger = getattr(kernel, "logger", None) or logging.getLogger(__name__)
         self.default = DEFAULT_PERMISSIONS
@@ -412,6 +459,10 @@ class SecurityChats:
                     for r in gdata.get("permissions", []):
                         pattern = r.get("target")
                         if not isinstance(pattern, str) or not pattern:
+                            continue
+                        if r.get("module_generated") and not _owns_target(
+                            self.kernel, gdata.get("module"), pattern
+                        ):
                             continue
                         # Older group grants stored bare userbot command names.
                         if call_type == "command" and ":" not in pattern and pattern != "*":

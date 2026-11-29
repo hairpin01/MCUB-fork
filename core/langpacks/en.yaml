@@ -1271,6 +1271,17 @@ mcub_info:
   custom_text_error: "<b>Error in custom text format:</b> {error}"
   error_see_logs: "{warning} <b>Error, see logs</b>"
 security_chats:
+  view_module: Module group
+  view_sudo: SUDO
+  view_admin: ADMIN
+  view_group: Group
+  view_members: Members
+  view_permissions: Granted permissions
+  view_delete: Delete
+  view_no_groups: No module groups
+  view_no_members: No members
+  view_no_permissions: No permissions
+  view_auto: automatic
   not_owner: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Only the owner can use this command.'
   usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trust</code> / <code>.untrust</code> (reply, @username or ID)'
   sec_user_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User added to trusted list.</b>'
@@ -1394,7 +1405,6 @@ security_chats:
     <code>.sgroup remove mygroup @user</code> — remove a user; replying also works
     <code>.sgroup grant mygroup inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>
     <code>.sgroup grant mygroup command:userbot:ping</code> — grant a command permission
-    <blockquote>The .sgroup command takes arguments. Examples: <code>.sgroup create name</code>, <code>.sgroup add name</code> by replying, or <code>.sgroup add name @user</code>, <code>.sgroup grant name inline:whisper</code>.</blockquote>
   sgroup_created: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access group <b>{name}</b> created.'
   sgroup_deleted: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access group <b>{name}</b> deleted.'
   sgroup_already_exists: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Group <b>{name}</b> already exists.'

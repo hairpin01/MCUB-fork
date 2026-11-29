@@ -56,6 +56,100 @@ class SecurityModule(ModuleBase):
         if sec and hasattr(sec, "invalidate_cache"):
             sec.invalidate_cache()
 
+    _ROLE_KEYS = {"sudo": DB_KEY_SUDO, "admin": DB_KEY_ADMIN}
+
+    def _security_details(self, heading, rows, empty):
+        body = ("<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>"
+                if rows else escape(self.strings[empty]))
+        return f"<details><summary>{escape(self.strings[heading])}</summary>{body}</details>"
+
+    async def _security_view(self, page="module", name=None):
+        groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+        manual = sorted(n for n, g in groups.items() if not g.get("module"))
+        choices = [self.Button.inline(n, self._security_page, args=("group", n)) for n in manual]
+        buttons = [choices[i:i + 3] for i in range(0, len(choices), 3)]
+        buttons.append([self.Button.inline(self.strings[f"view_{key}"], self._security_page,
+                                           args=(key,), style="danger" if key in self._ROLE_KEYS else "primary")
+                        for key in ("module", "sudo", "admin")])
+        if page == "group" and name not in manual:
+            page, name = "module", None
+
+        def delete(group, owner, field, value):
+            return self.Button.rich.inline(self.strings["view_delete"], self._security_delete,
+                                          args=(page, group, owner, field, value), style="danger", html_tag=True)
+
+        async def members(users, group=None, owner=None):
+            rows = []
+            for uid in users:
+                label = str(uid)
+                try:
+                    entity = await self.client.get_entity(int(uid))
+                    display = " ".join(filter(None, (entity.first_name, entity.last_name)))
+                    if display:
+                        label = f"{display} ({uid})"
+                except Exception:
+                    pass  # The ID remains usable when Telegram cannot resolve a name.
+                link = f'<a href="tg://user?id={escape(str(uid))}">{escape(label)}</a>'
+                rows.append(f'{link} {delete(group, owner, "users", uid)}')
+            return self._security_details("view_members", rows, "view_no_members")
+
+        if page in self._ROLE_KEYS:
+            users = await self._db_get_json(self._ROLE_KEYS[page], [])
+            header = f'<aside><b>{escape(self.strings[f"view_{page}"])}</b></aside><hr/>'
+            return header + await members(users), buttons
+
+        blocks = []
+        selected = [name] if page == "group" else sorted(n for n, g in groups.items() if g.get("module"))
+        for group in selected:
+            record = groups[group]
+            owner = record.get("module")
+            header = f'<aside><b>{escape(self.strings["view_group"])}:</b> <code>{escape(group)}</code></aside>'
+            rules = []
+            for rule in record.get("permissions", []):
+                target = escape(str(rule.get("target", "")))
+                auto = f' ({escape(self.strings["view_auto"])})' if rule.get("module_generated") else ""
+                rules.append(f'<code>{target}</code>{auto} {delete(group, owner, "permissions", rule)}')
+            blocks.append(header + "<hr/>" + await members(record.get("users", []), group, owner)
+                          + self._security_details("view_permissions", rules, "view_no_permissions"))
+        return "<hr/>".join(blocks) or escape(self.strings["view_no_groups"]), buttons
+
+    @command("security", doc_ru=".security", doc_en=".security")
+    async def cmd_security(self, event: Event) -> None:
+        if not await self.kernel.is_sudo(event.sender_id):
+            await self.answer(event, self.strings["not_owner"], as_html=True)
+            return
+        text, buttons = await self._security_view()
+        await self.subinline.rich_form(event.chat_id, text, buttons=buttons)
+
+    @callback
+    async def _security_page(self, call: InlineMessage, page: str, name=None) -> None:
+        if not await self.kernel.is_sudo(call.sender_id):
+            await call.answer()
+            return
+        text, buttons = await self._security_view(page, name)
+        await call.edit_rich(text, buttons=buttons)
+
+    @callback
+    async def _security_delete(self, call: InlineMessage, page, name, owner, field, value) -> None:
+        if not await self.kernel.is_sudo(call.sender_id):
+            await call.answer()
+            return
+        if page in self._ROLE_KEYS and field == "users":
+            key = self._ROLE_KEYS[page]
+            data = items = await self._db_get_json(key, [])
+        elif page in ("module", "group") and field in ("users", "permissions"):
+            key = self.DB_KEY_GROUPS
+            data = await self._db_get_json(key, {})
+            record = data.get(name, {})
+            items = record.get(field, []) if record.get("module") == owner else []
+        else:
+            await call.answer()
+            return
+        if value in items:
+            items.remove(value)
+            await self._db_set_json(key, data)
+        await self._security_page(call, page, name)
+
     async def _resolve_user(self, event: Event, index=0) -> int | None:
         if event.is_reply:
             reply = await event.get_reply_message()
@@ -412,7 +506,7 @@ class SecurityModule(ModuleBase):
     @command("sgroup", doc_ru=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant <group> <rule>]", doc_en=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant <group> <rule>]")
     async def cmd_sgroup(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
-        if hasattr(self.kernel, "is_admin_async") and not await self.kernel.is_admin_async(sender_id):
+        if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
             return
 

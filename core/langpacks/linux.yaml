@@ -1174,6 +1174,17 @@ mcub_info:
   error_see_logs: "{warning} <b>[STDERR] - tail -f /var/log/mcub.log</b>"
 
 security_chats:
+  view_module: Module group
+  view_sudo: SUDO
+  view_admin: ADMIN
+  view_group: Group
+  view_members: Members
+  view_permissions: Granted permissions
+  view_delete: Delete
+  view_no_groups: No module groups
+  view_no_members: No members
+  view_no_permissions: No permissions
+  view_auto: automatic
   not_owner: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> "EPERM: root only"'
   usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trust</code> / <code>.untrust</code> (reply, @username or UID)'
   sec_user_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>usermod -aG sudoers - done.</b>'
@@ -1309,7 +1320,6 @@ Without it they must include the owner's <code>@username</code> suffix."
     <code>.sgroup remove mygroup @user</code> — remove; reply to the user also works
     <code>.sgroup grant mygroup inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>
     <code>.sgroup grant mygroup command:userbot:ping</code> — grant command permission
-    <blockquote>The .sgroup command takes arguments. Examples: <code>.sgroup create name</code>, <code>.sgroup add name</code> by replying, or <code>.sgroup add name @user</code>, <code>.sgroup grant name inline:whisper</code>.</blockquote>
   sgroup_created: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> "groupadd {name} - done."'
   sgroup_deleted: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> "groupdel {name} - done."'
   sgroup_already_exists: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> "EEXIST: group <b>{name}</b> already exists."'

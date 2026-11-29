@@ -243,6 +243,7 @@ class ModuleKernelProxy:
     _LOCAL_NAMES = frozenset(
         {
             "module_name",
+            "ensure_security_group",
             "register",
             "is_protected",
             "lookup_module",
@@ -282,6 +283,18 @@ class ModuleKernelProxy:
     @property
     def module_name(self) -> str:
         return object.__getattribute__(self, "_module_name")
+
+    async def ensure_security_group(self, name: str) -> str:
+        """Create or refresh a named group after registering this module's commands.
+
+        Use ``await self.kernel.ensure_security_group("service")``. Administrators
+        manage membership with ``.sgroup add service``. Returns the normalized name.
+        Existing manual groups and groups owned by other modules raise ValueError.
+        """
+        from .security import _sync_module_group
+
+        kernel = object.__getattribute__(self, "_kernel")
+        return await _sync_module_group(kernel, self.module_name, name)
 
     @property
     def register(self) -> ModuleRegisterProxy:

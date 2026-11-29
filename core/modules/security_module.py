@@ -82,6 +82,8 @@ class SecurityModule(ModuleBase):
         if command_name and namespace in self._PERMISSION_NAMESPACES:
             tags.append(self.strings[f"view_tag_{namespace}"])
             target = command_name
+        if rule.get("tag") == "block":
+            tags.append(self.strings["view_tag_block"])
         tags.append(self.strings["view_auto" if rule.get("module_generated") else "view_manual"])
         return " ".join([f"<code>{escape(target)}</code>", *(
             f'<tg-button type="disabled">{escape(tag)}</tg-button>' for tag in tags
@@ -647,7 +649,7 @@ class SecurityModule(ModuleBase):
         await self._db_set_json(key, data)
         await self.answer(event, self.strings("utsec_removed", recipient=recipient or "?", target=escape(selector["target"]), count=removed), as_html=True)
 
-    @command("sgroup", doc_ru=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant <group> <rule>]", doc_en=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant <group> <rule>]")
+    @command("sgroup", doc_ru=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant|deny <group> <rule>]", doc_en=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant|deny <group> <rule>]")
     async def cmd_sgroup(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
@@ -741,13 +743,13 @@ class SecurityModule(ModuleBase):
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(event, self.strings("sgroup_user_removed", user=uid, group=name), as_html=True)
 
-        elif action == "grant" and len(raw_args) > 2:
+        elif action in {"grant", "deny"} and len(raw_args) > 2:
             name = raw_args[1].lower()
             if name not in groups:
                 await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
                 return
             try:
-                rule = self._grant_rule(shlex.split(get_args_raw(event))[2:], legacy=True)
+                rule = self._grant_rule(shlex.split(get_args_raw(event))[2:] + (["--block"] if action == "deny" else []), legacy=True)
             except ValueError:
                 await self.answer(event, self.strings["sgroup_usage"], as_html=True)
                 return

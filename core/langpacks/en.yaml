@@ -1281,6 +1281,7 @@ security_chats:
   view_empty_admin: "No ADMIN users. Use .addadmin to add one."
   view_no_custom: "No custom groups. Use .sgroup create to create one."
   view_manual: "Manual"
+  view_tag_block: "Blocked"
   view_tag_userbot: "Userbot"
   view_tag_guest: "Guest"
   view_tag_inline: "Inline"
@@ -1414,7 +1415,7 @@ security_chats:
   utsec_usage: "Usage: <code>.utsec [all|ID|@username|reply] inline:whisper [--block] [--chat|--pm]</code>"
   utsec_removed: "Removed <code>{target}</code> from <code>{recipient}</code> ({count} matches)."
   utsec_not_found: "Permission <code>{target}</code> was not found for <code>{recipient}</code>."
-  sgroup_args_hint: "<blockquote>The .sgroup command takes arguments. Examples: <code>.sgroup create name</code>, <code>.sgroup add name</code> by replying, or <code>.sgroup add name @user</code>, <code>.sgroup grant name inline:whisper</code>.</blockquote>"
+  sgroup_args_hint: "<blockquote>The .sgroup command takes arguments. Examples: <code>.sgroup create name</code>, <code>.sgroup add name</code> by replying, or <code>.sgroup add name @user</code>, <code>.sgroup grant name inline:whisper</code> or <code>.sgroup deny name userbot:restart</code>.</blockquote>"
   sgroup_usage: |-
     <b>Security groups</b>
     <code>.sgroup</code> — list groups
@@ -1424,6 +1425,7 @@ security_chats:
     <code>.sgroup remove mygroup @user</code> — remove a user; replying also works
     <code>.sgroup grant mygroup inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>
     <code>.sgroup grant mygroup command:userbot:ping</code> — grant a command permission
+    <code>.sgroup deny mygroup userbot:restart</code> — deny a command
   sgroup_created: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access group <b>{name}</b> created.'
   sgroup_deleted: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access group <b>{name}</b> deleted.'
   sgroup_already_exists: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Group <b>{name}</b> already exists.'

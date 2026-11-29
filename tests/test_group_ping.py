@@ -87,3 +87,9 @@ async def test_id_command_shows_user_id_and_default_security_groups(user_id, exp
     module.answer.assert_awaited_once_with(
         event, f"<code>{expected}</code>", as_html=True
     )
+
+
+def test_sgroup_deny_builds_block_rule():
+    rule = SecurityModule._grant_rule(["userbot:restart", "--block"], legacy=True)
+    assert rule["tag"] == "block"
+    assert rule["target"] == "userbot:restart"

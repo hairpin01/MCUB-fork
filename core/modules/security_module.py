@@ -238,10 +238,10 @@ class SecurityModule(ModuleBase):
         entity = await self.client.get_entity(user_id)
         username_text = None
         if entity:
-            username_text = f"({getattr(entity, 'username', None) if not None else '?'})"
+            username_text = f"({getattr(entity, 'username', None) or '?'})"
             
         
-        text = f"uid={escape(str(user_id if user_id is not None else '?'))}{escape(username_text if not None else '')} group={escape(','.join(sorted(names)))}"
+        text = f"uid={escape(str(user_id or '?'))}{escape(username_text if not None else '')} group={escape(','.join(sorted(names)))}"
         result = f"<code>{text}</code>"
         if getattr(getattr(event, "message", event), "out", True):
             await self.answer(event, result, as_html=True)

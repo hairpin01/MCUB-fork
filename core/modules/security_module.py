@@ -171,6 +171,17 @@ class SecurityModule(ModuleBase):
         text, buttons = await self._security_view(page, index, removal)
         await call.edit_rich(text, buttons=buttons)
 
+    @command("id", doc_ru=".id", doc_en=".id")
+    async def cmd_id(self, event: Event) -> None:
+        user_id = getattr(event, "sender_id", None)
+        groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+        names = sorted(
+            name for name, group in groups.items()
+            if any(str(member) == str(user_id) for member in group.get("users", []))
+        )
+        text = f"uid={escape(str(user_id if user_id is not None else '?'))} group={escape(','.join(names))}"
+        await self.answer(event, f"<code>{text}</code>", as_html=True)
+
     @command("security", doc_ru=".security", doc_en=".security")
     async def cmd_security(self, event: Event) -> None:
         if not await self.kernel.is_sudo(event.sender_id):

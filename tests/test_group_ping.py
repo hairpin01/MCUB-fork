@@ -54,3 +54,24 @@ async def test_sgroup_user_resolver_without_target_or_reply_is_safe():
     event = SimpleNamespace(is_reply=False)
     assert await SecurityModule._resolve_user(module, event, index=2) is None
     module.client.get_entity.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_id_command_shows_user_id_and_security_groups():
+    from unittest.mock import AsyncMock
+    module = SimpleNamespace(
+        DB_KEY_GROUPS="groups",
+        _db_get_json=AsyncMock(return_value={
+            "tester": {"users": [42]},
+            "helper": {"users": ["42"]},
+            "other": {"users": [99]},
+        }),
+        answer=AsyncMock(),
+    )
+    event = SimpleNamespace(sender_id=42)
+
+    await SecurityModule.cmd_id(module, event)
+
+    module.answer.assert_awaited_once_with(
+        event, "<code>uid=42 group=helper,tester</code>", as_html=True
+    )

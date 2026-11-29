@@ -1337,6 +1337,10 @@ security_chats:
   sgroup_confirm_delete: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Удaлить гpyппy <b>{name}</b>?'
   btn_confirm_delete: Удaлить
   btn_confirm: '✅ Давай, жми'
+  role_group_prompt: '<b>Закинуть {user} ещё и в группу? А то мало власти.</b>'
+  role_group_skip: 'Не, только роль'
+  role_group_added: 'Ещё и в группе <b>{group}</b>.'
+  role_group_missing: 'Такой группы уже нет.'
   confirm_sudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Ты точно хочешь отдать SUDO {user}? Он же всё разнесёт!</b>'
   confirm_unsudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Снимаем корону с {user}? Забираем SUDO?</b>'
   confirm_sadmin_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Сделать {user} админом?</b>'

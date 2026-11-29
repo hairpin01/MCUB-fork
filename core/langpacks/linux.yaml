@@ -1364,6 +1364,10 @@ Without it they must include the owner's <code>@username</code> suffix."
   btn_confirm_delete: "-y delete"
 
   btn_confirm: '✅ sudo confirm'
+  role_group_prompt: '<b>Add this account to another access group?</b>'
+  role_group_skip: 'Skip group'
+  role_group_added: 'Also added to access group <b>{group}</b>.'
+  role_group_missing: 'That access group no longer exists.'
   confirm_sudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Add {user} to /etc/sudoers (ALL=(ALL) NOPASSWD: ALL)?</b>'
   confirm_unsudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>deluser {user} sudo?</b>'
   confirm_sadmin_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>usermod -aG wheel {user}?</b>'

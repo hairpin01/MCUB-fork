@@ -1360,6 +1360,10 @@ security_chats:
   sgroup_confirm_delete: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Удaлить гpyппy <b>{name}</b>?'
   btn_confirm_delete: Удaлить
   btn_confirm: '✅ Подтвердить'
+  role_group_prompt: '<b>Добавить этого пользователя ещё и в какую-нибудь группу?</b>'
+  role_group_skip: 'Не добавлять в группу'
+  role_group_added: 'Также добавлен в группу доступа <b>{group}</b>.'
+  role_group_missing: 'Эта группа доступа больше не существует.'
   confirm_sudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Выдать полные права SUDO пользователю {user}?</b>'
   confirm_unsudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Забрать права SUDO у пользователя {user}?</b>'
   confirm_sadmin_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Назначить пользователя {user} администратором (ADMIN)?</b>'

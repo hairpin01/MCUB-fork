@@ -1308,6 +1308,10 @@ security_chats:
   sgroup_confirm_delete: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Видалити групу <b>{name}</b>?'
   btn_confirm_delete: Видалити
   btn_confirm: '✅ Підтвердити'
+  role_group_prompt: '<b>Додати цього користувача ще й до якоїсь групи?</b>'
+  role_group_skip: 'Не додавати до групи'
+  role_group_added: 'Також додано до групи доступу <b>{group}</b>.'
+  role_group_missing: 'Цієї групи доступу більше немає.'
   confirm_sudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Надати повні права SUDO користувачу {user}?</b>'
   confirm_unsudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Забрати права SUDO у користувача {user}?</b>'
   confirm_sadmin_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Призначити користувача {user} адміністратором (ADMIN)?</b>'

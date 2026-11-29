@@ -311,6 +311,40 @@ class SecurityModule(ModuleBase):
             except Exception:
                 pass
         return None
+    async def _role_group_prompt(self, call: InlineMessage, user_id: int, role: str) -> None:
+        groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+        names = sorted(name for name, group in groups.items() if not group.get("module"))
+        buttons = [
+            [self.Button.inline(name, self._on_add_role_group, args=(user_id, role, name))]
+            for name in names
+        ]
+        buttons.append([self.Button.inline(self.strings["role_group_skip"], self._on_skip_role_group, args=(user_id, role))])
+        await call.edit(self.strings("role_group_prompt", user=user_id), buttons=buttons, parse_mode="html")
+
+    @callback
+    async def _on_add_role_group(self, call: InlineMessage, user_id: int, role: str, group_name: str) -> None:
+        if not await self.kernel.is_sudo(call.sender_id):
+            await call.answer()
+            return
+        groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+        group = groups.get(group_name)
+        if not group or group.get("module"):
+            await call.edit(self.strings["role_group_missing"], parse_mode="html")
+            return
+        users = group.setdefault("users", [])
+        if user_id not in users:
+            users.append(user_id)
+            await self._db_set_json(self.DB_KEY_GROUPS, groups)
+        text_key = "sudo_added" if role == "sudo" else "admin_added"
+        await call.edit(self.strings(text_key, user=user_id) + "\n" + self.strings("role_group_added", group=group_name), parse_mode="html")
+
+    @callback
+    async def _on_skip_role_group(self, call: InlineMessage, user_id: int, role: str) -> None:
+        if not await self.kernel.is_sudo(call.sender_id):
+            await call.answer()
+            return
+        text_key = "sudo_added" if role == "sudo" else "admin_added"
+        await call.edit(self.strings(text_key, user=user_id), parse_mode="html")
 
     @callback
     async def _on_confirm_sudo(self, call: InlineMessage, user_id: int) -> None:
@@ -321,7 +355,8 @@ class SecurityModule(ModuleBase):
         if user_id not in sudo_users:
             sudo_users.append(user_id)
             await self._db_set_json(self.DB_KEY_SUDO, sudo_users)
-        await call.edit(self.strings("sudo_added", user=user_id), parse_mode="html")
+        await self._role_group_prompt(call, user_id, "sudo")
+
 
     @callback
     async def _on_confirm_unsudo(self, call: InlineMessage, user_id: int) -> None:
@@ -343,7 +378,7 @@ class SecurityModule(ModuleBase):
         if user_id not in admin_users:
             admin_users.append(user_id)
             await self._db_set_json(self.DB_KEY_ADMIN, admin_users)
-        await call.edit(self.strings("admin_added", user=user_id), parse_mode="html")
+        await self._role_group_prompt(call, user_id, "admin")
 
     @callback
     async def _on_confirm_unsadmin(self, call: InlineMessage, user_id: int) -> None:

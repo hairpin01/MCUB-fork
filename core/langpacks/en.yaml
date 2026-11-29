@@ -1448,6 +1448,10 @@ security_chats:
   sgroup_confirm_delete: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Delete group <b>{name}</b>?'
   btn_confirm_delete: Delete
   btn_confirm: '✅ Confirm'
+  role_group_prompt: '<b>Add this user to an access group too?</b>'
+  role_group_skip: 'Skip group'
+  role_group_added: 'Also added to access group <b>{group}</b>.'
+  role_group_missing: 'That access group no longer exists.'
   confirm_sudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Grant full SUDO access to {user}?</b>'
   confirm_unsudo_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Revoke SUDO access from {user}?</b>'
   confirm_sadmin_title: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> <b>Promote {user} to ADMIN?</b>'

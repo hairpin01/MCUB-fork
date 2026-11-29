@@ -1709,7 +1709,9 @@ class InlineHandlers:
             )
 
     @staticmethod
-    def _callback_entry_allows_user(entry: dict, sender_id: int | None) -> bool:
+    def _callback_entry_allows_user(entry: dict | None, sender_id: int | None) -> bool:
+        if not isinstance(entry, dict):
+            return False
         if entry.get("allow_all"):
             return True
 

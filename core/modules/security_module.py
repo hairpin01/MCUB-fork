@@ -119,7 +119,6 @@ class SecurityModule(ModuleBase):
                                            args=("tsec",), style="primary" if page == "tsec" else None)])
         buttons.append([
             self.Button.inline(self.strings["view_refresh"], self._security_page, args=(page, index)),
-            self.Button.inline(self.strings["view_close"], self._security_close),
         ])
 
         def delete(group, owner, field, value):

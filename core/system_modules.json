@@ -40,7 +40,7 @@
     },
     "settings": {
       "path": "core/modules/settings.py",
-      "sha256": "7fcbc62601f40d11720430ee7736784ce782c89bafae72f809b90c30b0816fc0"
+      "sha256": "7336249f1ae0884a4378d308338701ea475ac53df3e127075c5c5f9b23eaaab0"
     },
     "terminal": {
       "path": "core/modules/terminal.py",
@@ -72,7 +72,7 @@
     },
     "security_module": {
       "path": "core/modules/security_module.py",
-      "sha256": "54deed8e88abd8be0cfea14438c965a6cdb2596d0a8cf2b4975100add6e8c224"
+      "sha256": "7716247ec45de6de7405cb35e8992164d6e117c6f9fc6d8f79501e51afbf016c"
     }
   }
 }

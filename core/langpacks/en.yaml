@@ -1291,6 +1291,11 @@ security_chats:
   view_dismiss: "No, thanks"
   view_undo_unavailable: "Undo is unavailable: the group is missing or its owner changed."
   view_tsec: TSEC
+  view_tsec_grants: "Grants"
+  view_tsec_blocks: "Block rules"
+  view_tsec_help: "Help"
+  view_no_blocks: "No block rules."
+  tsec_help: "<blockquote><b>Rule help</b><br/>Targets: <code>userbot:name</code>, <code>guest:name</code>, <code>inline:name</code>, <code>bot:name</code> are commands in those namespaces; suffix <code>*</code> matches a namespace, e.g. <code>userbot:*</code>. <code>button:callback</code> means callback buttons; <code>*</code> means all commands. Recipient: all, user ID, @username, or reply. Flags: <code>--chat</code>/<code>--pm</code> limit context, <code>--temp h1 m30 s0</code> sets expiry, <code>--block</code> denies. Blocks override grants and SUDO/ADMIN. Example: <code>.tsec all userbot:restart --block</code>.</blockquote>"
   view_module: Module group
   view_sudo: SUDO
   view_admin: ADMIN

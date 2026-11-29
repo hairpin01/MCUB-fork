@@ -3,6 +3,7 @@
 
 import json
 from functools import partial
+from utils import parse_arguments
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -25,6 +26,7 @@ def _event(chat_id=100, sender_id=42, text="hello", message_id=7):
         chat_id=chat_id,
         sender_id=sender_id,
         message=message,
+        is_reply=False,
     )
 
 
@@ -168,9 +170,17 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     role_kernel.db.db_get.side_effect = lambda module, key: store.get(key)
     role_kernel.db.db_set = AsyncMock(side_effect=lambda module, key, value: store.update({key: value}))
     role_kernel.is_admin_async = role_kernel.security.is_admin
-    module = SimpleNamespace(kernel=role_kernel, db=role_kernel.db, answer=AsyncMock())
-    for name in ("DB_MOD", "DB_KEY_GROUPS", "DB_KEY_SUDO", "DB_KEY_ADMIN", "DB_KEY_PERSONAL", "DB_KEY_EVERYONE", "_grant_rule"):
+    module = SimpleNamespace(
+        kernel=role_kernel,
+        db=role_kernel.db,
+        answer=AsyncMock(),
+        args=lambda event: parse_arguments(event.message.raw_text, prefix="."),
+        get_prefix=lambda: ".",
+        client=SimpleNamespace(get_entity=AsyncMock(return_value=None)),
+    )
+    for name in ("DB_MOD", "DB_KEY_GROUPS", "DB_KEY_SUDO", "DB_KEY_ADMIN", "DB_KEY_PERSONAL", "DB_KEY_EVERYONE", "_grant_rule", "_resolve_user"):
         setattr(module, name, getattr(SecurityModule, name))
+    module._resolve_user = partial(SecurityModule._resolve_user, module)
     module._db_get_json = partial(SecurityModule._db_get_json, module)
     module._db_set_json = partial(SecurityModule._db_set_json, module)
     role_kernel.command_owners["id"] = "security_module"
@@ -194,7 +204,7 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     other.reply = AsyncMock()
     assert await dispatcher.process_command(other)
     if recipient == "all":
-        other.reply.assert_awaited_once_with("<code>uid=45 group=</code>", parse_mode="html")
+        other.reply.assert_awaited_once_with("<code>uid=45 group=nobody</code>", parse_mode="html")
     else:
         other.reply.assert_not_awaited()
     role_kernel.register.invoke.assert_not_awaited()
@@ -282,14 +292,23 @@ async def test_tsec_page_lists_and_restores_rule(monkeypatch):
     module._db_get_json = AsyncMock(side_effect=store.get)
     module._db_set_json = AsyncMock(side_effect=store.__setitem__)
     module.strings = {key: key for key in ("view_module", "view_custom", "view_sudo", "view_admin",
-                      "view_tsec", "view_permissions", "view_delete", "view_refresh", "view_close")}
+                      "view_tsec", "view_tsec_grants", "view_tsec_blocks", "view_tsec_help",
+                      "view_permissions", "view_no_permissions", "view_no_blocks", "view_members",
+                      "view_no_members", "view_delete", "view_refresh", "view_close", "view_prev",
+                      "view_next")}
+    module.strings["tsec_help"] = "rule types help"
     monkeypatch.setattr(SecurityModule, 'Button', MagicMock())
     monkeypatch.setattr(SecurityModule, 'kernel', SimpleNamespace(is_sudo=AsyncMock(return_value=True)), raising=False)
     text, _ = await module._security_view("tsec")
-    assert "all command:userbot:*" in text and "44 command:userbot:restart all --block" in text
+    assert "all command:userbot:*" in text
+    assert "command:userbot:restart" not in text
+    block_text, _ = await module._security_view("tsec_blocks")
+    assert "44 command:userbot:restart all --block" in block_text
+    help_text, _ = await module._security_view("tsec_help")
+    assert "rule types help" in help_text
     module._security_edit = AsyncMock()
     call = SimpleNamespace(sender_id=1)
-    await module._security_delete(call, "tsec", 0, "44", None, "permissions", block)
+    await module._security_delete(call, "tsec_blocks", 0, "44", None, "permissions", block)
     assert store[module.DB_KEY_PERSONAL]["44"] == []
     removal = module._security_edit.await_args.args[-1]
     await module._security_finish_removal(call, removal, True)

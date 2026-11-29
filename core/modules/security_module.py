@@ -98,9 +98,13 @@ class SecurityModule(ModuleBase):
         personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
         tsec = [("all", rule) for rule in everyone]
         tsec.extend((uid, rule) for uid, rules in personal.items() for rule in rules)
+        tsec_blocks = [(uid, rule) for uid, rule in tsec if rule.get("tag") == "block"]
+        tsec_grants = [(uid, rule) for uid, rule in tsec if rule.get("tag") != "block"]
         counts = {"module": len(module_groups), "custom": len(custom_groups),
                   **{role: len(users) for role, users in roles.items()}}
-        pages = {"custom": len(custom_groups), "tsec": (len(tsec) + 7) // 8}.get(page, 1)
+        rule_pages = {"tsec": tsec_grants, "tsec_blocks": tsec_blocks}
+        pages = {"custom": len(custom_groups),
+                 **{name: (len(rules) + 7) // 8 for name, rules in rule_pages.items()}}.get(page, 1)
         index = min(max(index, 0), max(pages - 1, 0))
         buttons = []
         if pages > 1:
@@ -115,8 +119,14 @@ class SecurityModule(ModuleBase):
                                args=(tab,), style="primary" if tab == page else None)
             for tab, count in counts.items()
         ])
-        buttons.append([self.Button.inline(f'{self.strings["view_tsec"]} · {len(tsec)}', self._security_page,
-                                           args=("tsec",), style="primary" if page == "tsec" else None)])
+        buttons.append([
+            self.Button.inline(f'{self.strings["view_tsec_grants"]} · {len(tsec_grants)}', self._security_page,
+                               args=("tsec",), style="primary" if page == "tsec" else None),
+            self.Button.inline(f'{self.strings["view_tsec_blocks"]} · {len(tsec_blocks)}', self._security_page,
+                               args=("tsec_blocks",), style="primary" if page == "tsec_blocks" else None),
+        ])
+        buttons.append([self.Button.inline(self.strings["view_tsec_help"], self._security_page,
+                                           args=("tsec_help",), style="primary" if page == "tsec_help" else None)])
         buttons.append([
             self.Button.inline(self.strings["view_refresh"], self._security_page, args=(page, index)),
         ])
@@ -157,13 +167,18 @@ class SecurityModule(ModuleBase):
                 rows.append(f'{link} {delete(group, owner, "users", uid)}')
             return self._security_details("view_members", rows, "view_no_members")
 
-        title = escape(self.strings[f"view_{page}"])
+        title_key = {"tsec": "view_tsec_grants", "tsec_blocks": "view_tsec_blocks",
+                     "tsec_help": "view_tsec_help"}.get(page, f"view_{page}")
+        title = escape(self.strings[title_key])
         if page == "custom" and custom_groups:
             title += " · " + escape(self.strings("view_page_number", current=index + 1, total=len(custom_groups)))
         blocks = [f"<aside><b>{title}</b></aside>"]
-        if page == "tsec":
+        if page == "tsec_help":
+            blocks.append(self.strings["tsec_help"])
+        elif page in rule_pages:
+            rules = rule_pages[page]
             rows = []
-            for uid, rule in tsec[index * 8:index * 8 + 8]:
+            for uid, rule in rules[index * 8:index * 8 + 8]:
                 parts = [uid, rule.get("type", "command") + ":" + rule["target"], rule.get("allow", "all")]
                 if rule.get("tag") == "block":
                     parts.append("--block")
@@ -171,7 +186,9 @@ class SecurityModule(ModuleBase):
                     parts.append(f"temp={rule['temp']}")
                 label = escape(" ".join(parts))
                 rows.append(f'<code>{label}</code> {delete(uid, None, "permissions", rule)}')
-            blocks.append(self._security_details("view_permissions", rows, "view_no_permissions"))
+            heading = "view_tsec_blocks" if page == "tsec_blocks" else "view_permissions"
+            empty = "view_no_blocks" if page == "tsec_blocks" else "view_no_permissions"
+            blocks.append(self._security_details(heading, rows, empty))
         elif page in roles:
             blocks.append(f'<blockquote>{escape(self.strings[f"view_{page}_hint"])}</blockquote>')
             if roles[page]:
@@ -240,7 +257,7 @@ class SecurityModule(ModuleBase):
             username_text = f"({getattr(entity, 'username', None) or '?'})"
             
         
-        text = f"uid={escape(str(user_id or '?'))}{escape(username_text if not None else '')} group={escape(','.join(sorted(names)))}"
+        text = f"uid={escape(str(user_id or '?'))}{escape(username_text or '')} group={escape(','.join(sorted(names)))}"
         result = f"<code>{text}</code>"
         if getattr(getattr(event, "message", event), "out", True):
             await self.answer(event, result, as_html=True)
@@ -270,7 +287,7 @@ class SecurityModule(ModuleBase):
         await call.delete()
 
     async def _security_removal_data(self, removal):
-        if removal.page == "tsec" and removal.field == "permissions":
+        if removal.page in ("tsec", "tsec_blocks") and removal.field == "permissions":
             if removal.group == "all":
                 rules = await self._db_get_json(self.DB_KEY_EVERYONE, [])
                 return self.DB_KEY_EVERYONE, rules, rules

@@ -1172,6 +1172,11 @@ security_chats:
   view_dismiss: "Нет, не нужно"
   view_undo_unavailable: "Отмена недоступна: группы больше нет или сменился её владелец."
   view_tsec: TSEC
+  view_tsec_grants: "Разрешено"
+  view_tsec_blocks: "Запрещено"
+  view_tsec_help: "Хелп"
+  view_no_blocks: "Запретов пока нет."
+  tsec_help: "<blockquote><b>Шпаргалка TSEC</b><br/><code>userbot:имя</code>, <code>guest:имя</code>, <code>inline:имя</code>, <code>bot:имя</code> — команды разных типов; <code>*</code> в конце захватывает весь тип, а просто <code>*</code> — все команды. <code>button:callback</code> — callback-кнопки. Кому: all, ID, @username или ответом. Флаги: <code>--chat</code>, <code>--pm</code>, <code>--temp h1 m30 s0</code>, <code>--block</code>. Блок перекрывает разрешения и SUDO/ADMIN. Пример: <code>.tsec all userbot:restart --block</code>.</blockquote>"
   view_module: Группы модулей
   view_sudo: SUDO
   view_admin: ADMIN

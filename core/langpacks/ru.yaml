@@ -1201,6 +1201,11 @@ security_chats:
   view_dismiss: "Нет, не нужно"
   view_undo_unavailable: "Отмена недоступна: группы больше нет или сменился её владелец."
   view_tsec: TSEC
+  view_tsec_grants: "Разрешения"
+  view_tsec_blocks: "Блокировки"
+  view_tsec_help: "Помощь"
+  view_no_blocks: "Правил-блокировок нет."
+  tsec_help: "<blockquote><b>Правила TSEC</b><br/>Типы целей: <code>userbot:имя</code>, <code>guest:имя</code>, <code>inline:имя</code>, <code>bot:имя</code> — команды соответствующего типа; суффикс <code>*</code> охватывает тип целиком, например <code>userbot:*</code>. <code>button:callback</code> — callback-кнопки, <code>*</code> — все команды. Получатель: all, ID, @username или ответ на сообщение. Флаги: <code>--chat</code>/<code>--pm</code> ограничивают контекст, <code>--temp h1 m30 s0</code> задаёт срок, <code>--block</code> запрещает. Блокировки важнее разрешений и ролей SUDO/ADMIN. Пример: <code>.tsec all userbot:restart --block</code>.</blockquote>"
   view_module: Группы модулей
   view_sudo: SUDO
   view_admin: ADMIN

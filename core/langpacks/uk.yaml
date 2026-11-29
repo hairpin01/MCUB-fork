@@ -1149,6 +1149,11 @@ security_chats:
   view_dismiss: "Ні, не треба"
   view_undo_unavailable: "Скасування недоступне: групи більше немає або змінився її власник."
   view_tsec: TSEC
+  view_tsec_grants: "Дозволи"
+  view_tsec_blocks: "Блокування"
+  view_tsec_help: "Довідка"
+  view_no_blocks: "Правил-блокувань немає."
+  tsec_help: "<blockquote><b>Довідка TSEC</b><br/>Типи цілей: <code>userbot:назва</code>, <code>guest:назва</code>, <code>inline:назва</code>, <code>bot:назва</code> — команди відповідного типу; суфікс <code>*</code> охоплює весь тип, наприклад <code>userbot:*</code>. <code>button:callback</code> — callback-кнопки, <code>*</code> — усі команди. Одержувач: all, ID, @username або відповідь. Прапорці: <code>--chat</code>/<code>--pm</code> обмежують контекст, <code>--temp h1 m30 s0</code> задає строк, <code>--block</code> забороняє. Блокування важливіші за дозволи та SUDO/ADMIN. Приклад: <code>.tsec all userbot:restart --block</code>.</blockquote>"
   view_module: Групи модулів
   view_sudo: SUDO
   view_admin: ADMIN

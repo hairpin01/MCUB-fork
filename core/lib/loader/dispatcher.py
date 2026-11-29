@@ -599,38 +599,27 @@ class CommandDispatcher:
                     alias_target,
                     cmd,
                 )
-                if cmd in self.kernel.command_handlers:
-                    _mod = self.kernel.command_owners.get(cmd, "unknown")
-                    if not self._should_deliver(event, _mod, "command"):
-                        self.logger.debug(
-                            "[process_command] blocked-security cmd=%r owner=%r",
-                            cmd,
-                            _mod,
-                        )
-                        return True
-                    await self.kernel.command_handlers[cmd](
-                        wrap_event_for_module(event, _mod, self.kernel)
-                    )
-                    return True
-                event.pipe_exit_code = 5
-                return False
-
-            args = text[len(active_prefix) + len(cmd) :]
-            if self._ALIAS_ARGS_PATTERN.search(alias_target):
-                # args without the single separating space the raw tail
-                # keeps for the plain-append case below, e.g. "$args" in
-                # ".test_alias argument" should become "argument", not
-                # " argument".
-                args_value = args[1:] if args.startswith(" ") else args
-                escaped = self._escape_alias_args(args_value)
-                resolved_target = self._ALIAS_ARGS_PATTERN.sub(
-                    lambda _m: escaped, alias_target
-                )
-                new_text = active_prefix + resolved_target
+                if cmd not in self.kernel.command_handlers:
+                    event.pipe_exit_code = 5
+                    return False
+                # Fall through to the same authorization as a direct command.
             else:
-                new_text = active_prefix + alias_target + args
-            self.kernel._set_event_text(event, new_text)
-            return await self.process_command(event, depth + 1)
+                args = text[len(active_prefix) + len(cmd) :]
+                if self._ALIAS_ARGS_PATTERN.search(alias_target):
+                    # args without the single separating space the raw tail
+                    # keeps for the plain-append case below, e.g. "$args" in
+                    # ".test_alias argument" should become "argument", not
+                    # " argument".
+                    args_value = args[1:] if args.startswith(" ") else args
+                    escaped = self._escape_alias_args(args_value)
+                    resolved_target = self._ALIAS_ARGS_PATTERN.sub(
+                        lambda _m: escaped, alias_target
+                    )
+                    new_text = active_prefix + resolved_target
+                else:
+                    new_text = active_prefix + alias_target + args
+                self.kernel._set_event_text(event, new_text)
+                return await self.process_command(event, depth + 1)
 
         # Direct command dispatch
         if cmd in self.kernel.command_handlers:

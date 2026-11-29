@@ -2,7 +2,11 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from core.lib.loader.dispatcher import CommandDispatcher
 
 from core.lib.loader.security import SecurityChats
 
@@ -69,3 +73,86 @@ def test_missing_chat_id_is_not_blocked_by_chat_allowlist():
     event = SimpleNamespace(sender_id=42, message=SimpleNamespace(raw_text="status"))
 
     assert security.can_process_event(event, action="event:userupdate")
+
+
+@pytest.fixture
+def role_kernel():
+    db = SimpleNamespace(db_get=AsyncMock(side_effect=lambda module, key: {
+        "sudo_users": "[43]",
+        "admin_users": "[42]",
+        "everyone_rules": '[{"type": "command", "target": "*"}]',
+    }.get(key)))
+    kernel = SimpleNamespace(
+        ADMIN_ID=1,
+        db=db,
+        aliases={},
+        command_handlers={},
+        command_owners={},
+        config={},
+        get_prefix_for_sender=lambda _: ".",
+        register=SimpleNamespace(invoke=AsyncMock()),
+    )
+    kernel.security = SecurityChats(kernel)
+    kernel.is_allow = kernel.security.is_allow
+
+    def set_event_text(event, text):
+        event.message.raw_text = text
+
+    kernel._set_event_text = set_event_text
+    return kernel
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", [
+    "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "tsec", "utsec",
+    "security", "future_security_command",
+])
+async def test_security_module_commands_require_sudo(role_kernel, command):
+    role_kernel.command_handlers[command] = AsyncMock()
+    role_kernel.command_owners[command] = "security_module"
+    target = f"userbot:{command}"
+
+    assert await role_kernel.security.is_admin(42)
+    assert not await role_kernel.security.is_sudo(42)
+    assert not await role_kernel.is_allow("command", target, 42)
+    assert not await role_kernel.is_allow("command", target, 44)
+    assert await role_kernel.is_allow("command", target, 43)
+    assert await role_kernel.is_allow("command", target, 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command, aliases", [
+    ("addsudo", {}),
+    ("grant", {"grant": "addsudo"}),
+    ("addsudo", {"addsudo": "missing"}),
+])
+async def test_dispatch_checks_addsudo_before_invoking_as_owner(role_kernel, command, aliases):
+    handler = AsyncMock()
+    role_kernel.command_handlers["addsudo"] = handler
+    role_kernel.command_owners["addsudo"] = "security_module"
+    role_kernel.aliases = aliases
+    dispatcher = CommandDispatcher(role_kernel)
+    admin_event = _event(sender_id=42, text=f".{command} 99")
+    sudo_event = _event(sender_id=43, text=f".{command} 99")
+
+    assert await dispatcher.process_command(admin_event)
+    role_kernel.register.invoke.assert_not_awaited()
+    handler.assert_not_awaited()
+
+    assert await dispatcher.process_command(sudo_event)
+    role_kernel.register.invoke.assert_awaited_once_with(
+        "addsudo", args="99", chat_id=100, reply_to=None, prefix=".",
+        original_event=sudo_event,
+    )
+
+
+@pytest.mark.asyncio
+async def test_admin_can_still_dispatch_commands_from_other_modules(role_kernel):
+    role_kernel.command_handlers["ping"] = AsyncMock()
+    role_kernel.command_owners["ping"] = "ping_module"
+    event = _event(sender_id=42, text=".ping")
+
+    assert await CommandDispatcher(role_kernel).process_command(event)
+    role_kernel.register.invoke.assert_awaited_once_with(
+        "ping", args="", chat_id=100, reply_to=None, prefix=".", original_event=event,
+    )

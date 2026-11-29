@@ -420,6 +420,11 @@ class SecurityChats:
         if await self.is_sudo(user_id):
             return True
 
+        # Security management commands cannot be delegated through role or rule grants.
+        if call_type == "command" and _owns_target(
+            self.kernel, "security_module", call_target
+        ):
+            return False
         # 3. Check chat/user security rules (blacklist & ignored chats)
         if context is not None and not self.can_process_event(context, action=call_type):
             return False

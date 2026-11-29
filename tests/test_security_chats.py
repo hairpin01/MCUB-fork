@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
+import json
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -197,3 +198,55 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     else:
         other.reply.assert_not_awaited()
     role_kernel.register.invoke.assert_not_awaited()
+
+
+@pytest.mark.parametrize("target", ["callback:*", "input:token", "button:callback:x", "command:input:x"])
+def test_tsec_rejects_button_targets(target):
+    with pytest.raises(ValueError):
+        SecurityModule._grant_rule([target])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recipient", ["all", "44"])
+async def test_tsec_block_precedes_wildcard(role_kernel, recipient):
+    grant = SecurityModule._grant_rule(["command:userbot:*"])
+    block = SecurityModule._grant_rule(["command:userbot:restart", "--block"])
+    assert block["tag"] == "block"
+    assert not SecurityModule._same_grant(block, SecurityModule._grant_rule(["userbot:restart"]))
+    store = {"everyone_rules": [grant], "personal_rules": {}, "admin_users": [42], "sudo_users": [43]}
+    if recipient == "all":
+        store["everyone_rules"].append(block)
+    else:
+        store["personal_rules"][recipient] = [block]
+    role_kernel.db.db_get.side_effect = lambda _, key: json.dumps(store[key]) if key in store else None
+    check = role_kernel.is_allow
+    assert await check("command", "userbot:ping", 44)
+    assert not await check("command", "userbot:restart", 44)
+    assert not await check("command", "guest:ping", 44)
+    assert not await check("button", "callback:ping", 44)
+    assert await check("button", "callback:ping", 44, allow_user=44)
+    for uid in (42, 43, 45):
+        assert await check("command", "userbot:restart", uid) == (recipient != "all")
+
+
+@pytest.mark.asyncio
+async def test_tsec_page_lists_and_restores_rule(monkeypatch):
+    module = object.__new__(SecurityModule)
+    grant = SecurityModule._grant_rule(["userbot:*"])
+    block = SecurityModule._grant_rule(["userbot:restart", "--block"])
+    store = {module.DB_KEY_EVERYONE: [grant], module.DB_KEY_PERSONAL: {"44": [block]}}
+    module._db_get_json = AsyncMock(side_effect=store.get)
+    module._db_set_json = AsyncMock(side_effect=store.__setitem__)
+    module.strings = {key: key for key in ("view_module", "view_custom", "view_sudo", "view_admin",
+                      "view_tsec", "view_permissions", "view_delete", "view_refresh", "view_close")}
+    monkeypatch.setattr(SecurityModule, 'Button', MagicMock())
+    monkeypatch.setattr(SecurityModule, 'kernel', SimpleNamespace(is_sudo=AsyncMock(return_value=True)), raising=False)
+    text, _ = await module._security_view("tsec")
+    assert "all command:userbot:*" in text and "44 command:userbot:restart all --block" in text
+    module._security_edit = AsyncMock()
+    call = SimpleNamespace(sender_id=1)
+    await module._security_delete(call, "tsec", 0, "44", None, "permissions", block)
+    assert store[module.DB_KEY_PERSONAL]["44"] == []
+    removal = module._security_edit.await_args.args[-1]
+    await module._security_finish_removal(call, removal, True)
+    assert store[module.DB_KEY_PERSONAL]["44"] == [block]

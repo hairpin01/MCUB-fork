@@ -92,15 +92,20 @@ class SecurityModule(ModuleBase):
         module_groups = sorted(name for name, group in groups.items() if group.get("module"))
         custom_groups = sorted(name for name, group in groups.items() if not group.get("module"))
         roles = {role: await self._db_get_json(key, []) for role, key in self._ROLE_KEYS.items()}
+        everyone = await self._db_get_json(self.DB_KEY_EVERYONE, [])
+        personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
+        tsec = [("all", rule) for rule in everyone]
+        tsec.extend((uid, rule) for uid, rules in personal.items() for rule in rules)
         counts = {"module": len(module_groups), "custom": len(custom_groups),
                   **{role: len(users) for role, users in roles.items()}}
-        index = min(max(index, 0), max(len(custom_groups) - 1, 0)) if page == "custom" else 0
+        pages = {"custom": len(custom_groups), "tsec": (len(tsec) + 7) // 8}.get(page, 1)
+        index = min(max(index, 0), max(pages - 1, 0))
         buttons = []
-        if page == "custom" and len(custom_groups) > 1:
+        if pages > 1:
             pager = []
             if index > 0:
                 pager.append(self.Button.inline(self.strings["view_prev"], self._security_page, args=(page, index - 1)))
-            if index + 1 < len(custom_groups):
+            if index + 1 < pages:
                 pager.append(self.Button.inline(self.strings["view_next"], self._security_page, args=(page, index + 1)))
             buttons.append(pager)
         buttons.append([
@@ -108,6 +113,8 @@ class SecurityModule(ModuleBase):
                                args=(tab,), style="primary" if tab == page else None)
             for tab, count in counts.items()
         ])
+        buttons.append([self.Button.inline(f'{self.strings["view_tsec"]} · {len(tsec)}', self._security_page,
+                                           args=("tsec",), style="primary" if page == "tsec" else None)])
         buttons.append([
             self.Button.inline(self.strings["view_refresh"], self._security_page, args=(page, index)),
             self.Button.inline(self.strings["view_close"], self._security_close),
@@ -136,7 +143,18 @@ class SecurityModule(ModuleBase):
         if page == "custom" and custom_groups:
             title += " · " + escape(self.strings("view_page_number", current=index + 1, total=len(custom_groups)))
         blocks = [f"<aside><b>{title}</b></aside>"]
-        if page in roles:
+        if page == "tsec":
+            rows = []
+            for uid, rule in tsec[index * 8:index * 8 + 8]:
+                parts = [uid, rule.get("type", "command") + ":" + rule["target"], rule.get("allow", "all")]
+                if rule.get("tag") == "block":
+                    parts.append("--block")
+                if "temp" in rule:
+                    parts.append(f"temp={rule['temp']}")
+                label = escape(" ".join(parts))
+                rows.append(f'<code>{label}</code> {delete(uid, None, "permissions", rule)}')
+            blocks.append(self._security_details("view_permissions", rows, "view_no_permissions"))
+        elif page in roles:
             if roles[page]:
                 blocks.append(await members(roles[page]))
             else:
@@ -218,6 +236,12 @@ class SecurityModule(ModuleBase):
         await call.delete()
 
     async def _security_removal_data(self, removal):
+        if removal.page == "tsec" and removal.field == "permissions":
+            if removal.group == "all":
+                rules = await self._db_get_json(self.DB_KEY_EVERYONE, [])
+                return self.DB_KEY_EVERYONE, rules, rules
+            personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
+            return self.DB_KEY_PERSONAL, personal, personal.setdefault(removal.group, [])
         if removal.page in self._ROLE_KEYS and removal.field == "users":
             key = self._ROLE_KEYS[removal.page]
             users = await self._db_get_json(key, [])
@@ -455,7 +479,7 @@ class SecurityModule(ModuleBase):
         await self.inline(event.chat_id, confirm_text, buttons=buttons)
 
     @staticmethod
-    def _grant_rule(tokens, *, legacy=False):
+    def _grant_rule(tokens, *, legacy=False, allow_buttons=False):
         if not tokens:
             raise ValueError
         target, *options = tokens
@@ -471,9 +495,10 @@ class SecurityModule(ModuleBase):
         elif target != "*":
             target = f"userbot:{target}"
         kind = "button" if sep and prefix in {"callback", "input"} else "command"
-        if explicit_command and kind != "command":
+        if kind == "button" and (explicit_command or not (allow_buttons or legacy)):
             raise ValueError
         rule = {"type": kind, "target": target, "allow": "all"}
+        block = False
         scope = None
         if legacy and options and options[0] in {"all", "*", "chat", "pm", "group", "groups", "chats", "private", "personal messages"}:
             scope = options.pop(0)
@@ -481,6 +506,8 @@ class SecurityModule(ModuleBase):
             flag = options.pop(0)
             if flag in {"--chat", "--pm"} and scope is None:
                 scope = flag[2:]
+            elif flag == "--block" and not block:
+                block = True
             elif flag == "--temp" and "temp" not in rule:
                 units = {}
                 while options and not options[0].startswith("--"):
@@ -495,9 +522,10 @@ class SecurityModule(ModuleBase):
             else:
                 raise ValueError
         rule["allow"] = scope or "all"
+        if block:
+            rule["tag"] = "block"
         return rule
-
-    @command("tsec", doc_ru=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--temp hN mN sN]", doc_en=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--temp hN mN sN]")
+    @command("tsec", doc_ru=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
     async def cmd_tsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -552,6 +580,7 @@ class SecurityModule(ModuleBase):
             and stored.get("type", "command") == selector["type"]
             and stored.get("target") == selector["target"]
             and stored.get("allow", "all") == selector["allow"]
+            and stored.get("tag") == selector.get("tag")
         )
 
     @command("utsec", doc_ru=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--temp hN mN sN]", doc_en=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--temp hN mN sN]")
@@ -566,7 +595,7 @@ class SecurityModule(ModuleBase):
                 recipient = tokens.pop(0)
             if recipient is None and not event.is_reply:
                 raise ValueError
-            selector = self._grant_rule(tokens)
+            selector = self._grant_rule(tokens, allow_buttons=True)
         except ValueError:
             await self.answer(event, self.strings["utsec_usage"], as_html=True)
             return

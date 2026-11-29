@@ -1147,6 +1147,7 @@ security_chats:
   view_undo: "Скасувати"
   view_dismiss: "Ні, не треба"
   view_undo_unavailable: "Скасування недоступне: групи більше немає або змінився її власник."
+  view_tsec: TSEC
   view_module: Групи модулів
   view_sudo: SUDO
   view_admin: ADMIN
@@ -1269,8 +1270,8 @@ security_chats:
   timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає тимчасових довірених.'
   sec_expiring: " (закінчується через {time})"
   trust_expiring: " (закінчується через {time})"
-  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>"
-  utsec_usage: "Використання: <code>.utsec [all|ID|@username|reply] inline:whisper [--chat|--pm]</code>"
+  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
+  utsec_usage: "Використання: <code>.utsec [all|ID|@username|reply] inline:whisper [--block] [--chat|--pm]</code>"
   utsec_removed: "Право <code>{target}</code> видалено для <code>{recipient}</code> (збігів: {count})."
   utsec_not_found: "Право <code>{target}</code> для <code>{recipient}</code> не знайдено."
   sgroup_args_hint: "<blockquote>Команда .sgroup приймає аргументи. Приклади: <code>.sgroup create назва</code>, <code>.sgroup add назва</code> у відповідь на повідомлення або <code>.sgroup add назва @user</code>, <code>.sgroup grant назва inline:whisper</code>.</blockquote>"
@@ -1281,7 +1282,7 @@ security_chats:
     <code>.sgroup delete mygroup</code> — видалити групу
     <code>.sgroup add mygroup @user</code> — додати; можна відповіддю на повідомлення
     <code>.sgroup remove mygroup @user</code> — видалити; можна відповіддю на повідомлення
-    <code>.sgroup grant mygroup inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>
+    <code>.sgroup grant mygroup inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>
     <code>.sgroup grant mygroup command:userbot:ping</code> — надати право на команду
   sgroup_created: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Групу доступу <b>{name}</b> створено.'
   sgroup_deleted: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Групу доступу <b>{name}</b> видалено.'

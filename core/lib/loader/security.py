@@ -416,10 +416,34 @@ class SecurityChats:
         if user_id is None:
             return False
 
-        # 2. SUDO can do everything without restrictions
+        await self._ensure_cache_loaded()
+        granted = False
+
+        def applicable_rules():
+            for rule in self._personal_cache.get(str(user_id), []):
+                yield rule, None
+            for group in self._groups_cache.values():
+                if user_id in group.get("users", []):
+                    for rule in group.get("permissions", []):
+                        yield rule, group
+            for rule in self._everyone_cache:
+                yield rule, None
+
+        for rule, group in applicable_rules():
+            pattern = rule.get("target")
+            if rule.get("type", "command") != call_type or not isinstance(pattern, str) or not pattern:
+                continue
+            if group is not None:
+                if rule.get("module_generated") and not _owns_target(self.kernel, group.get("module"), pattern):
+                    continue
+                if call_type == "command" and ":" not in pattern and pattern != "*":
+                    pattern = f"userbot:{pattern}"
+            if self._matches_target(pattern, call_target) and self._matches_context(rule, context):
+                if rule.get("tag") == "block":
+                    return False
+                granted = True
         if await self.is_sudo(user_id):
             return True
-
         # The read-only .id command uses normal permissions. Keep management SUDO-only.
         if (
             call_type == "command"
@@ -447,49 +471,7 @@ class SecurityChats:
                 return False
             return True
 
-        await self._ensure_cache_loaded()
-
-        # 5. Owner of personal teams (specific rules per user)
-        if self._personal_cache:
-            user_rules = self._personal_cache.get(str(user_id), [])
-            for r in user_rules:
-                if r.get("type", "command") == call_type and self._matches_target(
-                    r.get("target", ""), call_target
-                ):
-                    if self._matches_context(r, context):
-                        return True
-
-        # 6. Group owner (custom created groups)
-        if self._groups_cache:
-            for _gname, gdata in self._groups_cache.items():
-                if user_id in gdata.get("users", []):
-                    for r in gdata.get("permissions", []):
-                        pattern = r.get("target")
-                        if not isinstance(pattern, str) or not pattern:
-                            continue
-                        if r.get("module_generated") and not _owns_target(
-                            self.kernel, gdata.get("module"), pattern
-                        ):
-                            continue
-                        # Older group grants stored bare userbot command names.
-                        if call_type == "command" and ":" not in pattern and pattern != "*":
-                            pattern = f"userbot:{pattern}"
-                        if r.get("type", "command") == call_type and self._matches_target(
-                            pattern, call_target
-                        ):
-                            if self._matches_context(r, context):
-                                return True
-
-        # 7. Everyone can (global rules applicable to everyone)
-        if self._everyone_cache:
-            for r in self._everyone_cache:
-                if r.get("type", "command") == call_type and self._matches_target(
-                    r.get("target", ""), call_target
-                ):
-                    if self._matches_context(r, context):
-                        return True
-
-        return False
+        return granted
 
     def get_flags(self, func: SecurityHandler | int | None) -> int:
         if isinstance(func, int):

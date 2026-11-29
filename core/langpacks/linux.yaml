@@ -1192,6 +1192,7 @@ security_chats:
   view_undo: "Undo"
   view_dismiss: "No, thanks"
   view_undo_unavailable: "Undo is unavailable: the group is missing or its owner changed."
+  view_tsec: TSEC
   view_module: Module group
   view_sudo: SUDO
   view_admin: ADMIN
@@ -1324,8 +1325,8 @@ Without it they must include the owner's <code>@username</code> suffix."
   timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> "cron: no temporary sudoers."'
   sec_expiring: " (TTL: {time})"
   trust_expiring: " (TTL: {time})"
-  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>"
-  utsec_usage: "Usage: <code>.utsec [all|ID|@username|reply] inline:whisper [--chat|--pm]</code>"
+  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
+  utsec_usage: "Usage: <code>.utsec [all|ID|@username|reply] inline:whisper [--block] [--chat|--pm]</code>"
   utsec_removed: "Removed <code>{target}</code> from <code>{recipient}</code> ({count} matches)."
   utsec_not_found: "No permission <code>{target}</code> found for <code>{recipient}</code>."
   sgroup_args_hint: "<blockquote>The .sgroup command takes arguments. Examples: <code>.sgroup create name</code>, <code>.sgroup add name</code> by replying, or <code>.sgroup add name @user</code>, <code>.sgroup grant name inline:whisper</code>.</blockquote>"
@@ -1336,7 +1337,7 @@ Without it they must include the owner's <code>@username</code> suffix."
     <code>.sgroup delete mygroup</code> — groupdel mygroup
     <code>.sgroup add mygroup @user</code> — add; reply to the user also works
     <code>.sgroup remove mygroup @user</code> — remove; reply to the user also works
-    <code>.sgroup grant mygroup inline:whisper [--chat|--pm] [--temp h0 m5 s0]</code>
+    <code>.sgroup grant mygroup inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>
     <code>.sgroup grant mygroup command:userbot:ping</code> — grant command permission
   sgroup_created: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> "groupadd {name} - done."'
   sgroup_deleted: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> "groupdel {name} - done."'

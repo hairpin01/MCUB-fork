@@ -1152,6 +1152,8 @@ security_chats:
   view_module: Групи модулів
   view_sudo: SUDO
   view_admin: ADMIN
+  view_sudo_hint: "SUDO має широкий доступ; відповідний явний block усе одно забороняє дію."
+  view_admin_hint: "ADMIN має звичайний доступ, але не може керувати політиками security_module; відповідний block діє."
   view_group: Група
   view_members: Учасники
   view_permissions: Надані дозволи

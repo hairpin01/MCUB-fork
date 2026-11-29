@@ -2310,37 +2310,41 @@ class InlineHandlers:
                 await self._handle_inline_denial_reason(event, data_str)
                 return
 
-            # Check auto-generated callback tokens first for allow_all
+            # Resolve the per-button user grant, then let centralized security
+            # rules (especially explicit blocks) make the final decision.
             self._cleanup_inline_callback_map()
             with self._cb_lock:
                 cb_map = getattr(self.kernel, "inline_callback_map", None) or {}
-
-            entry = None
-            is_allowed = False
-
-            if data_str in cb_map:
-                entry = cb_map[data_str]
-                if self._callback_entry_allows_user(entry, event.sender_id):
-                    is_allowed = True
-
-            if not is_allowed:
-                allow_user_tag = entry.get("allow_user") if entry else None
-                if hasattr(self.kernel, "is_allow"):
-                    is_allowed = await self.kernel.is_allow(
-                        "button", "callback", event.sender_id, context=event, allow_user=allow_user_tag
-                    )
+            entry = cb_map.get(data_str)
+            if hasattr(self.kernel, "is_allow"):
+                callback_user_allowed = self._callback_entry_allows_user(
+                    entry, event.sender_id
+                )
+                callback_permissions = getattr(
+                    self.kernel, "callback_permissions", None
+                )
+                if callback_permissions is not None and callback_permissions.is_allowed(
+                    event.sender_id, data_str
+                ):
+                    callback_user_allowed = True
+                is_allowed = await self.kernel.is_allow(
+                    "button",
+                    "callback",
+                    event.sender_id,
+                    context=event,
+                    allow_user=event.sender_id if callback_user_allowed else None,
+                )
+            else:
+                is_allowed = self._callback_entry_allows_user(entry, event.sender_id)
+                callback_permissions = getattr(
+                    self.kernel, "callback_permissions", None
+                )
                 if not is_allowed:
-                    if not await self.check_admin(event) and (
-                        not hasattr(self.kernel, "callback_permissions")
-                        or not self.kernel.callback_permissions.is_allowed(
-                            event.sender_id, data_str
-                        )
-                    ):
-                        if entry is None:
-                            return await event.answer(self.lang["no_access"], alert=False)
-                        elif not self._callback_entry_allows_user(entry, event.sender_id):
-                            return await event.answer(self.lang["no_access"], alert=False)
-
+                    is_allowed = await self.check_admin(event)
+                if not is_allowed and callback_permissions is not None:
+                    is_allowed = callback_permissions.is_allowed(event.sender_id, data_str)
+            if not is_allowed:
+                return await event.answer(self.lang["no_access"], alert=False)
             # 1. Built-in service callbacks
             if data_str.startswith("show_tb:"):
                 await self._handle_show_traceback(event, data_str)

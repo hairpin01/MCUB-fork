@@ -1175,6 +1175,8 @@ security_chats:
   view_module: Группы модулей
   view_sudo: SUDO
   view_admin: ADMIN
+  view_sudo_hint: "SUDO везде с доступом, но явный block всё равно стопает действие."
+  view_admin_hint: "ADMIN почти везде может, но политики security_module трогает только SUDO; block тоже работает."
   view_group: Группа
   view_members: Участники
   view_permissions: Выданные разрешения

@@ -1294,6 +1294,8 @@ security_chats:
   view_module: Module group
   view_sudo: SUDO
   view_admin: ADMIN
+  view_sudo_hint: "SUDO has broad access; matching explicit blocks still deny the action."
+  view_admin_hint: "ADMIN has normal access but cannot manage security_module policies; matching explicit blocks still apply."
   view_group: Group
   view_members: Members
   view_permissions: Granted permissions

@@ -157,6 +157,7 @@ class SecurityModule(ModuleBase):
                 rows.append(f'<code>{label}</code> {delete(uid, None, "permissions", rule)}')
             blocks.append(self._security_details("view_permissions", rows, "view_no_permissions"))
         elif page in roles:
+            blocks.append(f'<blockquote>{escape(self.strings[f"view_{page}_hint"])}</blockquote>')
             if roles[page]:
                 blocks.append(await members(roles[page]))
             else:

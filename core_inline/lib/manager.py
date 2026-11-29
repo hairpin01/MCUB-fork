@@ -36,14 +36,14 @@ class InlineManager:
         command: str | None = None,
         context=None,
     ) -> bool:
-        if await self.is_admin(user_id):
-            return True
-
         if hasattr(self.kernel, "is_allow"):
             call_target = f"inline:{command}" if command else "inline:*"
             return await self.kernel.is_allow(
                 "command", call_target, user_id, context=context
             )
+
+        if await self.is_admin(user_id):
+            return True
 
         # Check inline_permissions module
         try:

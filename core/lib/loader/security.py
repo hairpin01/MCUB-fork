@@ -404,15 +404,6 @@ class SecurityChats:
         context: event or string context
         allow_user: button-specific restriction ('all' or specific user_id)
         """
-        # 1. Button specific allow_user check comes first
-        if call_type == "button" and allow_user is not None:
-            if allow_user == "all":
-                return True
-            if isinstance(allow_user, int) and user_id == allow_user:
-                return True
-            if isinstance(allow_user, (list, tuple, set)) and user_id in allow_user:
-                return True
-
         if user_id is None:
             return False
 
@@ -442,6 +433,14 @@ class SecurityChats:
                 if rule.get("tag") == "block":
                     return False
                 granted = True
+        # Explicit matching security blocks beat callback-specific grants.
+        if call_type == "button" and allow_user is not None:
+            if allow_user == "all":
+                return True
+            if isinstance(allow_user, int) and user_id == allow_user:
+                return True
+            if isinstance(allow_user, (list, tuple, set)) and user_id in allow_user:
+                return True
         if await self.is_sudo(user_id):
             return True
         # The read-only .id command uses normal permissions. Keep management SUDO-only.

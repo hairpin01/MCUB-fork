@@ -1204,6 +1204,8 @@ security_chats:
   view_module: Группы модулей
   view_sudo: SUDO
   view_admin: ADMIN
+  view_sudo_hint: "SUDO — полный доступ к командам и inline-действиям; явный block всё равно запрещает действие."
+  view_admin_hint: "ADMIN имеет обычный доступ, но не может менять политики security_module; явный block действует."
   view_group: Группа
   view_members: Участники
   view_permissions: Выданные разрешения

@@ -57,21 +57,33 @@ async def test_sgroup_user_resolver_without_target_or_reply_is_safe():
 
 
 @pytest.mark.asyncio
-async def test_id_command_shows_user_id_and_security_groups():
+@pytest.mark.parametrize("user_id, expected", [
+    (42, "uid=42 group=ADMIN,SUDO,helper,tester"),
+    (1, "uid=1 group=SUDO"),
+    (99, "uid=99 group="),
+])
+async def test_id_command_shows_user_id_and_default_security_groups(user_id, expected):
     from unittest.mock import AsyncMock
     module = SimpleNamespace(
         DB_KEY_GROUPS="groups",
-        _db_get_json=AsyncMock(return_value={
-            "tester": {"users": [42]},
-            "helper": {"users": ["42"]},
-            "other": {"users": [99]},
-        }),
+        DB_KEY_SUDO="sudo_users",
+        DB_KEY_ADMIN="admin_users",
+        kernel=SimpleNamespace(ADMIN_ID=1),
+        _db_get_json=AsyncMock(side_effect=[
+            {
+                "tester": {"users": [42]},
+                "helper": {"users": ["42"]},
+                "other": {"users": [100]},
+            },
+            [42],
+            [42],
+        ]),
         answer=AsyncMock(),
     )
-    event = SimpleNamespace(sender_id=42)
+    event = SimpleNamespace(sender_id=user_id)
 
     await SecurityModule.cmd_id(module, event)
 
     module.answer.assert_awaited_once_with(
-        event, "<code>uid=42 group=helper,tester</code>", as_html=True
+        event, f"<code>{expected}</code>", as_html=True
     )

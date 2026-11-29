@@ -175,11 +175,20 @@ class SecurityModule(ModuleBase):
     async def cmd_id(self, event: Event) -> None:
         user_id = getattr(event, "sender_id", None)
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
-        names = sorted(
+        names = {
             name for name, group in groups.items()
             if any(str(member) == str(user_id) for member in group.get("users", []))
-        )
-        text = f"uid={escape(str(user_id if user_id is not None else '?'))} group={escape(','.join(names))}"
+        }
+        sudo_users = await self._db_get_json(self.DB_KEY_SUDO, [])
+        admin_users = await self._db_get_json(self.DB_KEY_ADMIN, [])
+        if user_id is not None and str(user_id) in {str(uid) for uid in sudo_users}:
+            names.add("SUDO")
+        if user_id is not None and str(user_id) in {str(uid) for uid in admin_users}:
+            names.add("ADMIN")
+        if user_id is not None and str(user_id) == str(getattr(self.kernel, "ADMIN_ID", None)):
+            names.discard("ADMIN")
+            names.add("SUDO")
+        text = f"uid={escape(str(user_id if user_id is not None else '?'))} group={escape(','.join(sorted(names)))}"
         await self.answer(event, f"<code>{text}</code>", as_html=True)
 
     @command("security", doc_ru=".security", doc_en=".security")

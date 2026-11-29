@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import re
 import shlex
@@ -21,6 +22,17 @@ from core.lib.loader.module_base import (
     command,
     callback,
 )
+
+@dataclass
+class SecurityRemoval:
+    page: str
+    index: int
+    group: str | None
+    owner: str | None
+    field: str
+    value: Any
+    pending: bool = True
+
 
 class SecurityModule(ModuleBase):
     name = "security_module"
@@ -57,26 +69,53 @@ class SecurityModule(ModuleBase):
             sec.invalidate_cache()
 
     _ROLE_KEYS = {"sudo": DB_KEY_SUDO, "admin": DB_KEY_ADMIN}
+    _PERMISSION_NAMESPACES = {"userbot", "guest", "inline", "bot"}
 
     def _security_details(self, heading, rows, empty):
-        body = ("<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>"
-                if rows else escape(self.strings[empty]))
+        body = "<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>" if rows else escape(self.strings[empty])
         return f"<details><summary>{escape(self.strings[heading])}</summary>{body}</details>"
 
-    async def _security_view(self, page="module", name=None):
+    def _security_rule_label(self, rule):
+        target = str(rule.get("target", ""))
+        namespace, _, command_name = target.partition(":")
+        tags = []
+        if command_name and namespace in self._PERMISSION_NAMESPACES:
+            tags.append(self.strings[f"view_tag_{namespace}"])
+            target = command_name
+        tags.append(self.strings["view_auto" if rule.get("module_generated") else "view_manual"])
+        return " ".join([f"<code>{escape(target)}</code>", *(
+            f'<tg-button type="disabled">{escape(tag)}</tg-button>' for tag in tags
+        )])
+
+    async def _security_view(self, page="module", index=0, removal=None):
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
-        manual = sorted(n for n, g in groups.items() if not g.get("module"))
-        choices = [self.Button.inline(n, self._security_page, args=("group", n)) for n in manual]
-        buttons = [choices[i:i + 3] for i in range(0, len(choices), 3)]
-        buttons.append([self.Button.inline(self.strings[f"view_{key}"], self._security_page,
-                                           args=(key,), style="danger" if key in self._ROLE_KEYS else "primary")
-                        for key in ("module", "sudo", "admin")])
-        if page == "group" and name not in manual:
-            page, name = "module", None
+        module_groups = sorted(name for name, group in groups.items() if group.get("module"))
+        custom_groups = sorted(name for name, group in groups.items() if not group.get("module"))
+        roles = {role: await self._db_get_json(key, []) for role, key in self._ROLE_KEYS.items()}
+        counts = {"module": len(module_groups), "custom": len(custom_groups),
+                  **{role: len(users) for role, users in roles.items()}}
+        index = min(max(index, 0), max(len(custom_groups) - 1, 0)) if page == "custom" else 0
+        buttons = []
+        if page == "custom" and len(custom_groups) > 1:
+            pager = []
+            if index > 0:
+                pager.append(self.Button.inline(self.strings["view_prev"], self._security_page, args=(page, index - 1)))
+            if index + 1 < len(custom_groups):
+                pager.append(self.Button.inline(self.strings["view_next"], self._security_page, args=(page, index + 1)))
+            buttons.append(pager)
+        buttons.append([
+            self.Button.inline(f'{self.strings[f"view_{tab}"]} · {count}', self._security_page,
+                               args=(tab,), style="primary" if tab == page else None)
+            for tab, count in counts.items()
+        ])
+        buttons.append([
+            self.Button.inline(self.strings["view_refresh"], self._security_page, args=(page, index)),
+            self.Button.inline(self.strings["view_close"], self._security_close),
+        ])
 
         def delete(group, owner, field, value):
             return self.Button.rich.inline(self.strings["view_delete"], self._security_delete,
-                                          args=(page, group, owner, field, value), style="danger", html_tag=True)
+                                          args=(page, index, group, owner, field, value), style="danger", html_tag=True)
 
         async def members(users, group=None, owner=None):
             rows = []
@@ -93,25 +132,44 @@ class SecurityModule(ModuleBase):
                 rows.append(f'{link} {delete(group, owner, "users", uid)}')
             return self._security_details("view_members", rows, "view_no_members")
 
-        if page in self._ROLE_KEYS:
-            users = await self._db_get_json(self._ROLE_KEYS[page], [])
-            header = f'<aside><b>{escape(self.strings[f"view_{page}"])}</b></aside><hr/>'
-            return header + await members(users), buttons
+        title = escape(self.strings[f"view_{page}"])
+        if page == "custom" and custom_groups:
+            title += " · " + escape(self.strings("view_page_number", current=index + 1, total=len(custom_groups)))
+        blocks = [f"<aside><b>{title}</b></aside>"]
+        if page in roles:
+            if roles[page]:
+                blocks.append(await members(roles[page]))
+            else:
+                blocks.append(f'<p>{escape(self.strings[f"view_empty_{page}"])}</p>')
+        else:
+            selected = custom_groups[index:index + 1] if page == "custom" else module_groups
+            for group in selected:
+                record = groups[group]
+                owner = record.get("module")
+                header = f'<aside><b>{escape(self.strings["view_group"])}:</b> <code>{escape(group)}</code></aside>'
+                rules = [f'<p>{self._security_rule_label(rule)} {delete(group, owner, "permissions", rule)}</p>'
+                         for rule in record.get("permissions", [])]
+                blocks.append(header + await members(record.get("users", []), group, owner)
+                              + self._security_details("view_permissions", rules, "view_no_permissions"))
+            if not selected:
+                empty = "view_no_custom" if page == "custom" else "view_no_groups"
+                blocks.append(f'<p>{escape(self.strings[empty])}</p>')
+        if removal and removal.pending:
+            blocks.append(self._security_removal_notice(removal))
+        return "<hr/>".join(blocks), buttons
 
-        blocks = []
-        selected = [name] if page == "group" else sorted(n for n, g in groups.items() if g.get("module"))
-        for group in selected:
-            record = groups[group]
-            owner = record.get("module")
-            header = f'<aside><b>{escape(self.strings["view_group"])}:</b> <code>{escape(group)}</code></aside>'
-            rules = []
-            for rule in record.get("permissions", []):
-                target = escape(str(rule.get("target", "")))
-                auto = f' ({escape(self.strings["view_auto"])})' if rule.get("module_generated") else ""
-                rules.append(f'<code>{target}</code>{auto} {delete(group, owner, "permissions", rule)}')
-            blocks.append(header + "<hr/>" + await members(record.get("users", []), group, owner)
-                          + self._security_details("view_permissions", rules, "view_no_permissions"))
-        return "<hr/>".join(blocks) or escape(self.strings["view_no_groups"]), buttons
+    def _security_removal_notice(self, removal):
+        item = removal.value.get("target", "") if removal.field == "permissions" else removal.value
+        group = removal.group if removal.group is not None else self.strings[f"view_{removal.page}"]
+        message = escape(self.strings("view_removed", item=item, group=group))
+        actions = [self.Button.rich.inline(self.strings[label], self._security_finish_removal,
+                                           args=(removal, undo), style=style, html_tag=True)
+                   for label, undo, style in (("view_undo", True, "success"), ("view_dismiss", False, "primary"))]
+        return f'<blockquote><b>{message}</b><p>{" ".join(actions)}</p></blockquote>'
+
+    async def _security_edit(self, call, page, index, removal=None):
+        text, buttons = await self._security_view(page, index, removal)
+        await call.edit_rich(text, buttons=buttons)
 
     @command("security", doc_ru=".security", doc_en=".security")
     async def cmd_security(self, event: Event) -> None:
@@ -122,33 +180,66 @@ class SecurityModule(ModuleBase):
         await self.subinline.rich_form(event.chat_id, text, buttons=buttons)
 
     @callback
-    async def _security_page(self, call: InlineMessage, page: str, name=None) -> None:
+    async def _security_page(self, call: InlineMessage, page: str, index=0) -> None:
         if not await self.kernel.is_sudo(call.sender_id):
             await call.answer()
             return
-        text, buttons = await self._security_view(page, name)
-        await call.edit_rich(text, buttons=buttons)
+        await self._security_edit(call, page, index)
 
     @callback
-    async def _security_delete(self, call: InlineMessage, page, name, owner, field, value) -> None:
+    async def _security_close(self, call: InlineMessage) -> None:
         if not await self.kernel.is_sudo(call.sender_id):
             await call.answer()
             return
-        if page in self._ROLE_KEYS and field == "users":
-            key = self._ROLE_KEYS[page]
-            data = items = await self._db_get_json(key, [])
-        elif page in ("module", "group") and field in ("users", "permissions"):
-            key = self.DB_KEY_GROUPS
-            data = await self._db_get_json(key, {})
-            record = data.get(name, {})
-            items = record.get(field, []) if record.get("module") == owner else []
-        else:
+        await call.delete()
+
+    async def _security_removal_data(self, removal):
+        if removal.page in self._ROLE_KEYS and removal.field == "users":
+            key = self._ROLE_KEYS[removal.page]
+            users = await self._db_get_json(key, [])
+            return key, users, users
+        if removal.page in ("module", "custom") and removal.field in ("users", "permissions"):
+            groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+            record = groups.get(removal.group)
+            if record is not None and record.get("module") == removal.owner:
+                return self.DB_KEY_GROUPS, groups, record.setdefault(removal.field, [])
+        return None
+
+    @callback
+    async def _security_delete(self, call: InlineMessage, page, index, group, owner, field, value) -> None:
+        if not await self.kernel.is_sudo(call.sender_id):
             await call.answer()
             return
-        if value in items:
-            items.remove(value)
-            await self._db_set_json(key, data)
-        await self._security_page(call, page, name)
+        removal = SecurityRemoval(page, index, group, owner, field, value)
+        stored = await self._security_removal_data(removal)
+        if stored is None or value not in stored[2]:
+            await self._security_edit(call, page, index)
+            return
+        key, data, items = stored
+        items.remove(value)
+        await self._db_set_json(key, data)
+        await self._security_edit(call, page, index, removal)
+
+    @callback
+    async def _security_finish_removal(self, call: InlineMessage, removal: SecurityRemoval, undo: bool) -> None:
+        if not await self.kernel.is_sudo(call.sender_id) or not removal.pending:
+            await call.answer()
+            return
+        removal.pending = False
+        if undo:
+            try:
+                stored = await self._security_removal_data(removal)
+                if stored is None:
+                    await call.answer(self.strings["view_undo_unavailable"])
+                else:
+                    key, data, items = stored
+                    if removal.value not in items:
+                        items.append(removal.value)
+                        await self._db_set_json(key, data)
+            except Exception:
+                removal.pending = True
+                raise
+        await self._security_edit(call, removal.page, removal.index)
 
     async def _resolve_user(self, event: Event, index=0) -> int | None:
         if event.is_reply:

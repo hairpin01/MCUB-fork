@@ -1271,6 +1271,24 @@ mcub_info:
   custom_text_error: "<b>Error in custom text format:</b> {error}"
   error_see_logs: "{warning} <b>Error, see logs</b>"
 security_chats:
+  view_custom: "Custom groups"
+  view_prev: "← Back"
+  view_next: "Next →"
+  view_refresh: "Refresh"
+  view_close: "Close"
+  view_page_number: "Page {current}/{total}"
+  view_empty_sudo: "No SUDO users. Use .addsudo to add one."
+  view_empty_admin: "No ADMIN users. Use .addadmin to add one."
+  view_no_custom: "No custom groups. Use .sgroup create to create one."
+  view_manual: "Manual"
+  view_tag_userbot: "Userbot"
+  view_tag_guest: "Guest"
+  view_tag_inline: "Inline"
+  view_tag_bot: "Bot"
+  view_removed: "You removed {item} from {group}. You can undo this."
+  view_undo: "Undo"
+  view_dismiss: "No, thanks"
+  view_undo_unavailable: "Undo is unavailable: the group is missing or its owner changed."
   view_module: Module group
   view_sudo: SUDO
   view_admin: ADMIN

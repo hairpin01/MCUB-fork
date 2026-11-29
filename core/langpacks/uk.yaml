@@ -1129,6 +1129,24 @@ mcub_info:
   custom_text_error: "<b>Помилка у форматуванні:</b> {error}"
   error_see_logs: "{warning} <b>Помилка, дивись логи</b>"
 security_chats:
+  view_custom: "Звичайні групи"
+  view_prev: "← Назад"
+  view_next: "Далі →"
+  view_refresh: "Оновити"
+  view_close: "Закрити"
+  view_page_number: "Сторінка {current}/{total}"
+  view_empty_sudo: "Список SUDO порожній. Додай користувача через .addsudo."
+  view_empty_admin: "Список ADMIN порожній. Додай користувача через .addadmin."
+  view_no_custom: "Звичайних груп ще немає. Створи групу через .sgroup create."
+  view_manual: "Вручну"
+  view_tag_userbot: "Юзербот"
+  view_tag_guest: "Гість"
+  view_tag_inline: "Інлайн"
+  view_tag_bot: "Бот"
+  view_removed: "Ти видалив {item} із {group}. Це можна скасувати."
+  view_undo: "Скасувати"
+  view_dismiss: "Ні, не треба"
+  view_undo_unavailable: "Скасування недоступне: групи більше немає або змінився її власник."
   view_module: Групи модулів
   view_sudo: SUDO
   view_admin: ADMIN

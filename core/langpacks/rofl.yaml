@@ -1152,6 +1152,24 @@ tester:
 
     {printer} <b>Уpoвeнь:</b> <code>{level}</code></blockquote>'
 security_chats:
+  view_custom: "Обычные группы"
+  view_prev: "← Назад"
+  view_next: "Вперёд →"
+  view_refresh: "Обновить"
+  view_close: "Закрыть"
+  view_page_number: "Страница {current}/{total}"
+  view_empty_sudo: "Список SUDO пуст. Добавить пользователя можно через .addsudo."
+  view_empty_admin: "Список ADMIN пуст. Добавить пользователя можно через .addadmin."
+  view_no_custom: "Обычных групп пока нет. Создать группу можно через .sgroup create."
+  view_manual: "Вручную"
+  view_tag_userbot: "Юзербот"
+  view_tag_guest: "Гость"
+  view_tag_inline: "Инлайн"
+  view_tag_bot: "Бот"
+  view_removed: "Ты удалил {item} из {group}. Это можно отменить."
+  view_undo: "Отменить"
+  view_dismiss: "Нет, не нужно"
+  view_undo_unavailable: "Отмена недоступна: группы больше нет или сменился её владелец."
   view_module: Группы модулей
   view_sudo: SUDO
   view_admin: ADMIN

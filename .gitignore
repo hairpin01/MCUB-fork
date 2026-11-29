@@ -44,3 +44,4 @@ base16-opencode/*
 core/kernel/XKer*
 patches/*
 *_backup_*
+.backup/*

@@ -189,7 +189,11 @@ class SecurityModule(ModuleBase):
             names.discard("ADMIN")
             names.add("SUDO")
         text = f"uid={escape(str(user_id if user_id is not None else '?'))} group={escape(','.join(sorted(names)))}"
-        await self.answer(event, f"<code>{text}</code>", as_html=True)
+        result = f"<code>{text}</code>"
+        if getattr(getattr(event, "message", event), "out", True):
+            await self.answer(event, result, as_html=True)
+        else:
+            await event.reply(result, parse_mode="html")
 
     @command("security", doc_ru=".security", doc_en=".security")
     async def cmd_security(self, event: Event) -> None:

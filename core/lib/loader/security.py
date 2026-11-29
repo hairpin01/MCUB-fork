@@ -420,9 +420,11 @@ class SecurityChats:
         if await self.is_sudo(user_id):
             return True
 
-        # Security management commands cannot be delegated through role or rule grants.
-        if call_type == "command" and _owns_target(
-            self.kernel, "security_module", call_target
+        # The read-only .id command uses normal permissions. Keep management SUDO-only.
+        if (
+            call_type == "command"
+            and call_target != "userbot:id"
+            and _owns_target(self.kernel, "security_module", call_target)
         ):
             return False
         # 3. Check chat/user security rules (blacklist & ignored chats)

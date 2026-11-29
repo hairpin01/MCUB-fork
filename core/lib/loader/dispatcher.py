@@ -663,7 +663,9 @@ class CommandDispatcher:
                 )
                 return True
 
-            if not getattr(getattr(event, "message", event), "out", False):
+            incoming = not getattr(getattr(event, "message", event), "out", False)
+            # .id must see the original sender, including for delegated calls.
+            if incoming and (cmd, _mod) != ("id", "security_module"):
                 await self.kernel.register.invoke(
                     cmd,
                     args=text[len(active_prefix) + len(cmd) :].lstrip(),

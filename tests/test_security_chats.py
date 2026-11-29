@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,6 +10,7 @@ import pytest
 from core.lib.loader.dispatcher import CommandDispatcher
 
 from core.lib.loader.security import SecurityChats
+from core.modules.security_module import SecurityModule
 
 
 def _event(chat_id=100, sender_id=42, text="hello", message_id=7):
@@ -156,3 +158,42 @@ async def test_admin_can_still_dispatch_commands_from_other_modules(role_kernel)
     role_kernel.register.invoke.assert_awaited_once_with(
         "ping", args="", chat_id=100, reply_to=None, prefix=".", original_event=event,
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recipient", ["all", "44"])
+async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
+    store = {"groups": '{"tester": {"users": [44]}}'}
+    role_kernel.db.db_get.side_effect = lambda module, key: store.get(key)
+    role_kernel.db.db_set = AsyncMock(side_effect=lambda module, key, value: store.update({key: value}))
+    role_kernel.is_admin_async = role_kernel.security.is_admin
+    module = SimpleNamespace(kernel=role_kernel, db=role_kernel.db, answer=AsyncMock())
+    for name in ("DB_MOD", "DB_KEY_GROUPS", "DB_KEY_SUDO", "DB_KEY_ADMIN", "DB_KEY_PERSONAL", "DB_KEY_EVERYONE", "_grant_rule"):
+        setattr(module, name, getattr(SecurityModule, name))
+    module._db_get_json = partial(SecurityModule._db_get_json, module)
+    module._db_set_json = partial(SecurityModule._db_set_json, module)
+    role_kernel.command_owners["id"] = "security_module"
+    role_kernel.command_handlers["id"] = partial(SecurityModule.cmd_id, module)
+    dispatcher = CommandDispatcher(role_kernel)
+
+    allowed = _event(sender_id=44, text=".id")
+    allowed.message.out = False
+    allowed.reply = AsyncMock()
+    assert await dispatcher.process_command(allowed)
+    allowed.reply.assert_not_awaited()
+
+    grant = SimpleNamespace(sender_id=1, raw_text=f".tsec {recipient} userbot:id")
+    await SecurityModule.cmd_tsec(module, grant)
+    role_kernel.db.db_set.assert_awaited_once()
+    assert await dispatcher.process_command(allowed)
+    allowed.reply.assert_awaited_once_with("<code>uid=44 group=tester</code>", parse_mode="html")
+
+    other = _event(sender_id=45, text=".id")
+    other.message.out = False
+    other.reply = AsyncMock()
+    assert await dispatcher.process_command(other)
+    if recipient == "all":
+        other.reply.assert_awaited_once_with("<code>uid=45 group=</code>", parse_mode="html")
+    else:
+        other.reply.assert_not_awaited()
+    role_kernel.register.invoke.assert_not_awaited()

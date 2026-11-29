@@ -120,11 +120,12 @@ class SettingsModule(ModuleBase):
         new_prefix = args[0]
         target_raw = args[1] if len(args) > 1 else None
         cfg = self.config
-        any_prefix = cfg.get("settings_any_prefix", False) if cfg else False
+        any_prefix = cfg.get("settings_any_prefix", False)
 
-        if not any_prefix and len(new_prefix) != 1:
-            await self.edit(event, self._s("prefix_one_char"), parse_mode="html")
-            return
+        if len(new_prefix) != 1:
+            if not any_prefix:
+                await self.edit(event, self._s("prefix_one_char"), parse_mode="html")
+                return
 
         target_id = await self._resolve_prefix_target_id(event, target_raw)
         if target_id is None:

@@ -126,6 +126,20 @@ class SecurityModule(ModuleBase):
             return self.Button.rich.inline(self.strings["view_delete"], self._security_delete,
                                           args=(page, index, group, owner, field, value), style="danger", html_tag=True)
 
+        membership_key = None
+        sources = ()
+        if page in roles:
+            membership_key = "view_member_groups"
+            sources = ((name, groups[name].get("users", [])) for name in custom_groups)
+        elif page == "custom":
+            membership_key = "view_member_roles"
+            sources = ((role.upper(), roles[role]) for role in sorted(roles))
+
+        memberships = {}
+        for name, users in sources:
+            for uid in set(map(str, users)):
+                memberships.setdefault(uid, []).append(name)
+
         async def members(users, group=None, owner=None):
             rows = []
             for uid in users:
@@ -138,6 +152,9 @@ class SecurityModule(ModuleBase):
                 except Exception:
                     pass  # The ID remains usable when Telegram cannot resolve a name.
                 link = f'<a href="tg://user?id={escape(str(uid))}">{escape(label)}</a>'
+                if membership_key:
+                    names = ", ".join(memberships.get(str(uid), ())) or "—"
+                    link += f' · {escape(self.strings[membership_key])}: {escape(names)}'
                 rows.append(f'{link} {delete(group, owner, "users", uid)}')
             return self._security_details("view_members", rows, "view_no_members")
 
@@ -192,9 +209,15 @@ class SecurityModule(ModuleBase):
         text, buttons = await self._security_view(page, index, removal)
         await call.edit_rich(text, buttons=buttons)
 
-    @command("id", doc_ru=".id", doc_en=".id")
+    @command("id", doc_ru=".id <reply|username|id>", doc_en=".id <reply|username|id>")
     async def cmd_id(self, event: Event) -> None:
-        user_id = getattr(event, "sender_id", None)
+        id = await self._resolve_user(event)
+        if id:
+            user_id = id
+        else:
+            user_id = getattr(event, 'sender_id', None)
+        
+                
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
         names = {
             name for name, group in groups.items()
@@ -209,7 +232,16 @@ class SecurityModule(ModuleBase):
         if user_id is not None and str(user_id) == str(getattr(self.kernel, "ADMIN_ID", None)):
             names.discard("ADMIN")
             names.add("SUDO")
-        text = f"uid={escape(str(user_id if user_id is not None else '?'))} group={escape(','.join(sorted(names)))}"
+            
+        if not names:
+            names.add("nobody")
+        entity = await self.client.get_entity(user_id)
+        username_text = None
+        if entity:
+            username_text = f"({getattr(entity, 'username', None) if not None else '?'})"
+            
+        
+        text = f"uid={escape(str(user_id if user_id is not None else '?'))}{escape(username_text if not None else '')} group={escape(','.join(sorted(names)))}"
         result = f"<code>{text}</code>"
         if getattr(getattr(event, "message", event), "out", True):
             await self.answer(event, result, as_html=True)

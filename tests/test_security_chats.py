@@ -242,6 +242,38 @@ async def test_tsec_block_precedes_wildcard(role_kernel, recipient):
 
 
 @pytest.mark.asyncio
+async def test_member_rows_show_cross_memberships(monkeypatch):
+    module = object.__new__(SecurityModule)
+    store = {
+        module.DB_KEY_GROUPS: {"a&b": {"users": [1, 2, 3, 4]}, "extra": {"users": ["1"]},
+                               "hidden": {"module": "mod", "users": [1]}},
+        module.DB_KEY_ADMIN: ["1", "2", 5], module.DB_KEY_SUDO: [1, "3"],
+    }
+    module._db_get_json = AsyncMock(side_effect=store.get)
+    module.strings = MagicMock()
+    module.strings.__getitem__.side_effect = lambda key: key
+    module.strings.return_value = "1/2"
+    monkeypatch.setattr(SecurityModule, 'Button', MagicMock())
+
+    for page in ("admin", "sudo"):
+        text, _ = await module._security_view(page)
+        assert 'id=1">1</a> · view_member_groups: a&amp;b, extra ' in text
+        assert 'hidden' not in text
+        if page == "admin":
+            assert 'id=5">5</a> · view_member_groups: — ' in text
+
+    text, _ = await module._security_view("custom")
+    for uid, roles in enumerate(("ADMIN, SUDO", "ADMIN", "SUDO", "—"), 1):
+        assert f'id={uid}">{uid}</a> · view_member_roles: {roles} ' in text
+
+    text, _ = await module._security_view("module")
+    assert 'id=1">1</a>' in text
+    assert 'view_member_roles' not in text
+    assert 'view_member_groups' not in text
+
+
+
+@pytest.mark.asyncio
 async def test_tsec_page_lists_and_restores_rule(monkeypatch):
     module = object.__new__(SecurityModule)
     grant = SecurityModule._grant_rule(["userbot:*"])

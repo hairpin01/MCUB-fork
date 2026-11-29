@@ -1271,8 +1271,8 @@ security_chats:
   timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає тимчасових довірених.'
   sec_expiring: " (закінчується через {time})"
   trust_expiring: " (закінчується через {time})"
-  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
-  utsec_usage: "Використання: <code>.utsec [all|ID|@username|reply] inline:whisper [--block] [--chat|--pm]</code>"
+  tsec_usage: "<code>.tsec [all|ID|@username] (inline:whisper|button:callback) [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
+  utsec_usage: "Використання: <code>.utsec [all|ID|@username|reply] (inline:whisper|button:callback) [--block] [--chat|--pm]</code>"
   utsec_removed: "Право <code>{target}</code> видалено для <code>{recipient}</code> (збігів: {count})."
   utsec_not_found: "Право <code>{target}</code> для <code>{recipient}</code> не знайдено."
   sgroup_args_hint: "<blockquote>Команда .sgroup приймає аргументи. Приклади: <code>.sgroup create назва</code>, <code>.sgroup add назва</code> у відповідь на повідомлення або <code>.sgroup add назва @user</code>, <code>.sgroup grant назва inline:whisper</code> або <code>.sgroup deny назва userbot:restart</code>.</blockquote>"

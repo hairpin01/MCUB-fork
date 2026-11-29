@@ -200,6 +200,18 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     role_kernel.register.invoke.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_callback_category_matches_dispatch_target(role_kernel):
+    rule = SecurityModule._grant_rule(["button:callback"])
+    assert rule == {"type": "button", "target": "callback", "allow": "all"}
+    assert SecurityModule._grant_rule(["button:callback"], allow_buttons=True) == rule
+    assert SecurityModule._grant_rule(["button:callback"], legacy=True) == rule
+    store = {"personal_rules": {"44": [rule]}}
+    role_kernel.db.db_get.side_effect = lambda _, key: json.dumps(store[key]) if key in store else None
+    assert await role_kernel.is_allow("button", "callback", 44)
+    assert not await role_kernel.is_allow("button", "callback", 45)
+    assert not await role_kernel.is_allow("command", "callback", 44)
+
 @pytest.mark.parametrize("target", ["callback:*", "input:token", "button:callback:x", "command:input:x"])
 def test_tsec_rejects_button_targets(target):
     with pytest.raises(ValueError):

@@ -1323,8 +1323,8 @@ security_chats:
   timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Heт вpeмeнныx дoвepeнныx.'
   sec_expiring: " (иcтeкaeт чepeз {time})"
   trust_expiring: " (иcтeкaeт чepeз {time})"
-  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
-  utsec_usage: "Использование: <code>.utsec [all|ID|@username|reply] inline:whisper [--block] [--chat|--pm]</code>"
+  tsec_usage: "<code>.tsec [all|ID|@username] (inline:whisper|button:callback) [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
+  utsec_usage: "Использование: <code>.utsec [all|ID|@username|reply] (inline:whisper|button:callback) [--block] [--chat|--pm]</code>"
   utsec_removed: "Право <code>{target}</code> удалено у <code>{recipient}</code> (совпадений: {count})."
   utsec_not_found: "Право <code>{target}</code> у <code>{recipient}</code> не найдено."
   sgroup_args_hint: "<blockquote>У .sgroup есть аргументы. Примеры: <code>.sgroup create имя</code>, <code>.sgroup add имя</code> (ответом на сообщение) или <code>.sgroup add имя @user</code>, <code>.sgroup grant имя inline:whisper</code> или <code>.sgroup deny имя userbot:restart</code>.</blockquote>"

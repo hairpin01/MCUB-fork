@@ -489,15 +489,18 @@ class SecurityModule(ModuleBase):
         if explicit_command:
             target = target[len("command:"):]
         prefix, sep, name = target.partition(":")
-        if sep:
+        callback_category = not explicit_command and target == "button:callback"
+        if callback_category:
+            target = "callback"
+        elif sep:
             if prefix not in {"inline", "userbot", "guest", "bot", "callback", "input"} or not name:
                 raise ValueError
         elif explicit_command or not legacy or not target or target.startswith("-"):
             raise ValueError
         elif target != "*":
             target = f"userbot:{target}"
-        kind = "button" if sep and prefix in {"callback", "input"} else "command"
-        if kind == "button" and (explicit_command or not (allow_buttons or legacy)):
+        kind = "button" if callback_category or (sep and prefix in {"callback", "input"}) else "command"
+        if kind == "button" and (explicit_command or not (callback_category or allow_buttons or legacy)):
             raise ValueError
         rule = {"type": kind, "target": target, "allow": "all"}
         block = False

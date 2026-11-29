@@ -1411,8 +1411,8 @@ security_chats:
   timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No temporary trusted users.'
   sec_expiring: " (expires in {time})"
   trust_expiring: " (expires in {time})"
-  tsec_usage: "<code>.tsec [all|ID|@username] inline:whisper [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
-  utsec_usage: "Usage: <code>.utsec [all|ID|@username|reply] inline:whisper [--block] [--chat|--pm]</code>"
+  tsec_usage: "<code>.tsec [all|ID|@username] (inline:whisper|button:callback) [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
+  utsec_usage: "Usage: <code>.utsec [all|ID|@username|reply] (inline:whisper|button:callback) [--block] [--chat|--pm]</code>"
   utsec_removed: "Removed <code>{target}</code> from <code>{recipient}</code> ({count} matches)."
   utsec_not_found: "Permission <code>{target}</code> was not found for <code>{recipient}</code>."
   sgroup_args_hint: "<blockquote>The .sgroup command takes arguments. Examples: <code>.sgroup create name</code>, <code>.sgroup add name</code> by replying, or <code>.sgroup add name @user</code>, <code>.sgroup grant name inline:whisper</code> or <code>.sgroup deny name userbot:restart</code>.</blockquote>"

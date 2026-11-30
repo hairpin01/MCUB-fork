@@ -121,8 +121,8 @@ class _FakeEventProxy:
         return list(self._call_log)
 
     def __getattr__(self, name):
-        if name == "text" and self._fake_text is not None:
-            self._log(f"[ATTR] text -> '{self._fake_text}' (fake)")
+        if name in {"text", "raw_text"} and self._fake_text is not None:
+            self._log(f"[ATTR] {name} -> '{self._fake_text}' (fake)")
             return self._fake_text
         if name.startswith("_"):
             raise AttributeError(name)
@@ -1386,9 +1386,11 @@ class TesterMod(ModuleBase):
 
         cmd_name = args.get(0)
         prefix = self.get_prefix()
-        cmd_args_raw = event.text[len(prefix) + len("teaser ") :]
-        full_cmd = cmd_args_raw
-        fake_text = prefix + cmd_args_raw
+        teaser_args = self.args_raw(event).strip()
+        cmd_parts = teaser_args.split(None, 1)
+        cmd_args_raw = cmd_parts[1] if len(cmd_parts) > 1 else ""
+        full_cmd = " ".join(part for part in (cmd_name, cmd_args_raw) if part)
+        fake_text = prefix + full_cmd
 
         handler = self.kernel.command_handlers.get(cmd_name)
         if not handler:
@@ -1398,6 +1400,20 @@ class TesterMod(ModuleBase):
             return
 
         owner = self.kernel.command_owners.get(cmd_name, "")
+        sender_id = getattr(event, "sender_id", None)
+        is_allowed = True
+        if hasattr(self.kernel, "is_allow"):
+            is_allowed = await self.kernel.is_allow(
+                "command", f"userbot:{cmd_name}", sender_id, context=event
+            )
+        elif not getattr(getattr(event, "message", event), "out", False):
+            is_allowed = self.kernel.is_admin(sender_id)
+        if not is_allowed:
+            await event.edit(
+                self.strings("teaser_permission_denied", cmd=cmd_name),
+                parse_mode="html",
+            )
+            return
 
         kernel_log_path = os.path.join(self.kernel.LOGS_DIR, "kernel.log")
         initial_size = 0

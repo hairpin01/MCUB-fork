@@ -9,8 +9,8 @@ import os
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-
 import pytest
+
 
 # Add project root to path
 project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

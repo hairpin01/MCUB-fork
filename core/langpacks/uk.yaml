@@ -1104,6 +1104,7 @@ tester:
   teaser_done: "✅ <b>Готово!</b> Виконання <code>{cmd}</code> записано"
   teaser_no_cmd: "❌ <b>Вкажіть команду для тесту</b>, приклад: <code>{{prefix}}teaser ping</code>"
   teaser_cmd_not_found: "❌ <b>Команду</b> <code>{cmd}</code> <b>не знайдено</b>"
+  teaser_permission_denied: "❌ <b>Немає доступу</b> до команди <code>{cmd}</code>"
   teaser_report_header: "<b>📊 Teaser Звіт:</b> <code>{cmd}</code>
 
 

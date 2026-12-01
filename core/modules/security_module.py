@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import asyncio
 import json
 import re
 import shlex
 import time
+
 from html import escape
 from typing import Any
 
@@ -52,6 +54,62 @@ class SecurityModule(ModuleBase):
     DB_KEY_GROUPS = "groups"
     DB_KEY_PERSONAL = "personal_rules"
     DB_KEY_EVERYONE = "everyone_rules"
+    DB_KEY_MEMBER_AUTHORS = "member_authors"
+    _TEMP_CLEAN_INTERVAL = 60
+
+    async def on_load(self) -> None:
+        await super().on_load()
+        self._temp_cleaner_task = asyncio.create_task(self._temporary_rule_cleaner())
+
+    async def on_unload(self) -> None:
+        task = getattr(self, "_temp_cleaner_task", None)
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        await super().on_unload()
+
+    async def _temporary_rule_cleaner(self) -> None:
+        try:
+            while True:
+                await asyncio.sleep(self._TEMP_CLEAN_INTERVAL)
+                await self._purge_expired_rules()
+        except asyncio.CancelledError:
+            raise
+
+    @staticmethod
+    def _rule_expired(rule: Any, now: float | None = None) -> bool:
+        expiry = rule.get("temp") if isinstance(rule, dict) else None
+        return isinstance(expiry, (int, float)) and expiry > 0 and expiry <= (now or time.time())
+
+    async def _purge_expired_rules(self) -> None:
+        changed = False
+        everyone = await self._db_get_json(self.DB_KEY_EVERYONE, [])
+        if isinstance(everyone, list):
+            fresh = [rule for rule in everyone if not self._rule_expired(rule)]
+            if fresh != everyone:
+                await self._db_set_json(self.DB_KEY_EVERYONE, fresh)
+                changed = True
+        personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
+        if isinstance(personal, dict):
+            fresh_personal = {uid: [rule for rule in rules if not self._rule_expired(rule)]
+                              for uid, rules in personal.items() if isinstance(rules, list)}
+            fresh_personal = {uid: rules for uid, rules in fresh_personal.items() if rules}
+            if fresh_personal != personal:
+                await self._db_set_json(self.DB_KEY_PERSONAL, fresh_personal)
+                changed = True
+        groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+        if isinstance(groups, dict):
+            fresh_groups = json.loads(json.dumps(groups))
+            for group in fresh_groups.values():
+                permissions = group.get("permissions", [])
+                group["permissions"] = [rule for rule in permissions if not self._rule_expired(rule)]
+            if fresh_groups != groups:
+                await self._db_set_json(self.DB_KEY_GROUPS, fresh_groups)
+                changed = True
+        if changed:
+            sec = getattr(self.kernel, "security", None)
+            if sec and hasattr(sec, "invalidate_cache"):
+                sec.invalidate_cache()
 
     async def _db_get_json(self, key: str, default: Any) -> Any:
         try:
@@ -74,9 +132,21 @@ class SecurityModule(ModuleBase):
     def _security_details(self, heading, rows, empty):
         body = "<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>" if rows else escape(self.strings[empty])
         return f"<details><summary>{escape(self.strings[heading])}</summary>{body}</details>"
+    async def _security_author_label(self, author: Any) -> str:
+        if author is None:
+            return ""
+        try:
+            entity = await self.client.get_entity(int(author))
+            username = getattr(entity, "username", None)
+            if username:
+                return f"by @{username}"
+        except Exception:
+            pass
+        return f"by {author}"
 
     def _security_rule_label(self, rule):
         target = str(rule.get("target", ""))
+
         namespace, _, command_name = target.partition(":")
         tags = []
         if command_name and namespace in self._PERMISSION_NAMESPACES:
@@ -185,7 +255,9 @@ class SecurityModule(ModuleBase):
                 if "temp" in rule:
                     parts.append(f"temp={rule['temp']}")
                 label = escape(" ".join(parts))
-                rows.append(f'<code>{label}</code> {delete(uid, None, "permissions", rule)}')
+                author = await self._security_author_label(rule.get("by"))
+                rows.append(f'<code>{label}</code> {escape(author)} {delete(uid, None, "permissions", rule)}')
+
             heading = "view_tsec_blocks" if page == "tsec_blocks" else "view_permissions"
             empty = "view_no_blocks" if page == "tsec_blocks" else "view_no_permissions"
             blocks.append(self._security_details(heading, rows, empty))
@@ -339,26 +411,60 @@ class SecurityModule(ModuleBase):
                 removal.pending = True
                 raise
         await self._security_edit(call, removal.page, removal.index)
+    @staticmethod
+    async def _resolve_recipient(event: Event, client: Any, token: str | None = None, *, allow_all=False) -> int | str | None:
+        if token is None and getattr(event, "is_reply", False):
+            reply = await event.get_reply_message()
+            sender_id = getattr(reply, "sender_id", None)
+            if sender_id:
+                return int(sender_id)
+        if token is None:
+            return None
+        token = token.strip()
+        if allow_all and token == "all":
+            return "all"
+        if token.lstrip("-").isdigit():
+            value = int(token)
+            return value if value > 0 and len(token.lstrip("-")) <= 19 else None
+        if not re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]*", token):
+            return None
+        try:
+            entity = await client.get_entity(token.lstrip("@"))
+        except Exception:
+            return None
+        return int(entity.id) if isinstance(entity, User) else None
 
     async def _resolve_user(self, event: Event, index=0) -> int | None:
-        if event.is_reply:
-            reply = await event.get_reply_message()
-            if reply and reply.sender_id:
-                return int(reply.sender_id)
-
         args = self.args(event).args
-        if len(args) > index:
-            target = args[index].strip()
-            if target.lstrip("-").isdigit():
-                return int(target)
-            username = target.lstrip("@")
-            try:
-                entity = await self.client.get_entity(username)
-                if entity:
-                    return int(entity.id)
-            except Exception:
-                pass
-        return None
+        token = args[index].strip() if len(args) > index else None
+        resolver = getattr(self, "_resolve_recipient", SecurityModule._resolve_recipient)
+        resolved = await resolver(event, self.client, token)
+        return resolved if isinstance(resolved, int) else None
+
+    def _target_registered(self, rule: dict[str, Any]) -> bool:
+        target = rule.get("target", "")
+        if target in {"*", "callback"}:
+            return True
+        namespace, separator, name = target.partition(":")
+        if not separator:
+            return False
+        if namespace == "module":
+            owners = set(self.kernel.command_owners.values())
+            return any(re.fullmatch(name.replace("*", ".*"), owner) for owner in owners)
+        registry = {
+            "userbot": "command_handlers",
+            "guest": "guest_handler",
+            "inline": "inline_handlers",
+            "bot": "bot_command_handlers",
+        }.get(namespace)
+        if not registry:
+            return namespace in {"callback", "input"}
+        commands = getattr(self.kernel, registry, {}) or {}
+        return any(re.fullmatch(re.escape(name).replace(r"\*", ".*"), command) for command in commands)
+
+    def _validate_rule_target(self, rule: dict[str, Any]) -> bool:
+        return rule.get("type") == "button" or self._target_registered(rule)
+
     async def _role_group_prompt(self, call: InlineMessage, user_id: int, role: str) -> None:
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
         names = sorted(name for name, group in groups.items() if not group.get("module"))
@@ -577,7 +683,8 @@ class SecurityModule(ModuleBase):
         if callback_category:
             target = "callback"
         elif sep:
-            if prefix not in {"inline", "userbot", "guest", "bot", "callback", "input"} or not name:
+            if prefix not in {"inline", "userbot", "guest", "bot", "callback", "input", "module"} or not name:
+
                 raise ValueError
         elif explicit_command or not legacy or not target or target.startswith("-"):
             raise ValueError
@@ -630,36 +737,32 @@ class SecurityModule(ModuleBase):
         except ValueError:
             await self.answer(event, self.strings["tsec_usage"], as_html=True)
             return
-        if recipient == "all":
+        validate_target = getattr(self, "_validate_rule_target", None)
+        if validate_target is not None and not validate_target(rule):
+            await self.answer(event, self.strings["tsec_usage"], as_html=True)
+            return
+        resolver = getattr(self, "_resolve_recipient", SecurityModule._resolve_recipient)
+        resolved = await resolver(event, self.client, recipient, allow_all=True)
+        if resolved == "all":
+
             key = self.DB_KEY_EVERYONE
             data = bucket = await self._db_get_json(key, [])
-        else:
-            uid = None
-            if recipient is None:
-                reply = await event.get_reply_message()
-                uid = getattr(reply, "sender_id", None)
-            elif recipient.isascii() and recipient.isdecimal():
-                uid = int(recipient) if len(recipient) <= 19 else None
-            elif re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]*", recipient):
-                try:
-                    entity = await self.client.get_entity(recipient)
-                except ValueError:
-                    entity = None
-                if isinstance(entity, User):
-                    uid = entity.id
-            if not uid or uid <= 0:
-                await self.answer(event, self.strings["user_not_found"], as_html=True)
-                return
-            recipient = str(uid)
+        elif isinstance(resolved, int):
+            recipient = str(resolved)
             key = self.DB_KEY_PERSONAL
             data = await self._db_get_json(key, {})
             if not isinstance(data, dict):
                 await self.answer(event, self.strings["tsec_usage"], as_html=True)
                 return
             bucket = data.setdefault(recipient, [])
+        else:
+            await self.answer(event, self.strings["user_not_found"], as_html=True)
+            return
+        rule = {**rule, "by": int(event.sender_id)}
         if rule not in bucket:
             bucket.append(rule)
             await self._db_set_json(key, data)
+
         await self.answer(event, f"<code>{recipient}</code>: <code>{escape(rule['target'])}</code> ({rule['allow']})", as_html=True)
 
     @staticmethod
@@ -671,8 +774,8 @@ class SecurityModule(ModuleBase):
             and stored.get("allow", "all") == selector["allow"]
             and stored.get("tag") == selector.get("tag")
         )
+    @command("utsec", doc_ru=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
 
-    @command("utsec", doc_ru=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--temp hN mN sN]", doc_en=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--temp hN mN sN]")
     async def cmd_utsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -688,31 +791,17 @@ class SecurityModule(ModuleBase):
         except ValueError:
             await self.answer(event, self.strings["utsec_usage"], as_html=True)
             return
-
-        if recipient == "all":
+        resolver = getattr(self, "_resolve_recipient", SecurityModule._resolve_recipient)
+        resolved = await resolver(event, self.client, recipient, allow_all=True)
+        if resolved == "all":
             key = self.DB_KEY_EVERYONE
             data = await self._db_get_json(key, [])
+
             if not isinstance(data, list):
                 data = []
             bucket = data
-        else:
-            uid = None
-            if recipient is None:
-                reply = await event.get_reply_message()
-                uid = getattr(reply, "sender_id", None)
-            elif recipient.isascii() and recipient.isdecimal():
-                uid = int(recipient) if len(recipient) <= 19 else None
-            elif re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]*", recipient):
-                try:
-                    entity = await self.client.get_entity(recipient)
-                except ValueError:
-                    entity = None
-                if isinstance(entity, User):
-                    uid = entity.id
-            if not uid or uid <= 0:
-                await self.answer(event, self.strings["user_not_found"], as_html=True)
-                return
-            recipient = str(uid)
+        elif isinstance(resolved, int):
+            recipient = str(resolved)
             key = self.DB_KEY_PERSONAL
             data = await self._db_get_json(key, {})
             if not isinstance(data, dict):
@@ -721,6 +810,10 @@ class SecurityModule(ModuleBase):
             bucket = data.get(recipient, [])
             if not isinstance(bucket, list):
                 bucket = []
+        else:
+            await self.answer(event, self.strings["user_not_found"], as_html=True)
+            return
+
 
         remaining = [r for r in bucket if not self._same_grant(r, selector)]
         removed = len(bucket) - len(remaining)

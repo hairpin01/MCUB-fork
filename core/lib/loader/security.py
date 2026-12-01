@@ -2,12 +2,13 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 from __future__ import annotations
-
 import asyncio
+import fnmatch
 import json
 import logging
 import re
 import time
+
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
@@ -332,12 +333,7 @@ class SecurityChats:
 
     def _matches_target(self, rule_pattern: str, target: str) -> bool:
         """Match call_target against pattern (exact or wildcards like 'userbot:*', '*')."""
-        if rule_pattern == "*" or rule_pattern == target:
-            return True
-        if rule_pattern.endswith(":*"):
-            prefix = rule_pattern[:-1]
-            return target.startswith(prefix)
-        return False
+        return fnmatch.fnmatchcase(target, rule_pattern)
 
     def _matches_context(self, rule: dict[str, Any], context: Any) -> bool:
         """Evaluate allow (chat / personal messages) and temp (expiry)."""

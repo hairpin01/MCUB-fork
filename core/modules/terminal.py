@@ -21,6 +21,7 @@ from typing import Any
 from telethon import Button
 
 from core_inline.api.inline import make_cb_button
+from core.lib.types.inline_message import _normalize_inline_message_id
 from core.lib.loader.module_config import (
     Boolean,
     Choice,
@@ -139,6 +140,19 @@ def _get_shell_args(cfg) -> list[str]:
     """Return shell arguments as a list (supports multi-part via shlex.split)."""
     args_str = cfg.get("args") or "-c"
     return shlex.split(args_str)
+
+
+def _elapsed(cmd_data: dict) -> float:
+    """Command run time. Stops when the process exits, so the time spent
+    sending or editing the Telegram message is not counted."""
+    end = cmd_data.get("end_time") or time.time()
+    return end - cmd_data["start_time"]
+
+
+# A rich card costs an inline-bot round trip. Commands that finish within
+# this many seconds get a single, already final card instead of a "running"
+# card that is edited right after.
+_RICH_DELAY = 1.5
 
 
 def _parse_slot(text: str) -> tuple[str, str]:
@@ -285,6 +299,12 @@ def register(kernel):
             description=lambda: "Only edit message when newline arrives in output",
             validator=Boolean(),
         ),
+        ConfigValue(
+            "rich_mode",
+            True,
+            description=lambda: "Show commands as a Rich HTML card",
+            validator=Boolean(),
+        ),
     )
 
     async def _startup():
@@ -386,6 +406,11 @@ def register(kernel):
             entry keyed by the uuid embedded in the query, because an inline
             update carries no chat id.
             """
+            # Buttons turn the live message into a separate inline message, and
+            # the rich card then cannot delete it by the original id.
+            if _get_config().get("rich_mode"):
+                return None
+
             if not (self.input_form_id and self.next_form_id):
                 return None
 
@@ -539,64 +564,38 @@ def register(kernel):
                 stdout_raw = stdout_raw + "\n" + stderr_raw
                 stderr_raw = ""
 
-            stdout_block = f"<pre>{self._format_output(stdout_raw)}</pre>"
-            stderr_block = (
-                f"<pre>{self._format_output(stderr_raw)}</pre>"
-                if stderr_raw.strip()
-                else ""
-            )
-            elapsed = time.time() - cmd_data["start_time"]
+            def block(raw):
+                return f'<pre><code class="language-bash">{self._format_output(raw)}</code></pre>'
+
+            output = block(stdout_raw)
+            if stderr_raw.strip():
+                output += f"\n<b>stderr</b>{block(stderr_raw)}"
+
+            elapsed = _elapsed(cmd_data)
             cmd_escaped = html.escape(cmd_data["command"])
-            shell = html.escape(_get_shell_path(cfg))
-
-            # Slot label - shown only when not the default slot.
+            shell = html.escape(os.path.basename(_get_shell_path(cfg)))
             slot = cmd_data.get("slot", "1")
-            slot_label = f"| <code>@{html.escape(slot)}</code>" if slot != "1" else ""
+            slot_label = f" › <code>@{html.escape(slot)}</code>" if slot != "1" else ""
 
+            info = [f"{CUSTOM_EMOJI['🧮']} <code>{elapsed:.2f} {lang['seconds']}</code>"]
             if final:
-                time_label = lang["completed_in"]
-                extra = f"{CUSTOM_EMOJI['📰']} <b>{lang['exit_code']}</b> <mono>{cmd_data['return_code']}</mono>\n"
-                footer_parts = [
-                    f"{CUSTOM_EMOJI['🉐']} <b>{lang['shell']}</b> {shell}",
-                ]
-                if cfg.get("show_pid") and cmd_data.get("pid"):
-                    footer_parts.append(f"<b>PID</b> <mono>{cmd_data['pid']}</mono>")
-                footer_parts.append(
-                    f"{CUSTOM_EMOJI['🧮']} <b>{time_label}</b> <mono>{elapsed:.2f} {lang['seconds']}</mono>"
-                )
-                footer = f"<blockquote>{' | '.join(footer_parts)}</blockquote>"
-
-                final_emoji = (
-                    CUSTOM_EMOJI["done"]
-                    if cmd_data["return_code"] == 0
-                    else CUSTOM_EMOJI["done_error_code"]
-                )
+                code = cmd_data["return_code"]
+                icon = CUSTOM_EMOJI["done" if code == 0 else "done_error_code"]
+                info.insert(0, f"{CUSTOM_EMOJI['📰']} <b>{lang['exit_code']}</b> <code>{code}</code>")
             else:
-                time_label = lang["running_time"]
-                extra = ""
-                final_emoji = CUSTOM_EMOJI["loading"]
-                if cfg.get("compact_mode"):
-                    footer = ""
-                else:
-                    footer_parts = [
-                        f"{CUSTOM_EMOJI['🉐']} <b>{lang['shell']}</b> {shell}",
-                    ]
-                    if cfg.get("show_pid") and cmd_data.get("pid"):
-                        footer_parts.append(
-                            f"<b>PID</b> <mono>{cmd_data['pid']}</mono>"
-                        )
-                    footer_parts.append(
-                        f"{CUSTOM_EMOJI['🧮']} <b>{time_label}</b> <mono>{elapsed:.2f} {lang['seconds']}</mono>"
-                    )
-                    footer = f"<blockquote>{' | '.join(footer_parts)}</blockquote>"
+                icon = CUSTOM_EMOJI["loading"]
+            info.append(f"{CUSTOM_EMOJI['🉐']} <code>{shell}</code>")
+            if cfg.get("show_pid") and cmd_data.get("pid"):
+                info.append(f"PID <code>{cmd_data['pid']}</code>")
 
             text = (
-                f"{final_emoji} {'<b>' if final else '<i>'}{lang['system_command']}{'</b>' if final else '</i>'} {slot_label}"
-                f" <blockquote><code>{cmd_escaped}</code></blockquote>\n"
-                f"{extra}"
-                f"{stdout_block}{stderr_block}"
-                f"{footer}"
+                f"<blockquote>{icon} <b>Terminal</b>{slot_label}\n"
+                f"<code>$ {cmd_escaped}</code></blockquote>\n"
+                f"{output}"
             )
+            if final or not cfg.get("compact_mode"):
+                text += f"\n<blockquote>{'  ·  '.join(info)}</blockquote>"
+
             # Guest mode on accounts without Premium cannot render
             # <tg-emoji> tags - rewrite them as tg://emoji links.
             if cmd_data.get("downgrade_emoji"):
@@ -662,10 +661,13 @@ def register(kernel):
             if via_guest:
                 downgrade_emoji = not await account_has_premium(client)
 
-            if event is not None:
-                self.events[self._slot_key(chat_id, slot)] = event
             key = (chat_id, slot)
-            if key in self.running_commands:
+            running = self.running_commands.get(key)
+            if running is not None and message_id and running.get("message_id") == message_id:
+                # The same message delivered twice (e.g. new + edited): it is
+                # already being executed, so stay silent.
+                return
+            if running is not None:
                 slot_label = f" (@{slot})" if slot != "1" else ""
                 busy_text = (
                     f"{CUSTOM_EMOJI['🗯']} <i>{lang['command_already_running']}{slot_label}</i>"
@@ -678,6 +680,11 @@ def register(kernel):
                     parse_mode="html",
                 )
                 return
+
+            # Only now: a refused command must not take over the event of
+            # the command that is still running in this slot.
+            if event is not None:
+                self.events[self._slot_key(chat_id, slot)] = event
 
             piped = False
 
@@ -728,16 +735,23 @@ def register(kernel):
 
                 if message_id:
                     cmd_data["message_id"] = message_id
-                    await self._edit_message(
-                        chat_id,
-                        slot,
-                        message_id,
-                        self._build_message(cmd_data),
-                        parse_mode="html",
-                        buttons=self._buttons(
-                            chat_id, slot, running=True, message_id=message_id
-                        ),
-                    )
+                    if self._rich_allowed(chat_id, message_id, cmd_data):
+                        # Do not wait for the card: output is read from the
+                        # start, and a fast command gets only the final card.
+                        cmd_data["rich_task"] = asyncio.create_task(
+                            self._delayed_rich(chat_id, message_id, cmd_data)
+                        )
+                    elif not await self._show_rich(chat_id, message_id, cmd_data):
+                        await self._edit_message(
+                            chat_id,
+                            slot,
+                            message_id,
+                            self._build_message(cmd_data),
+                            parse_mode="html",
+                            buttons=self._buttons(
+                                chat_id, slot, running=True, message_id=message_id
+                            ),
+                        )
                 else:
                     slot_label = (
                         f" <code>@{html.escape(slot)}</code>" if slot != "1" else ""
@@ -879,6 +893,7 @@ def register(kernel):
                 )
                 await process.wait()
 
+                cmd_data["end_time"] = time.time()
                 cmd_data["completed"] = True
                 cmd_data["return_code"] = process.returncode
                 cmd_data["data_event"].set()  # final signal
@@ -898,6 +913,13 @@ def register(kernel):
                     except asyncio.CancelledError:
                         pass
 
+                rich_task = cmd_data.get("rich_task")
+                if rich_task and not rich_task.done() and not cmd_data.get("rich_msg"):
+                    # Still sleeping: the final card replaces it. If it is
+                    # already creating the card, the lock orders the two.
+                    if "rich_lock" not in cmd_data or not cmd_data["rich_lock"].locked():
+                        rich_task.cancel()
+
                 # Stop update_loop
                 tasks = self.update_tasks.pop(key, None)
                 if tasks:
@@ -910,9 +932,12 @@ def register(kernel):
                             pass
 
                 # Send final output and clean state
-                if key in self.running_commands:
-                    await self._send_final(key)
-                    del self.running_commands[key]
+                # Free the slot first: the final rich card is an inline-bot
+                # round trip, and the next command must not be refused as
+                # "already running" while it is on its way.
+                done = self.running_commands.pop(key, None)
+                if done is not None:
+                    await self._send_final(key, done)
 
         async def _update_loop(self, key: tuple):
             """
@@ -1010,6 +1035,9 @@ def register(kernel):
                 last_edit_stderr_len = stderr_len
 
                 chat_id = key[0]
+                if await self._show_rich(chat_id, cmd_data["message_id"], cmd_data):
+                    last_edit = time.time()
+                    continue
                 try:
                     await self._edit_message(
                         chat_id,
@@ -1031,15 +1059,204 @@ def register(kernel):
                     # Ignore "message not modified" and other temporary Telegram errors.
                     pass
 
-        async def _send_final(self, key: tuple):
+        def _build_rich(
+            self, cmd_data: dict, *, final: bool, badges: bool = True
+        ) -> str:
+            """Rich HTML card, used both while running and when finished."""
+            cfg = _get_config()
+            out = cmd_data["stdout"].decode("utf-8", errors="ignore")
+            err = cmd_data["stderr"].decode("utf-8", errors="ignore")
+            out = _apply_output_filters(out, cfg)
+            err = _apply_output_filters(err, cfg)
+            if cfg.get("show_stderr_inline") and err.strip():
+                out, err = out + "\n" + err, ""
+
+            def badge(text, style=None):
+                if not badges:
+                    return f"<code>{text}</code>"
+                attr = f' style="{style}"' if style else ""
+                return f'<tg-button type="disabled"{attr}>{text}</tg-button>'
+
+            def fold(title, raw):
+                raw = raw.rstrip("\n")
+                lines = raw.split("\n")
+                long = len(lines) > 12 or len(raw) > 700
+                if not long:
+                    return f"<pre>{self._format_output(raw)}</pre>"
+                if not final:
+                    # live view stays short: only the newest lines
+                    tail = "\n".join(lines[-8:])[-600:]
+                    return f"<pre>{self._format_output(tail)}</pre>"
+                return (
+                    f"<details><summary><b>{title}</b> ({len(lines)})</summary>"
+                    f"<pre>{self._format_output(raw)}</pre></details>"
+                )
+
+            if final:
+                code = cmd_data["return_code"]
+                ok = code == 0
+                icon = CUSTOM_EMOJI["done" if ok else "done_error_code"]
+                state = badge(f"exit {code}", "success" if ok else "danger")
+            else:
+                icon = CUSTOM_EMOJI["loading"]
+                state = badge("running")
+
+            head = [icon, badge("Terminal", "primary"), state]
+            slot = cmd_data.get("slot", "1")
+            if slot != "1":
+                head.append(badge(f"@{html.escape(slot)}"))
+
+            command = cmd_data["command"]
+            shown = (
+                f'<pre><code class="language-bash">$ {html.escape(command[:1500])}'
+                "</code></pre>"
+            )
+            if len(command) > 200 or command.count("\n") > 4:
+                shown = f"<details><summary><b>command</b></summary>{shown}</details>"
+
+            parts = [f"<blockquote>{' '.join(head)}</blockquote>", shown]
+            if out.strip() or not err.strip():
+                parts.append(fold("stdout", out))
+            if err.strip():
+                parts.append("<p><b>stderr</b></p>")
+                parts.append(fold("stderr", err))
+
+            elapsed = _elapsed(cmd_data)
+            shell = html.escape(os.path.basename(_get_shell_path(cfg)))
+            foot = [badge(f"{elapsed:.2f} {lang['seconds']}"), badge(shell)]
+            if cfg.get("show_pid") and cmd_data.get("pid"):
+                foot.append(badge(f"PID {cmd_data['pid']}"))
+            parts.append(f"<p>{' '.join(foot)}</p>")
+            return "\n".join(parts)
+
+        def _rich_markup(self, chat_id, cmd_data: dict):
+            # The button is not optional: Telegram reports an editable inline
+            # message id only for inline results that carry a keyboard.
+            slot = cmd_data.get("slot", "1")
+            return [
+                [
+                    make_cb_button(
+                        kernel,
+                        lang["stop_button"],
+                        self._on_exit_button,
+                        args=[chat_id, slot],
+                        ttl=_INPUT_KEY_TTL,
+                    )
+                ]
+            ]
+
+        def _rich_allowed(self, chat_id, message_id, cmd_data: dict) -> bool:
+            if not _get_config().get("rich_mode") or cmd_data.get("rich_off"):
+                return False
+            event = self._event_for(chat_id, cmd_data.get("slot", "1"), message_id)
+            if cmd_data.get("downgrade_emoji") or getattr(event, "guest_mode", False):
+                return False
+            return True
+
+        async def _delayed_rich(self, chat_id, message_id, cmd_data: dict) -> None:
+            """Open the "running" card only if the command is still running."""
+            try:
+                await asyncio.sleep(_RICH_DELAY)
+                if cmd_data["completed"] or cmd_data.get("rich_msg") is not None:
+                    return
+                if not await self._show_rich(chat_id, message_id, cmd_data):
+                    await self._edit_message(
+                        chat_id,
+                        cmd_data.get("slot", "1"),
+                        message_id,
+                        self._build_message(cmd_data),
+                        parse_mode="html",
+                        buttons=self._buttons(
+                            chat_id,
+                            cmd_data.get("slot", "1"),
+                            running=True,
+                            message_id=message_id,
+                        ),
+                    )
+            except asyncio.CancelledError:
+                pass
+            except Exception as e:
+                logger.debug(f"terminal: delayed rich card failed ({e})")
+
+        async def _show_rich(
+            self, chat_id, message_id, cmd_data: dict, *, final: bool = False
+        ) -> bool:
+            """Open or update the rich card via the inline bot.
+
+            False: no card exists, use the plain view.
+            """
+            if not self._rich_allowed(chat_id, message_id, cmd_data):
+                return False
+            if (
+                not final
+                and cmd_data.get("rich_msg") is None
+                and time.time() - cmd_data["start_time"] < _RICH_DELAY
+            ):
+                # Too early for a card: _delayed_rich opens it if needed.
+                return True
+            lock = cmd_data.setdefault("rich_lock", asyncio.Lock())
+            async with lock:
+                return await self._show_rich_locked(
+                    chat_id, message_id, cmd_data, final=final
+                )
+
+        async def _show_rich_locked(
+            self, chat_id, message_id, cmd_data: dict, *, final: bool
+        ) -> bool:
+            if cmd_data.get("rich_off"):
+                return False
+            event = self._event_for(chat_id, cmd_data.get("slot", "1"), message_id)
+            card = cmd_data.get("rich_msg")
+            text = self._build_rich(cmd_data, final=final)
+            try:
+                if card is None:
+                    result = await kernel.inline.rich_form(
+                        event if event is not None else chat_id,
+                        text,
+                        buttons=None if final else self._rich_markup(chat_id, cmd_data),
+                        reply_to=getattr(event, "reply_to", None),
+                        ttl=_INPUT_KEY_TTL,
+                    )
+                    if not (result and result[0]):
+                        cmd_data["rich_off"] = True
+                        return False
+                    cmd_data["rich_msg"] = result[1]
+                    return True
+
+                inline_id = getattr(card, "inline_message_id", None)
+                if inline_id is not None:
+                    await kernel.bot_client.edit_rich_message(
+                        _normalize_inline_message_id(inline_id),
+                        html=text,
+                        buttons=None if final else self._rich_markup(chat_id, cmd_data),
+                        fallback=False,
+                    )
+                elif final:
+                    # no editable id: send the result anew, drop the old card
+                    result = await kernel.inline.rich_form(
+                        chat_id, text, ttl=_INPUT_KEY_TTL
+                    )
+                    if result and result[0]:
+                        await client.delete_messages(chat_id, card.message_id)
+            except Exception as e:
+                if "not modified" not in str(e).lower():
+                    logger.error(f"terminal: rich card error: {e}")
+                    if card is None:
+                        cmd_data["rich_off"] = True
+                        return False
+            return True
+
+        async def _send_final(self, key: tuple, cmd_data: dict):
             """Edit the message one last time with final output + exit code."""
-            if key not in self.running_commands:
-                return
-            cmd_data = self.running_commands[key]
             chat_id = key[0]
 
             piped = cmd_data.get("piped", False)
             slot = cmd_data.get("slot", "1")
+            if not piped and await self._show_rich(
+                chat_id, cmd_data["message_id"], cmd_data, final=True
+            ):
+                return
+
             # The command has stopped: exit is pointless, offer the next one.
             buttons = self._buttons(
                 chat_id,

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 # requires:
 # author: @Hairpin00
-# version: 3.1.0
+# version: 3.1.2
 # description: en: Terminal commands with real-time output streaming, parallel slots and stdin input / ru: Терминальные команды с потоковым выводом в реальном времени, параллельными слотами и вводом stdin / uk: Термінальні команди з потоковим виведенням у реальному часі, паралельними слотами та введенням stdin
 import asyncio
 import contextlib
@@ -153,6 +153,17 @@ def _elapsed(cmd_data: dict) -> float:
 # this many seconds get a single, already final card instead of a "running"
 # card that is edited right after.
 _RICH_DELAY = 1.5
+
+_TG_EMOJI_RE = re.compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", re.S)
+
+
+def _plain_emoji(text: str) -> str:
+    """Replace premium emoji tags with their ordinary fallback characters."""
+    return _TG_EMOJI_RE.sub(r"\1", text)
+
+
+def _is_guest(event) -> bool:
+    return bool(getattr(event, "guest_mode", False))
 
 
 def _parse_slot(text: str) -> tuple[str, str]:
@@ -349,6 +360,13 @@ def register(kernel):
             # every edit of a running command reuses the same keys instead of
             # filling the shared kernel cache with one entry per edit.
             self.button_keys: dict[str, dict] = {}
+            # Premium status of the account (asked once), and whether Telegram
+            # has refused a direct rich edit from it.
+            self._premium: bool | None = None
+            self._direct_off = False
+            # <tg-button> badges are bot-card markup; a user account may be
+            # refused them. Learned once, then direct edits use <code> badges.
+            self._direct_badges = True
 
         @staticmethod
         def _slot_key(chat_id, slot: str = "1") -> str:
@@ -360,20 +378,28 @@ def register(kernel):
             slot: str,
             message_id,
             text: str,
+            *,
+            event=None,
             **kwargs: Any,
         ) -> Any:
-            """Edit a slot's message through its event, falling back to its id."""
-            event = self.events.get(self._slot_key(chat_id, slot))
-            if event is not None and getattr(event, "id", None) != message_id:
-                # The slot moved on to another message (old "next command"
-                # button): that event would edit somebody else's message.
-                event = None
+            """Edit a terminal message through whoever owns it.
+
+            A guest message belongs to the bot and is addressed only by its
+            inline id, so it is edited through its event and never by
+            chat/message id (that would hit some other message).
+            """
+            if event is None or getattr(event, "id", None) != message_id:
+                event = self._event_for(chat_id, slot, message_id)
             if event is not None:
                 try:
                     return await event.edit(text, **kwargs)
                 except Exception as e:
-                    logger.debug(f"terminal: event edit failed ({e}), using message id")
-            return await kernel.bot_client.edit_message(chat_id, message_id, text, **kwargs)
+                    if _is_guest(event):
+                        raise
+                    logger.debug(f"terminal: event edit failed ({e})")
+            return await kernel.bot_client.edit_message(
+                chat_id, message_id, text, **kwargs
+            )
 
         def _event_for(self, chat_id, slot: str, message_id):
             """Return the slot's event, but only if it is *message_id*.
@@ -387,7 +413,15 @@ def register(kernel):
                 return None
             return event
 
-        def _buttons(self, chat_id, slot: str = "1", *, running: bool, message_id=None):
+        def _buttons(
+            self,
+            chat_id,
+            slot: str = "1",
+            *,
+            running: bool,
+            message_id=None,
+            rich: bool | None = None,
+        ):
             """Build the button row shown under every terminal message.
 
             ``[stdin] [exit | next command]``
@@ -408,7 +442,12 @@ def register(kernel):
             """
             # Buttons turn the live message into a separate inline message, and
             # the rich card then cannot delete it by the original id.
-            if _get_config().get("rich_mode"):
+            # ``rich`` says whether *this* command still uses a rich card: once
+            # Telegram refused the card (rich_off) the plain message is all
+            # that is left, and it needs its buttons.
+            if rich is None:
+                rich = bool(_get_config().get("rich_mode"))
+            if rich:
                 return None
 
             if not (self.input_form_id and self.next_form_id):
@@ -597,9 +636,13 @@ def register(kernel):
                 text += f"\n<blockquote>{'  ·  '.join(info)}</blockquote>"
 
             # Guest mode on accounts without Premium cannot render
-            # <tg-emoji> tags - rewrite them as tg://emoji links.
+            # <tg-emoji> tags - rewrite them as tg://emoji links. The same
+            # goes for a message whose rich card Telegram refused because of
+            # custom emoji: the plain fallback would be refused as well.
             if cmd_data.get("downgrade_emoji"):
                 text = tg_emoji_to_link(text)
+            elif cmd_data.get("plain_emoji"):
+                text = _plain_emoji(text)
             return text
 
         async def _build_process(
@@ -656,14 +699,19 @@ def register(kernel):
             # Guest-mode commands are answered by the bot; on accounts
             # without Premium their <tg-emoji> tags must be downgraded to
             # tg://emoji links. Resolved once per command (one get_me call).
-            via_guest = bool(getattr(event, "guest_mode", False))
+            via_guest = _is_guest(event)
             downgrade_emoji = False
             if via_guest:
-                downgrade_emoji = not await account_has_premium(client)
+                downgrade_emoji = not await self._is_premium()
 
             key = (chat_id, slot)
             running = self.running_commands.get(key)
-            if running is not None and message_id and running.get("message_id") == message_id:
+            if (
+                running is not None
+                and not via_guest
+                and message_id
+                and running.get("message_id") == message_id
+            ):
                 # The same message delivered twice (e.g. new + edited): it is
                 # already being executed, so stay silent.
                 return
@@ -674,11 +722,11 @@ def register(kernel):
                 )
                 if downgrade_emoji:
                     busy_text = tg_emoji_to_link(busy_text)
-                await client.send_message(
-                    chat_id,
-                    busy_text,
-                    parse_mode="html",
-                )
+                if via_guest:
+                    # The only thing we may touch is the bot's own reply.
+                    await event.edit(busy_text, parse_mode="html")
+                else:
+                    await client.send_message(chat_id, busy_text, parse_mode="html")
                 return
 
             # Only now: a refused command must not take over the event of
@@ -704,6 +752,14 @@ def register(kernel):
                     "piped": piped,
                     "timeout_task": None,
                     "downgrade_emoji": downgrade_emoji,
+                    # Kept per command: the slot is freed before the final
+                    # edit, so a newer command may take over self.events.
+                    "event": (
+                        event
+                        if event is not None
+                        and getattr(event, "id", None) == message_id
+                        else None
+                    ),
                 }
 
                 cfg_shell = _get_config()
@@ -748,8 +804,13 @@ def register(kernel):
                             message_id,
                             self._build_message(cmd_data),
                             parse_mode="html",
+                            event=cmd_data.get("event"),
                             buttons=self._buttons(
-                                chat_id, slot, running=True, message_id=message_id
+                                chat_id,
+                                slot,
+                                running=True,
+                                message_id=message_id,
+                                rich=self._rich_allowed(chat_id, message_id, cmd_data),
                             ),
                         )
                 else:
@@ -785,7 +846,10 @@ def register(kernel):
                 )
                 if downgrade_emoji:
                     error_msg = tg_emoji_to_link(error_msg)
-                if message_id:
+                if via_guest:
+                    with contextlib.suppress(Exception):
+                        await event.edit(error_msg, parse_mode="html")
+                elif message_id:
                     await client.edit_message(
                         chat_id, message_id, error_msg, parse_mode="html"
                     )
@@ -1045,11 +1109,15 @@ def register(kernel):
                         cmd_data["message_id"],
                         new_text,
                         parse_mode="html",
+                        event=cmd_data.get("event"),
                         buttons=self._buttons(
                             chat_id,
                             cmd_data.get("slot", "1"),
                             running=True,
                             message_id=cmd_data["message_id"],
+                            rich=self._rich_allowed(
+                                chat_id, cmd_data["message_id"], cmd_data
+                            ),
                         ),
                     )
                     last_edit = time.time()
@@ -1127,7 +1195,12 @@ def register(kernel):
             if cfg.get("show_pid") and cmd_data.get("pid"):
                 foot.append(badge(f"PID {cmd_data['pid']}"))
             parts.append(f"<p>{' '.join(foot)}</p>")
-            return "\n".join(parts)
+            text = "\n".join(parts)
+            # A guest card for a non-Premium account (or one Telegram refused
+            # because of custom emoji) keeps the ordinary characters.
+            if cmd_data.get("downgrade_emoji") or cmd_data.get("plain_emoji"):
+                text = _plain_emoji(text)
+            return text
 
         def _rich_markup(self, chat_id, cmd_data: dict):
             # The button is not optional: Telegram reports an editable inline
@@ -1146,12 +1219,112 @@ def register(kernel):
             ]
 
         def _rich_allowed(self, chat_id, message_id, cmd_data: dict) -> bool:
-            if not _get_config().get("rich_mode") or cmd_data.get("rich_off"):
+            return bool(_get_config().get("rich_mode")) and not cmd_data.get("rich_off")
+
+        async def _is_premium(self) -> bool:
+            if self._premium is None:
+                try:
+                    self._premium = bool(await account_has_premium(client))
+                except Exception as e:
+                    # Not cached: ask again next time. Without a known
+                    # Premium the safe choice is the plain-emoji rendering.
+                    logger.debug(f"terminal: premium check failed ({e})")
+                    return False
+            return self._premium
+
+        async def _show_rich_guest(
+            self, event, chat_id, cmd_data: dict, *, final: bool
+        ) -> bool:
+            """The guest reply is the bot's own message: make it the card."""
+            for _ in range(2):
+                try:
+                    await event.edit_rich(
+                        html=self._build_rich(cmd_data, final=final),
+                        buttons=(
+                            None if final else self._rich_markup(chat_id, cmd_data)
+                        ),
+                        fallback=False,
+                    )
+                except Exception as e:
+                    err = str(e)
+                    if "not modified" not in err.lower():
+                        if not cmd_data.get("plain_emoji") and (
+                            "EMOJI" in err or "DOCUMENT_INVALID" in err
+                        ):
+                            cmd_data["plain_emoji"] = True
+                            continue
+                        logger.error(f"terminal: guest rich card error: {e}")
+                        break
+                cmd_data["rich_msg"] = event
+                return True
+            cmd_data["rich_off"] = True
+            return False
+
+        async def _show_rich_direct(self, event, message_id, cmd_data: dict) -> bool:
+            """Premium: turn our own command message into the finished card.
+
+            No buttons can be attached this way, so it is only used for final
+            results; a running command still gets the inline card with Stop.
+
+            This is gated purely by the Premium check:
+
+            * ``_is_premium()`` returns True  -> try the native rich edit;
+            * returns False (account without Premium, or the check itself
+              failed, since ``_is_premium`` already turns exceptions into
+              False) -> return False, and the caller falls back to the
+              inline bot, which works for every account.
+
+            A user account is not a bot, so the card is first tried with
+            ``<tg-button>`` badges and, if Telegram refuses it, with plain
+            ``<code>`` badges (remembered for the next commands). A refused
+            custom emoji downgrades to ordinary characters and retries.
+            Direct editing is switched off only when Telegram refuses the
+            rich edit itself, not because of one card's content.
+            """
+            if (
+                self._direct_off
+                or event is None
+                or getattr(event, "id", None) != message_id
+                or not getattr(event, "out", False)
+                or not await self._is_premium()
+            ):
                 return False
-            event = self._event_for(chat_id, cmd_data.get("slot", "1"), message_id)
-            if cmd_data.get("downgrade_emoji") or getattr(event, "guest_mode", False):
-                return False
-            return True
+
+            variants = [True, False] if self._direct_badges else [False]
+            last_err = ""
+            for badges in variants:
+                for _ in range(2):  # 2nd pass: after the emoji downgrade
+                    try:
+                        await event.edit_rich(
+                            html=self._build_rich(
+                                cmd_data, final=True, badges=badges
+                            ),
+                            fallback=False,
+                        )
+                    except Exception as e:
+                        err = str(e)
+                        if "not modified" in err.lower():
+                            return True
+                        if not cmd_data.get("plain_emoji") and (
+                            "EMOJI" in err or "DOCUMENT_INVALID" in err
+                        ):
+                            cmd_data["plain_emoji"] = True
+                            continue
+                        last_err = err
+                        logger.debug(
+                            f"terminal: direct rich edit failed "
+                            f"(badges={badges}): {e}"
+                        )
+                        break
+                    if not badges and self._direct_badges:
+                        # Only the badge-less card went through.
+                        self._direct_badges = False
+                    return True
+
+            if "RICH_MESSAGE" in last_err or "PREMIUM" in last_err:
+                # Telegram does not let this account do it: stop trying.
+                self._direct_off = True
+            return False
 
         async def _delayed_rich(self, chat_id, message_id, cmd_data: dict) -> None:
             """Open the "running" card only if the command is still running."""
@@ -1166,11 +1339,13 @@ def register(kernel):
                         message_id,
                         self._build_message(cmd_data),
                         parse_mode="html",
+                        event=cmd_data.get("event"),
                         buttons=self._buttons(
                             chat_id,
                             cmd_data.get("slot", "1"),
                             running=True,
                             message_id=message_id,
+                            rich=self._rich_allowed(chat_id, message_id, cmd_data),
                         ),
                     )
             except asyncio.CancelledError:
@@ -1205,8 +1380,20 @@ def register(kernel):
         ) -> bool:
             if cmd_data.get("rich_off"):
                 return False
-            event = self._event_for(chat_id, cmd_data.get("slot", "1"), message_id)
+            event = cmd_data.get("event") or self._event_for(
+                chat_id, cmd_data.get("slot", "1"), message_id
+            )
+            if _is_guest(event):
+                return await self._show_rich_guest(
+                    event, chat_id, cmd_data, final=final
+                )
             card = cmd_data.get("rich_msg")
+            if (
+                card is None
+                and final
+                and await self._show_rich_direct(event, message_id, cmd_data)
+            ):
+                return True
             text = self._build_rich(cmd_data, final=final)
             try:
                 if card is None:
@@ -1239,7 +1426,15 @@ def register(kernel):
                     if result and result[0]:
                         await client.delete_messages(chat_id, card.message_id)
             except Exception as e:
-                if "not modified" not in str(e).lower():
+                err = str(e)
+                if not cmd_data.get("plain_emoji") and (
+                    "EMOJI" in err or "DOCUMENT_INVALID" in err
+                ):
+                    cmd_data["plain_emoji"] = True
+                    return await self._show_rich_locked(
+                        chat_id, message_id, cmd_data, final=final
+                    )
+                if "not modified" not in err.lower():
                     logger.error(f"terminal: rich card error: {e}")
                     if card is None:
                         cmd_data["rich_off"] = True
@@ -1263,6 +1458,7 @@ def register(kernel):
                 slot,
                 running=False,
                 message_id=cmd_data["message_id"],
+                rich=self._rich_allowed(chat_id, cmd_data["message_id"], cmd_data),
             )
 
             try:
@@ -1281,6 +1477,7 @@ def register(kernel):
                         cmd_data["message_id"],
                         self._build_message(cmd_data, final=True),
                         parse_mode="html",
+                        event=cmd_data.get("event"),
                         buttons=buttons,
                     )
             except Exception as e:
@@ -1337,8 +1534,6 @@ def register(kernel):
                     await client.edit_message(
                         chat_id, message_id, msg_text, parse_mode="html"
                     )
-                else:
-                    await client.send_message(chat_id, msg_text, parse_mode="html")
                 return
 
             cmd_data = self.running_commands[key]
@@ -1349,8 +1544,6 @@ def register(kernel):
                     await client.edit_message(
                         chat_id, message_id, msg_text, parse_mode="html"
                     )
-                else:
-                    await client.send_message(chat_id, msg_text, parse_mode="html")
                 return
 
             try:
@@ -1378,15 +1571,12 @@ def register(kernel):
                         pass
 
                 if message_id:
-                    await self._edit_message(
+                    # message_id is the user's own `tkill` message.
+                    await client.edit_message(
                         chat_id,
-                        slot,
                         message_id,
                         f"{CUSTOM_EMOJI['☑️']} <i>{lang['command_stopped']}</i>",
                         parse_mode="html",
-                        buttons=self._buttons(
-                            chat_id, slot, running=False, message_id=message_id
-                        ),
                     )
 
             except Exception as e:
@@ -1398,8 +1588,6 @@ def register(kernel):
                     await client.edit_message(
                         chat_id, message_id, error_msg, parse_mode="html"
                     )
-                else:
-                    await client.send_message(chat_id, error_msg, parse_mode="html")
                 await kernel.handle_error(e, message="Terminal kill command failed")
 
     terminal = TerminalModule()
@@ -1468,15 +1656,50 @@ def register(kernel):
         doc_ru="[@N] [кoмaндa] выпoлнить shell кoмaндy (cлoт @1-@N нeoбязaтeлeн)",
     )
     async def guest_cmd_t(event):
+        logger.info(f"terminal: guest command received: {event.raw_text!r}")
+        command_text = event.raw_text
+
         # The bot's own reply becomes the terminal message: it is our message,
         # so the terminal can edit it in place.
-        message = await event.reply("🤔")
-        message.raw_text = event.text
-        message.text = event.text
-        # Marks the guest origin so run_command downgrades <tg-emoji>
-        # tags when the account has no Premium.
-        message.guest_mode = True
-        await terminal_handler(message)
+        try:
+            message = await event.reply("🤔")
+        except Exception as e:
+            logger.error(f"terminal: guest reply failed: {e}")
+            await kernel.handle_error(e, message="terminal guest reply failed")
+            return
+        if message is None or not hasattr(message, "edit"):
+            logger.error(
+                "terminal: guest reply gave no editable message "
+                f"({type(message).__name__}), nothing to run the command in"
+            )
+            return
+
+        try:
+            # raw_text only: assigning .text runs the markdown parser and
+            # turns e.g. __init__.py into italics, changing the command.
+            message.raw_text = command_text
+            # Marks the guest origin so run_command downgrades <tg-emoji>
+            # tags when the account has no Premium.
+            message.guest_mode = True
+        except Exception as e:
+            logger.error(f"terminal: cannot prepare guest message: {e}")
+            await kernel.handle_error(e, message="terminal guest prepare failed")
+            with contextlib.suppress(Exception):
+                await message.edit(
+                    f"⚠️ <code>{html.escape(str(e))}</code>", parse_mode="html"
+                )
+            return
+
+        try:
+            await terminal_handler(message)
+        except Exception as e:
+            # Never die silently: the guest chat sees the reason.
+            logger.error(f"terminal: guest run failed: {e}")
+            await kernel.handle_error(e, message="terminal guest run failed")
+            with contextlib.suppress(Exception):
+                await message.edit(
+                    f"⚠️ <code>{html.escape(str(e))}</code>", parse_mode="html"
+                )
 
     @kernel.register.command(
         "iterm",

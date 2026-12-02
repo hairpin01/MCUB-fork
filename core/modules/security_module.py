@@ -34,6 +34,7 @@ class SecurityRemoval:
     field: str
     value: Any
     pending: bool = True
+    author: Any = None
 
 
 class SecurityModule(ModuleBase):
@@ -54,7 +55,6 @@ class SecurityModule(ModuleBase):
     DB_KEY_GROUPS = "groups"
     DB_KEY_PERSONAL = "personal_rules"
     DB_KEY_EVERYONE = "everyone_rules"
-    DB_KEY_MEMBER_AUTHORS = "member_authors"
     _TEMP_CLEAN_INTERVAL = 60
 
     async def on_load(self) -> None:
@@ -125,9 +125,11 @@ class SecurityModule(ModuleBase):
         sec = getattr(self.kernel, "security", None)
         if sec and hasattr(sec, "invalidate_cache"):
             sec.invalidate_cache()
-
     _ROLE_KEYS = {"sudo": DB_KEY_SUDO, "admin": DB_KEY_ADMIN}
+    _ROLE_META_KEYS = {"sudo": DB_KEY_SUDO + "_authors", "admin": DB_KEY_ADMIN + "_authors"}
+
     _PERMISSION_NAMESPACES = {"userbot", "guest", "inline", "bot"}
+
 
     def _security_details(self, heading, rows, empty):
         body = "<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>" if rows else escape(self.strings[empty])
@@ -219,14 +221,19 @@ class SecurityModule(ModuleBase):
             for uid in set(map(str, users)):
                 memberships.setdefault(uid, []).append(name)
 
-        async def members(users, group=None, owner=None):
+        async def members(users, group=None, owner=None, role=None):
             rows = []
+            role_meta = await self._db_get_json(self._ROLE_META_KEYS[role], {}) if role else {}
+            group_meta = groups.get(group, {}).get("user_meta", {}) if group else {}
             for uid in users:
                 label = str(uid)
                 try:
                     entity = await self.client.get_entity(int(uid))
                     display = " ".join(filter(None, (entity.first_name, entity.last_name)))
-                    if display:
+                    username = getattr(entity, "username", None)
+                    if username:
+                        label = f"@{username} ({uid})"
+                    elif display:
                         label = f"{display} ({uid})"
                 except Exception:
                     pass  # The ID remains usable when Telegram cannot resolve a name.
@@ -234,6 +241,12 @@ class SecurityModule(ModuleBase):
                 if membership_key:
                     names = ", ".join(memberships.get(str(uid), ())) or "—"
                     link += f' · {escape(self.strings[membership_key])}: {escape(names)}'
+                author = (role_meta if role else group_meta).get(str(uid))
+                if author is None and hasattr(self, "_member_authors"):
+                    author = self._member_authors.get((role or group, str(uid)))
+                if author is not None:
+                    link += f" · {escape(await self._security_author_label(author))}"
+
                 rows.append(f'{link} {delete(group, owner, "users", uid)}')
             return self._security_details("view_members", rows, "view_no_members")
 
@@ -264,7 +277,7 @@ class SecurityModule(ModuleBase):
         elif page in roles:
             blocks.append(f'<blockquote>{escape(self.strings[f"view_{page}_hint"])}</blockquote>')
             if roles[page]:
-                blocks.append(await members(roles[page]))
+                blocks.append(await members(roles[page], role=page))
             else:
                 blocks.append(f'<p>{escape(self.strings[f"view_empty_{page}"])}</p>')
         else:
@@ -382,12 +395,21 @@ class SecurityModule(ModuleBase):
             await call.answer()
             return
         removal = SecurityRemoval(page, index, group, owner, field, value)
+
         stored = await self._security_removal_data(removal)
         if stored is None or value not in stored[2]:
             await self._security_edit(call, page, index)
             return
         key, data, items = stored
         items.remove(value)
+        if removal.field == "users":
+            if removal.page in self._ROLE_KEYS:
+                meta_key = self._ROLE_META_KEYS[removal.page]
+                authors = await self._db_get_json(meta_key, {})
+                removal.author = authors.pop(str(value), None)
+                await self._db_set_json(meta_key, authors)
+            elif isinstance(data.get(removal.group), dict):
+                removal.author = data[removal.group].get("user_meta", {}).pop(str(value), None)
         await self._db_set_json(key, data)
         await self._security_edit(call, page, index, removal)
 
@@ -406,6 +428,15 @@ class SecurityModule(ModuleBase):
                     key, data, items = stored
                     if removal.value not in items:
                         items.append(removal.value)
+                        if removal.field == "users" and removal.author is not None:
+                            author = int(removal.author)
+                            if removal.page in self._ROLE_KEYS:
+                                meta_key = self._ROLE_META_KEYS[removal.page]
+                                authors = await self._db_get_json(meta_key, {})
+                                authors[str(removal.value)] = author
+                                await self._db_set_json(meta_key, authors)
+                            elif isinstance(data.get(removal.group), dict):
+                                data[removal.group].setdefault("user_meta", {})[str(removal.value)] = author
                         await self._db_set_json(key, data)
             except Exception:
                 removal.pending = True
@@ -488,7 +519,9 @@ class SecurityModule(ModuleBase):
         users = group.setdefault("users", [])
         if user_id not in users:
             users.append(user_id)
+            group.setdefault("user_meta", {})[str(user_id)] = int(call.sender_id)
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
+
         text_key = "sudo_added" if role == "sudo" else "admin_added"
         await call.edit(self.strings(text_key, user=user_id) + "\n" + self.strings("role_group_added", group=group_name), parse_mode="html")
 
@@ -509,6 +542,9 @@ class SecurityModule(ModuleBase):
         if user_id not in sudo_users:
             sudo_users.append(user_id)
             await self._db_set_json(self.DB_KEY_SUDO, sudo_users)
+        meta = await self._db_get_json(self._ROLE_META_KEYS["sudo"], {})
+        meta.setdefault(str(user_id), int(call.sender_id))
+        await self._db_set_json(self._ROLE_META_KEYS["sudo"], meta)
         await self._role_group_prompt(call, user_id, "sudo")
 
 
@@ -521,6 +557,10 @@ class SecurityModule(ModuleBase):
         if user_id in sudo_users:
             sudo_users.remove(user_id)
             await self._db_set_json(self.DB_KEY_SUDO, sudo_users)
+        meta = await self._db_get_json(self._ROLE_META_KEYS["sudo"], {})
+        if str(user_id) in meta:
+            del meta[str(user_id)]
+            await self._db_set_json(self._ROLE_META_KEYS["sudo"], meta)
         await call.edit(self.strings("sudo_removed", user=user_id), parse_mode="html")
 
     @callback
@@ -532,6 +572,9 @@ class SecurityModule(ModuleBase):
         if user_id not in admin_users:
             admin_users.append(user_id)
             await self._db_set_json(self.DB_KEY_ADMIN, admin_users)
+        meta = await self._db_get_json(self._ROLE_META_KEYS["admin"], {})
+        meta.setdefault(str(user_id), int(call.sender_id))
+        await self._db_set_json(self._ROLE_META_KEYS["admin"], meta)
         await self._role_group_prompt(call, user_id, "admin")
 
     @callback
@@ -543,6 +586,10 @@ class SecurityModule(ModuleBase):
         if user_id in admin_users:
             admin_users.remove(user_id)
             await self._db_set_json(self.DB_KEY_ADMIN, admin_users)
+        meta = await self._db_get_json(self._ROLE_META_KEYS["admin"], {})
+        if str(user_id) in meta:
+            del meta[str(user_id)]
+            await self._db_set_json(self._ROLE_META_KEYS["admin"], meta)
         await call.edit(self.strings("admin_removed", user=user_id), parse_mode="html")
 
     @callback
@@ -899,6 +946,7 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings["sgroup_user_in_group"], as_html=True)
                 return
             groups[name]["users"].append(uid)
+            groups[name].setdefault("user_meta", {})[str(uid)] = int(sender_id)
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(event, self.strings("sgroup_user_added", user=uid, group=name), as_html=True)
 
@@ -920,6 +968,7 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings["sgroup_user_not_in_group"], as_html=True)
                 return
             groups[name]["users"].remove(uid)
+            groups[name].setdefault("user_meta", {}).pop(str(uid), None)
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(event, self.strings("sgroup_user_removed", user=uid, group=name), as_html=True)
 

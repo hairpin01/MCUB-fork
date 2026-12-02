@@ -255,11 +255,17 @@ async def test_tsec_block_precedes_wildcard(role_kernel, recipient):
 async def test_member_rows_show_cross_memberships(monkeypatch):
     module = object.__new__(SecurityModule)
     store = {
-        module.DB_KEY_GROUPS: {"a&b": {"users": [1, 2, 3, 4]}, "extra": {"users": ["1"]},
+        module.DB_KEY_GROUPS: {"a&b": {"users": [1, 2, 3, 4], "user_meta": {"1": 10}},
+                               "extra": {"users": ["1"], "user_meta": {"1": 11}},
                                "hidden": {"module": "mod", "users": [1]}},
         module.DB_KEY_ADMIN: ["1", "2", 5], module.DB_KEY_SUDO: [1, "3"],
+        module._ROLE_META_KEYS["admin"]: {"1": 12},
+        module._ROLE_META_KEYS["sudo"]: {"1": 13},
     }
     module._db_get_json = AsyncMock(side_effect=store.get)
+    module._security_author_label = AsyncMock(side_effect=lambda author: f"by @{author}")
+    module.client = SimpleNamespace(get_entity=AsyncMock(side_effect=lambda uid: SimpleNamespace(
+        first_name=f"User{uid}", last_name=None, username=f"user{uid}")))
     module.strings = MagicMock()
     module.strings.__getitem__.side_effect = lambda key: key
     module.strings.return_value = "1/2"
@@ -267,17 +273,21 @@ async def test_member_rows_show_cross_memberships(monkeypatch):
 
     for page in ("admin", "sudo"):
         text, _ = await module._security_view(page)
-        assert 'id=1">1</a> · view_member_groups: a&amp;b, extra ' in text
+        assert 'id=1">@user1 (1)</a> · view_member_groups: a&amp;b, extra ' in text
+        assert ("by @12" if page == "admin" else "by @13") in text
         assert 'hidden' not in text
         if page == "admin":
-            assert 'id=5">5</a> · view_member_groups: — ' in text
+            assert 'id=5">@user5 (5)</a> · view_member_groups: — ' in text
 
     text, _ = await module._security_view("custom")
     for uid, roles in enumerate(("ADMIN, SUDO", "ADMIN", "SUDO", "—"), 1):
-        assert f'id={uid}">{uid}</a> · view_member_roles: {roles} ' in text
+        assert f'id={uid}">@user{uid} ({uid})</a> · view_member_roles: {roles} ' in text
+    assert "by @10" in text
+    second_group_text, _ = await module._security_view("custom", index=1)
+    assert "by @11" in second_group_text
 
     text, _ = await module._security_view("module")
-    assert 'id=1">1</a>' in text
+    assert 'id=1">@user1 (1)</a>' in text
     assert 'view_member_roles' not in text
     assert 'view_member_groups' not in text
 
@@ -313,3 +323,41 @@ async def test_tsec_page_lists_and_restores_rule(monkeypatch):
     removal = module._security_edit.await_args.args[-1]
     await module._security_finish_removal(call, removal, True)
     assert store[module.DB_KEY_PERSONAL]["44"] == [block]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page,group,meta_key,initial_meta", [
+    ("sudo", None, SecurityModule._ROLE_META_KEYS["sudo"], {"42": 7}),
+    ("custom", "staff", SecurityModule.DB_KEY_GROUPS, {"42": 7}),
+    ("sudo", None, SecurityModule._ROLE_META_KEYS["sudo"], {}),
+])
+async def test_member_removal_undo_restores_original_author(monkeypatch, page, group, meta_key, initial_meta):
+    module = object.__new__(SecurityModule)
+    users_key = module._ROLE_KEYS[page] if page in module._ROLE_KEYS else module.DB_KEY_GROUPS
+    if page == "custom":
+        store = {module.DB_KEY_GROUPS: {group: {"users": [42], "user_meta": dict(initial_meta)}}}
+    else:
+        store = {users_key: [42], meta_key: dict(initial_meta)}
+    module._db_get_json = AsyncMock(side_effect=store.get)
+    module._db_set_json = AsyncMock(side_effect=store.__setitem__)
+    module._security_edit = AsyncMock()
+    module.strings = {"view_undo_unavailable": "unavailable"}
+    monkeypatch.setattr(SecurityModule, "kernel", SimpleNamespace(is_sudo=AsyncMock(return_value=True)), raising=False)
+    call = SimpleNamespace(sender_id=99, answer=AsyncMock())
+
+    await module._security_delete(call, page, 0, group, None, "users", 42)
+    removal = module._security_edit.await_args.args[-1]
+    await module._security_finish_removal(call, removal, True)
+
+    if page == "custom":
+        assert store[module.DB_KEY_GROUPS][group]["users"] == [42]
+        if "42" in initial_meta:
+            assert store[module.DB_KEY_GROUPS][group]["user_meta"]["42"] == 7
+        else:
+            assert "42" not in store[module.DB_KEY_GROUPS][group].get("user_meta", {})
+    else:
+        assert store[users_key] == [42]
+        if "42" in initial_meta:
+            assert store[meta_key]["42"] == 7
+        else:
+            assert "42" not in store[meta_key]

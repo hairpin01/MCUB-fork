@@ -48,7 +48,7 @@
     },
     "tester": {
       "path": "core/modules/tester.py",
-      "sha256": "77920cd3b688a5d6bcc3333524a4613c0a7ebe0647fedf68b7eb48b770b3f7ef"
+      "sha256": "e862ced8cba9d89d416284a7c2a1d19e50f0a24eeeaf2a6c5070876348fd9b4a"
     },
     "tr": {
       "path": "core/modules/tr.py",
@@ -72,7 +72,7 @@
     },
     "security_module": {
       "path": "core/modules/security_module.py",
-      "sha256": "0c2547663b084a5de55c4da7cefc0c8c57787e478979b0558e07a00cc5763288"
+      "sha256": "a90e197f1c632799b76c0b66342a5c143741b12392aa6bbce94f719b759c9f60"
     }
   }
 }

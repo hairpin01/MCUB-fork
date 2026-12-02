@@ -631,6 +631,7 @@ def register(kernel):
             text = (
                 f"<b>{icon} {lang['system_command']}</b> {slot_label}\n"
                 f"<blockquote>$ <code>{cmd_escaped}</code></blockquote>\n"
+                f"<b>{exit_code_label}</b>\n"
                 f"{output}"
             )
             if final or not cfg.get("compact_mode"):

@@ -615,12 +615,13 @@ def register(kernel):
             shell = html.escape(os.path.basename(_get_shell_path(cfg)))
             slot = cmd_data.get("slot", "1")
             slot_label = f" › <code>@{html.escape(slot)}</code>" if slot != "1" else ""
+            exit_code_label = ""
 
             info = [f"{CUSTOM_EMOJI['🧮']} <code>{elapsed:.2f} {lang['seconds']}</code>"]
             if final:
                 code = cmd_data["return_code"]
                 icon = CUSTOM_EMOJI["done" if code == 0 else "done_error_code"]
-                info.insert(0, f"{CUSTOM_EMOJI['📰']} <b>{lang['exit_code']}</b> <code>{code}</code>")
+                exit_code_label = f"{CUSTOM_EMOJI['📰']} <b>{lang['exit_code']}</b> <code>{code}</code>"
             else:
                 icon = CUSTOM_EMOJI["loading"]
             info.append(f"{CUSTOM_EMOJI['🉐']} <code>{shell}</code>")
@@ -628,12 +629,12 @@ def register(kernel):
                 info.append(f"PID <code>{cmd_data['pid']}</code>")
 
             text = (
-                f"<blockquote>{icon} <b>Terminal</b>{slot_label}\n"
-                f"<code>$ {cmd_escaped}</code></blockquote>\n"
+                f"<b>{icon} {lang['system_command']}</b> {slot_label}\n"
+                f"<blockquote>$ <code>{cmd_escaped}</code></blockquote>\n"
                 f"{output}"
             )
             if final or not cfg.get("compact_mode"):
-                text += f"\n<blockquote>{'  ·  '.join(info)}</blockquote>"
+                text += f"\n<blockquote>{' | '.join(info)}</blockquote>"
 
             # Guest mode on accounts without Premium cannot render
             # <tg-emoji> tags - rewrite them as tg://emoji links. The same

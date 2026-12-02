@@ -44,7 +44,7 @@
     },
     "terminal": {
       "path": "core/modules/terminal.py",
-      "sha256": "be76baa6095fb05bc142b3c14140ed5cf5b6836793d84b8cf539451076faf104"
+      "sha256": "79587bc4a9d9ac2cedb1f2004a5b68acf894839b1790a608f7843e2384614712"
     },
     "tester": {
       "path": "core/modules/tester.py",

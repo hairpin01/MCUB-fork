@@ -15,9 +15,18 @@ import traceback
 from typing import Any
 
 import core.lib.loader.module_base as loader
+from core.lib.loader.module_config import Boolean, ConfigValue, ModuleConfig
 from core.lib.types import Event
 from core.lib.utils.logger import ErrorFormatter
 from utils.strings import Strings
+
+from utils.tg_emoji import account_has_premium, tg_emoji_to_link
+
+_TG_EMOJI_RE = __import__("re").compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", 16)
+
+
+def _plain_emoji(text: str) -> str:
+    return _TG_EMOJI_RE.sub(r"\1", text)
 
 CUSTOM_EMOJI = {
     "🧿": '<tg-emoji emoji-id="5426900601101374618">🧿</tg-emoji>',
@@ -81,6 +90,71 @@ class EvalModule(loader.ModuleBase):
     }
 
     strings: dict | Strings = {"name": "eval"}
+
+    config = ModuleConfig(
+        ConfigValue(
+            "rich_mode",
+            False,
+            description="Show results as a Rich HTML card",
+            validator=Boolean(),
+        ),
+        ConfigValue(
+            "rich_direct",
+            False,
+            description="Premium: turn your own command message into the card (no inline bot)",
+            validator=Boolean(),
+        ),
+        ConfigValue(
+            "rich_big_output",
+            False,
+            description="Rich: up to 12000 chars of output in the card (off: 3500)",
+            validator=Boolean(),
+        ),
+        ConfigValue(
+            "error_pills",
+            False,
+            description="Rich: red label on the error block",
+            validator=Boolean(),
+        ),
+        ConfigValue(
+            "copy_buttons",
+            False,
+            description="Rich: copy buttons under the card",
+            validator=Boolean(),
+        ),
+        ConfigValue(
+            "output_file",
+            False,
+            description="Send the whole output as a file when the card had to cut it",
+            validator=Boolean(),
+        ),
+    )
+
+    async def on_load(self) -> None:
+        await super().on_load()
+        defaults = {
+            "rich_mode": False,
+            "rich_direct": False,
+            "rich_big_output": False,
+            "error_pills": False,
+            "copy_buttons": False,
+            "output_file": False,
+        }
+        config_dict = await self.kernel.get_module_config(self.name, defaults)
+        self.config.from_dict(config_dict)
+        self.kernel.store_module_config_schema(self.name, self.config)
+        clean = {k: v for k, v in self.config.to_dict().items() if v is not None}
+        if clean:
+            await self.kernel.save_module_config(self.name, clean)
+
+    def _cfg(self, key: str, default=False):
+        live = getattr(self.kernel, "_live_module_configs", {}).get(self.name)
+        cfg = live if live else self.config
+        try:
+            value = cfg.get(key)
+        except Exception:
+            return default
+        return default if value is None else value
 
     @loader.command(
         "py",
@@ -189,6 +263,17 @@ class EvalModule(loader.ModuleBase):
             event.pipe_output = _tb_raw or result_text
             return
 
+        if _tb_raw:
+            sections = [("error", _tb_clean)]
+        else:
+            sections = [("output", stdout_text)]
+            if return_val is not _NO_RETURN and return_val is not None:
+                sections.append(("return", _format_eval_value(return_val)))
+        if await self._rich_card(
+            event, "Python", code, sections, not _tb_raw, elapsed
+        ):
+            return
+
         if len(result_text) > 4600:
             file_content = _tb_raw or result_text
             result_file = io.BytesIO(file_content.encode("utf-8", errors="replace"))
@@ -198,6 +283,8 @@ class EvalModule(loader.ModuleBase):
 <blockquote expandable><code>{code_display}</code></blockquote>
 {CUSTOM_EMOJI["🧬"]} <b>{s["result_file"]}</b>
 <blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
+
+            response = await self._emo(response)
             try:
                 await self.edit(
                     event, response, file=result_file, as_html=True, force_document=True
@@ -235,10 +322,274 @@ class EvalModule(loader.ModuleBase):
 <blockquote expandable><code>{code_display}</code></blockquote>
 {result_output}
 <blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
+            response = await self._emo(response)
             try:
                 await self.edit(event, response, as_html=True)
             except Exception:
                 pass
+
+    async def _rich_card(
+        self, event, lang: str, code: str, sections, ok: bool, elapsed
+    ) -> bool:
+        """Rich result card. False: let the plain view (or file) handle it.
+
+        The card carries the whole output in folded blocks. If Telegram
+        refuses it, it is retried with less; what does not fit is attached
+        to the card itself as a file.
+        """
+        if not self._cfg("rich_mode"):
+            return False
+        sections = [(t, str(v).rstrip("\n")) for t, v in sections if str(v).strip()]
+
+        s = self.strings
+        titles = {
+            "code": "code",
+            "output": "result_header_stdout",
+            "error": "result_header_error",
+            "return": "result_header_return",
+        }
+        caps = (12000, 3500) if self._cfg("rich_big_output") else (3500,)
+
+        def badge(text, style=None):
+            attr = f' style="{style}"' if style else ""
+            return f'<tg-button type="disabled"{attr}>{text}</tg-button>'
+
+        locale = self.kernel.config.get("language", "ru")
+        words = {
+            "ru": ("готово", "ошибка", "копировать код", "копировать вывод", "полный вывод файлом ниже"),
+            "rofl": ("кайф", "всё сломалось", "копировать код", "копировать вывод", "полный вывод файлом ниже"),
+            "uk": ("готово", "помилка", "копіювати код", "копіювати вивід", "повний вивід файлом нижче"),
+        }.get(
+            locale,
+            ("ok", "error", "copy code", "copy output", "full output as a file below"),
+        )
+        good = str(s.get("rich_ok") or words[0])
+        bad = str(s.get("rich_error") or words[1])
+        key = {"Python": "py", "JavaScript": "js", "Ruby": "rb", "Rust": "rs"}.get(
+            lang, "go"
+        )
+        icon = LANG_EMOJI.get(key, CUSTOM_EMOJI["💠"])
+        shown_code = code[:1500] + ("..." if len(code) > 1500 else "")
+
+        def clip(raw, cap):
+            return raw if len(raw) <= cap else "…\n" + raw[-cap:]
+
+        def block(title, raw, cap, bd, language=None):
+            label = str(s.get(titles.get(title, title)) or title)
+            body = html.escape(clip(raw, cap))
+            if language:
+                body = f'<code class="language-{language}">{body}</code>'
+            body = f"<pre>{body}</pre>"
+            lines = raw.count("\n") + 1
+            if title == "error":
+                head = (
+                    bd(label, "danger")
+                    if self._cfg("error_pills")
+                    else f"<b>{label}</b>"
+                )
+                short = lines <= 12 and len(raw) <= 700
+                return (
+                    f"<p>{head}</p>\n<details{' open' if short else ''}>"
+                    f"<summary>{lines}</summary>{body}</details>"
+                )
+            if lines > 12 or len(raw) > 700:
+                return (
+                    f"<details><summary><b>{label}</b> ({lines})</summary>{body}</details>"
+                )
+            head = (
+                bd(label, "danger")
+                if title == "error" and self._cfg("error_pills")
+                else f"<b>{label}</b>"
+            )
+            return f"<p>{head}</p>\n{body}"
+
+        def make_for(cap, note):
+            def make(badges: bool) -> str:
+                def bd(text, style=None):
+                    if not badges:
+                        return f"<code>{text}</code>"
+                    return badge(text, style)
+
+                st = bd(good, "success") if ok else bd(bad, "danger")
+                parts = [
+                    f"<blockquote>{icon} {bd(lang, 'primary')} {st}</blockquote>",
+                    block("code", shown_code, cap, bd, lang.lower()),
+                ]
+                parts += [block(t, raw, cap, bd) for t, raw in sections]
+                parts.append(
+                    f"<p>{bd(str(elapsed) + ' ' + str(s.get('ms') or 'ms'))}</p>"
+                )
+                if badges and self._cfg("copy_buttons"):
+                    def copy_pill(label, value):
+                        safe = html.escape(value[:256], quote=True)
+                        return (
+                            f'<tg-button type="copy_text" style="link" text="{safe}">'
+                            f"{label}</tg-button>"
+                        )
+
+                    pills = [copy_pill(words[2], code)]
+                    first = next((r for t, r in sections if t != "error"), "")
+                    if first.strip() and len(first.strip()) <= 256:
+                        pills.append(copy_pill(words[3], first.strip()))
+                    parts.append(f"<p>{' '.join(pills)}</p>")
+                if note:
+                    parts.append(f"<p>{bd(words[4], 'link')}</p>")
+                return "\n".join(parts)
+
+            return make
+
+        premium = await self._is_premium()
+        biggest = max([len(code)] + [len(raw) for _, raw in sections])
+        want_file = bool(self._cfg("output_file"))
+        tmp_files: list[str] = []
+        try:
+            for i, cap in enumerate(caps):
+                if biggest <= cap and i > 0:
+                    break  # a smaller cap would not shrink the card
+                cut = biggest > cap
+                path = (
+                    self._write_output_file(code, sections)
+                    if cut and want_file
+                    else None
+                )
+                if path:
+                    tmp_files.append(path)
+                embedded = await self._send_rich(
+                    event, make_for(cap, cut and want_file), premium, path
+                )
+                if embedded:
+                    if cut and want_file and embedded != "embedded":
+                        await self._send_output_file(event, code, sections)
+                    return True
+            return False
+        except Exception as err:
+            self.kernel.logger.error(f"eval: rich card error: {err}")
+            return False
+        finally:
+            for tmp in tmp_files:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+
+    def _write_output_file(self, code: str, sections) -> str:
+        body = "\n\n".join(
+            [f"# code\n{code}"] + [f"# {t}\n{raw}" for t, raw in sections]
+        )
+        fd, path = tempfile.mkstemp(prefix="eval_", suffix=".txt")
+        with os.fdopen(fd, "w", encoding="utf-8", errors="replace") as fh:
+            fh.write(body)
+        return path
+
+    async def _embed_file(self, html_text: str, path: str):
+        """The card with the file as a document block inside it (HTML has no
+        document block, so the page is built from the parsed HTML)."""
+        try:
+            from telethon.extensions import richparser
+            from telethon.tl import types as tl_types
+
+            uploaded = await self.kernel.inline._upload_source_as_rich_file(
+                "out", path, "document"
+            )
+            doc = uploaded.document
+            msg = richparser.html_to_input_rich_message(html_text, documents=[doc])
+            caption = tl_types.PageCaption(
+                tl_types.TextPlain(os.path.basename(path)), tl_types.TextPlain("")
+            )
+            msg.blocks = list(msg.blocks) + [tl_types.PageBlockDocument(doc.id, caption)]
+            return msg
+        except Exception as err:
+            self.kernel.logger.debug(f"eval: cannot embed the file ({err})")
+            return None
+
+    async def _send_output_file(self, event, code: str, sections) -> None:
+        body = "\n\n".join(
+            [f"# code\n{code}"] + [f"# {t}\n{raw}" for t, raw in sections]
+        )
+        data = io.BytesIO(body.encode("utf-8", errors="replace"))
+        data.name = f"eval_{int(time.time())}.txt"
+        try:
+            await self.client.send_file(
+                event.chat_id, data, force_document=True, caption="output"
+            )
+        except Exception as err:
+            self.kernel.logger.debug(f"eval: output file failed ({err})")
+
+    async def _is_premium(self) -> bool:
+        cached = getattr(self, "_premium", None)
+        if cached is None:
+            try:
+                cached = bool(await account_has_premium(self.client))
+            except Exception:
+                return False  # not cached: ask again next time
+            self._premium = cached
+        return cached
+
+    async def _emo(self, text: str) -> str:
+        """No Premium: custom emoji become tg://emoji links (still emoji)."""
+        if await self._is_premium():
+            return text
+        return tg_emoji_to_link(text)
+
+    async def _send_rich(
+        self, event, make, premium: bool, embed_path: str | None = None
+    ) -> bool | str:
+        """Deliver the card. ``make(badges)`` renders the HTML.
+
+        Premium: first try turning the command message itself into the card
+        (no "via bot"), badges then plain <code> badges if refused. Otherwise,
+        or if Telegram refuses, the inline bot sends it. Without Premium the
+        emoji are links; if even that is refused, ordinary characters.
+        """
+        if (
+            premium
+            and not embed_path
+            and self._cfg("rich_direct")
+            and getattr(event, "out", False)
+            and not getattr(self, "_direct_off", False)
+        ):
+            variants = [True, False] if getattr(self, "_direct_badges", True) else [False]
+            last = ""
+            for badges in variants:
+                text = make(badges)
+                for _ in range(2):
+                    try:
+                        await event.edit_rich(html=text, fallback=False)
+                    except Exception as err:
+                        msg = str(err)
+                        if "not modified" in msg.lower():
+                            return True
+                        if "EMOJI" in msg or "DOCUMENT_INVALID" in msg:
+                            text = _plain_emoji(text)
+                            continue
+                        last = msg
+                        break
+                    if not badges:
+                        self._direct_badges = False
+                    return True
+            if "RICH_MESSAGE" in last or "PREMIUM" in last:
+                self._direct_off = True
+
+        text = make(True)
+        if not premium:
+            text = tg_emoji_to_link(text)
+        for attempt in range(2):
+            page = None
+            if embed_path and attempt == 0:
+                page = await self._embed_file(text, embed_path)
+            try:
+                result = await self.kernel.inline.rich_form(
+                    event,
+                    None if page is not None else text,
+                    reply_to=getattr(event, "reply_to", None),
+                    rich_message=page,
+                )
+                if result and result[0]:
+                    return "embedded" if page is not None else True
+            except Exception as err:
+                self.kernel.logger.error(f"eval: rich card error: {err}")
+            text = _plain_emoji(make(True))  # retry once without custom emoji
+        return False
 
     async def _run_subprocess(
         self, code: str, cmd: list[str], ext: str, lang_name: str, timeout: int = 30
@@ -363,6 +714,13 @@ class EvalModule(loader.ModuleBase):
 
         code_display = html.escape(code[:1000]) + ("..." if len(code) > 1000 else "")
 
+        name = {"js": "JavaScript", "rb": "Ruby", "go": "Go", "rs": "Rust"}.get(
+            lang_key, lang_key
+        )
+        sections = [("output", output or ""), ("error", error or "")]
+        if await self._rich_card(event, name, code, sections, not error, elapsed):
+            return
+
         if len(str(result_text)) > 4000:
             file_content = error or output
             fio = io.BytesIO(file_content.encode("utf-8", errors="replace"))
@@ -371,6 +729,7 @@ class EvalModule(loader.ModuleBase):
 <blockquote expandable><code>{code_display}</code></blockquote>
 {CUSTOM_EMOJI["🧬"]} <b>{s["result_file"]}</b>
 <blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
+            response = await self._emo(response)
             try:
                 await self.edit(
                     event, response, file=fio, as_html=True, force_document=True
@@ -397,6 +756,7 @@ class EvalModule(loader.ModuleBase):
 {CUSTOM_EMOJI["🧬"]} <b>{result_header}</b>
 {result_block}
 <blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
+            response = await self._emo(response)
             try:
                 await self.edit(event, response, as_html=True)
             except Exception:

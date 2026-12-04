@@ -468,8 +468,7 @@ class SecurityModule(ModuleBase):
     async def _resolve_user(self, event: Event, index=0) -> int | None:
         args = self.args(event).args
         token = str(args[index]).strip() if len(args) > index else None
-        resolver = getattr(self, "_resolve_recipient", SecurityModule._resolve_recipient)
-        resolved = await resolver(event, self.client, token)
+        resolved = await self._resolve_recipient(event, self.client, token)
         return resolved if isinstance(resolved, int) else None
 
     def _target_registered(self, rule: dict[str, Any]) -> bool:

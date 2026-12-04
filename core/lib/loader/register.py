@@ -1784,7 +1784,8 @@ class Register:
             chat_id = account_id
 
         sent = await self.kernel.client.send_message(
-            chat_id, cmd_text, reply_to=reply_to
+            chat_id, cmd_text, reply_to=reply_to,
+            parse_mode=None # не парсерим текст
         )
 
         proxy = _MessageEventProxy(sent, original_event=original_event)

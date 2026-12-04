@@ -1150,7 +1150,7 @@ class TesterMod(ModuleBase):
                 self.strings(
                     "freezing_usage",
                     speech=CUSTOM_EMOJI["🗯"],
-                    prefix=self.get_prefix(),
+                    prefix=self.get_prefix(event),
                 ),
                 parse_mode="html",
             )
@@ -1379,13 +1379,13 @@ class TesterMod(ModuleBase):
         args = self.args(event)
         if not args:
             await event.edit(
-                self.strings("teaser_no_cmd", prefix=self.get_prefix()),
+                self.strings("teaser_no_cmd", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
 
         cmd_name = args.get(0)
-        prefix = self.get_prefix()
+        prefix = self.get_prefix(event)
         teaser_args = self.args_raw(event).strip()
         cmd_parts = teaser_args.split(None, 1)
         cmd_args_raw = cmd_parts[1] if len(cmd_parts) > 1 else ""

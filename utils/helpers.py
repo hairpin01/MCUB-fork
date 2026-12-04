@@ -11,6 +11,7 @@ import html as html_escape
 # description: helper utilities for modules (arguments, replies, files, formatting)
 import shlex
 import time as time_module
+from copy import copy
 from typing import TYPE_CHECKING, Any
 
 from telethon import Button, events
@@ -22,7 +23,17 @@ if TYPE_CHECKING:
 
 # Local imports from the same utils package
 from .emoji_parser import emoji_parser
-from .html_parser import telegram_to_html
+from .html_parser import _utf16_len, telegram_to_html
+
+
+def get_command_text(event: Any) -> str:
+    """Return raw command text from a message or an event wrapper."""
+    for source in (event, getattr(event, "message", None)):
+        for attr in ("raw_text", "text", "message"):
+            value = getattr(source, attr, None)
+            if isinstance(value, str) and value:
+                return value
+    return ""
 
 
 def get_args(event: Message | events.NewMessage.Event) -> list[str]:
@@ -40,19 +51,15 @@ def get_args(event: Message | events.NewMessage.Event) -> list[str]:
         >>> if args:
         ...     first_arg = args[0]
     """
-    text = getattr(event, "text", None) or getattr(event, "raw_text", "")
-    if not text:
-        return []
-
-    parts = text.split(maxsplit=1)
-    if len(parts) < 2:
+    args = get_args_raw(event)
+    if not args:
         return []
 
     try:
-        return shlex.split(parts[1])
+        return shlex.split(args)
     except ValueError:
         # Unclosed quotes - treat the remainder as a single argument
-        return [parts[1]]
+        return [args]
 
 
 def get_args_raw(event: Message | events.NewMessage.Event) -> str:
@@ -65,11 +72,7 @@ def get_args_raw(event: Message | events.NewMessage.Event) -> str:
     Returns:
         String of arguments. Empty string if none.
     """
-    text = getattr(event, "raw_text", "")
-    if not text:
-        return ""
-
-    parts = text.split(maxsplit=1)
+    parts = get_command_text(event).split(maxsplit=1)
     return parts[1] if len(parts) > 1 else ""
 
 
@@ -85,25 +88,21 @@ def get_args_html(event: Message | events.NewMessage.Event) -> str:
     Returns:
         Arguments as an HTML string, or empty string if none.
     """
-    if not hasattr(event, "message") or not event.message.entities:
-        return get_args_raw(event)
-
-    raw_text = event.raw_text
-    prefix = _get_prefix(event)
-
-    try:
-        # Find where the command ends (first space after prefix)
-        cmd_start = raw_text.index(prefix)
-        cmd_end = raw_text.index(" ", cmd_start + 1) + 1
-    except (ValueError, IndexError):
+    raw_text = get_command_text(event)
+    parts = raw_text.split(maxsplit=1)
+    if len(parts) < 2:
         return ""
 
-    args_text = raw_text[cmd_end:]
-    entities = event.message.entities
+    args_text = parts[1]
+    entities = getattr(getattr(event, "message", None), "entities", None)
+    if not entities:
+        entities = getattr(event, "entities", None)
+    if not entities:
+        return args_text
 
-    # Shift entities to match the extracted substring
-    shifted_entities = relocate_entities(entities, -cmd_end, args_text)
-
+    removed = raw_text[: len(raw_text) - len(args_text)]
+    offset = _utf16_len(removed)
+    shifted_entities = relocate_entities(entities, -offset, args_text)
     return telegram_to_html(args_text, shifted_entities)
 
 
@@ -118,21 +117,30 @@ async def pipe_edit(event, raw: str, pretty: str) -> None:
         await event.edit(pretty)
 
 
-def get_prefix(target: Any = None) -> str:
-    """Return the active command prefix for an event, kernel, or module."""
+def get_prefix(
+    target: Any = None, *, event: Any = None, sender_id: int | None = None
+) -> str:
+    """Resolve the sender prefix when available, otherwise use the global prefix."""
     if target is None:
         return "."
 
-    kernel = getattr(target, "kernel", None)
-    if kernel is None:
-        kernel = _get_kernel(target)
-    if kernel is None and hasattr(target, "custom_prefix"):
-        kernel = target
+    kernel = target
+    if not isinstance(getattr(target, "custom_prefix", None), str):
+        kernel = getattr(target, "kernel", None) or _get_kernel(target) or target
 
-    if kernel is not None:
-        return getattr(kernel, "custom_prefix", ".") or "."
+    source = event if event is not None else target
+    resolver = getattr(kernel, "get_prefix_for_sender", None)
+    if callable(resolver) and (
+        event is not None or sender_id is not None or hasattr(source, "sender_id")
+    ):
+        if sender_id is None:
+            sender_id = getattr(source, "sender_id", None)
+        prefix = resolver(sender_id)
+        if isinstance(prefix, str) and prefix:
+            return prefix
 
-    return "."
+    prefix = getattr(kernel, "custom_prefix", None)
+    return prefix if isinstance(prefix, str) and prefix else "."
 
 
 def get_lang(target: Any = None, default: str = "ru") -> str:
@@ -343,7 +351,7 @@ def relocate_entities(
 
     Args:
         entities: List of Telethon MessageEntity objects.
-        offset: Number of characters to move the entities (can be negative).
+        offset: Number of UTF-16 code units to move the entities (can be negative).
         text: The substring the entities will be applied to (for length clamping).
 
     Returns:
@@ -353,11 +361,11 @@ def relocate_entities(
         return []
 
     result = []
-    length = len(text) if text is not None else 0
+    length = _utf16_len(text) if text is not None else 0
 
     for ent in entities:
         # Copy the entity to avoid modifying the original
-        ent = ent.copy()
+        ent = copy(ent)
         ent.offset += offset
 
         if ent.offset < 0:
@@ -371,15 +379,6 @@ def relocate_entities(
             result.append(ent)
 
     return result
-
-
-def _get_prefix(event) -> str:
-    """Extract the command prefix from the client (if available)."""
-    if hasattr(event, "client") and hasattr(event.client, "loader"):
-        prefix = event.client.loader.get_prefix()
-        if prefix:
-            return prefix
-    return "."
 
 
 def _get_kernel(event):

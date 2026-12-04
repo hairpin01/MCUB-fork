@@ -171,7 +171,7 @@ class SettingsModule(ModuleBase):
         if "=" not in args:
             await self.edit(
                 event,
-                self._s("alias_usage", prefix=self.kernel.custom_prefix),
+                self._s("alias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -180,7 +180,7 @@ class SettingsModule(ModuleBase):
         if len(parts) < 2:
             await self.edit(
                 event,
-                self._s("alias_usage", prefix=self.kernel.custom_prefix),
+                self._s("alias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -191,7 +191,7 @@ class SettingsModule(ModuleBase):
         if not alias or not command:
             await self.edit(
                 event,
-                self._s("alias_usage", prefix=self.kernel.custom_prefix),
+                self._s("alias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -215,7 +215,7 @@ class SettingsModule(ModuleBase):
             event,
             self._s(
                 "alias_created",
-                prefix=self.kernel.custom_prefix,
+                prefix=self.get_prefix(event),
                 alias=alias,
                 command=command,
             ),
@@ -229,11 +229,11 @@ class SettingsModule(ModuleBase):
         doc_uk="[аліас] - видалити аліас команди",
     )
     async def cmd_delalias(self, event: events.NewMessage.Event) -> None:
-        args = event.text[len(self.kernel.custom_prefix) + 8 :].strip()
+        args = self.args_raw(event).strip()
         if not args:
             await self.edit(
                 event,
-                self._s("delalias_usage", prefix=self.kernel.custom_prefix),
+                self._s("delalias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -256,7 +256,7 @@ class SettingsModule(ModuleBase):
             event,
             self._s(
                 "delalias_done",
-                prefix=self.kernel.custom_prefix,
+                prefix=self.get_prefix(event),
                 alias=args,
             ),
             parse_mode="html",
@@ -288,11 +288,10 @@ class SettingsModule(ModuleBase):
             await self.edit(event, text)
             return
 
+        prefix = self.get_prefix(event)
         lines_html = []
         for alias, target in sorted(self.kernel.aliases.items()):
-            lines_html.append(
-                f"<code>{self.kernel.custom_prefix}{alias} </code>-><code> {self.kernel.custom_prefix}{target}</code>"
-            )
+            lines_html.append(f"<code>{prefix}{alias} </code>-><code> {prefix}{target}</code>")
 
         text_html = "\n".join(lines_html)
         await answer(
@@ -341,7 +340,7 @@ class SettingsModule(ModuleBase):
         if not data:
             await self.edit(
                 event,
-                self._s("iloadalias_usage", prefix=self.kernel.custom_prefix),
+                self._s("iloadalias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -431,7 +430,7 @@ class SettingsModule(ModuleBase):
             await event.edit(
                 self._s(
                     "unla_file_caption",
-                    prefix=self.kernel.custom_prefix,
+                    prefix=self.get_prefix(event),
                 ),
                 file=tmp_path,
                 parse_mode="html",

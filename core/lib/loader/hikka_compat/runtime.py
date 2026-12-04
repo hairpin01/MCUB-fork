@@ -3808,8 +3808,6 @@ class Module:
         all_cmds = self.allmodules.commands if hasattr(self, "allmodules") else {}
         if command not in all_cmds:
             raise ValueError(f"Command {command!r} not found")
-        cmd_text = f"{self.get_prefix()}{command} {args or ''}".strip()
-
         raw_kernel = _get_raw_kernel(self) or self._kernel
         register = getattr(raw_kernel, "register", None)
         register_invoke = getattr(register, "invoke", None)
@@ -3825,10 +3823,13 @@ class Module:
                 args=args,
                 chat_id=chat_id,
                 reply_to=reply_to,
-                prefix=self.get_prefix(),
                 original_event=message,
             )
 
+        from utils.helpers import get_prefix
+
+        prefix = get_prefix(raw_kernel, sender_id=getattr(raw_kernel, "ADMIN_ID", None))
+        cmd_text = f"{prefix}{command} {args or ''}".strip()
         if peer:
             message = await self._client.send_message(peer, cmd_text)
         elif message:

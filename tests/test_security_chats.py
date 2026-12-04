@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.lib.kernel_lifecycle import KernelLifecycleMixin
 from core.lib.loader.dispatcher import CommandDispatcher
 
 from core.lib.loader.security import SecurityChats
@@ -207,6 +208,37 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
         other.reply.assert_awaited_once_with("<code>uid=45 group=nobody</code>", parse_mode="html")
     else:
         other.reply.assert_not_awaited()
+    role_kernel.register.invoke.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("args", "expected"), [("", 44), (" 99", 99)])
+async def test_incoming_id_parses_personal_prefix(role_kernel, args, expected):
+    role_kernel.custom_prefix = "M"
+    role_kernel.owner_prefixes = {"1": "!", "44": "??"}
+    role_kernel.get_prefix_for_sender = partial(
+        KernelLifecycleMixin.get_prefix_for_sender, role_kernel
+    )
+    store = {"personal_rules": {"44": [SecurityModule._grant_rule(["userbot:id"])]}}
+    role_kernel.db.db_get.side_effect = (
+        lambda _, key: json.dumps(store[key]) if key in store else None
+    )
+    module = SecurityModule.__new__(SecurityModule)
+    module.kernel = role_kernel
+    module.db = role_kernel.db
+    module.client = SimpleNamespace(get_entity=AsyncMock(return_value=None))
+    role_kernel.command_owners["id"] = "security_module"
+    role_kernel.command_handlers["id"] = module.cmd_id
+    event = _event(sender_id=44, text=f"??id{args}")
+    event.message.out = False
+    event.reply = AsyncMock()
+
+    assert await CommandDispatcher(role_kernel).process_command(event)
+
+    module.client.get_entity.assert_awaited_once_with(expected)
+    event.reply.assert_awaited_once_with(
+        f"<code>uid={expected} group=nobody</code>", parse_mode="html"
+    )
     role_kernel.register.invoke.assert_not_awaited()
 
 

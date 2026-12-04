@@ -336,8 +336,10 @@ class ModuleBase(ABC):
             if reraise:
                 raise
 
-    def get_prefix(self) -> str:
-        return getattr(self.kernel, "custom_prefix", ".")
+    def get_prefix(self, event: Event | None = None) -> str:
+        from utils.helpers import get_prefix
+
+        return get_prefix(self.kernel, event=event)
 
     def get_lang(self) -> str:
         config = getattr(self.kernel, "config", {})
@@ -347,10 +349,10 @@ class ModuleBase(ABC):
         return "ru"
 
     def args(self, event: Event) -> Any:
-        import utils
+        from utils import parse_arguments
+        from utils.helpers import get_command_text
 
-        text = getattr(event, "raw_text", "") or ""
-        return utils.parse_arguments(text, prefix=self.get_prefix())
+        return parse_arguments(get_command_text(event), prefix=self.get_prefix(event))
 
     def args_raw(self, event: Event) -> str:
         import utils

@@ -7,7 +7,9 @@ Tests for Register class
 
 import asyncio
 import sys
-from unittest.mock import MagicMock
+from functools import partial
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -23,6 +25,39 @@ class TestRegisterClass:
         register = Register(kernel)
         assert register is not None
         assert register.kernel is kernel
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("admin_id", "override", "expected"), [(10, None, "!"), (None, None, "!"), (10, "@", "@")]
+)
+async def test_invoke_resolves_outgoing_account_prefix(admin_id, override, expected):
+    from core.lib.kernel_lifecycle import KernelLifecycleMixin
+    from core.lib.loader.register import Register
+
+    sent = SimpleNamespace(sender_id=10)
+    client = SimpleNamespace(
+        get_me=AsyncMock(return_value=SimpleNamespace(id=10)),
+        send_message=AsyncMock(return_value=sent),
+    )
+    kernel = SimpleNamespace(
+        ADMIN_ID=admin_id,
+        client=client,
+        custom_prefix="M",
+        owner_prefixes={"10": "!", "42": "??"},
+        process_command=AsyncMock(),
+    )
+    kernel.get_prefix_for_sender = partial(KernelLifecycleMixin.get_prefix_for_sender, kernel)
+    original_event = SimpleNamespace(sender_id=42)
+
+    assert await Register(kernel).invoke(
+        "ping", args="arg", chat_id=123, prefix=override, original_event=original_event
+    ) is sent
+
+    client.send_message.assert_awaited_once_with(123, f"{expected}ping arg", reply_to=None)
+    kernel.process_command.assert_awaited_once()
+    assert kernel.process_command.call_args.args[0].sender_id == 10
+    assert client.get_me.await_count == (1 if admin_id is None else 0)
 
 
 class TestCommandDocs:

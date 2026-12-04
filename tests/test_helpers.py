@@ -7,9 +7,11 @@ Tests for utils helpers
 
 import datetime
 import time
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from telethon.tl.types import MessageEntityBold
 
 from utils.helpers import (
     escape_html,
@@ -18,6 +20,7 @@ from utils.helpers import (
     format_relative_time,
     format_time,
     get_args,
+    get_args_html,
     get_args_raw,
     get_chat_id,
     make_button,
@@ -386,6 +389,20 @@ class TestGetArgs:
 
         result = get_args_raw(msg)
         assert "spaced" in result
+
+
+    def test_get_args_from_nested_message(self):
+        event = SimpleNamespace(message=SimpleNamespace(text="??cmd first second"))
+        assert get_args_raw(event) == "first second"
+        assert get_args(event) == ["first", "second"]
+
+    def test_get_args_html_preserves_entities_with_emoji_prefix_and_argument(self):
+        entity = MessageEntityBold(offset=8, length=3)
+        message = SimpleNamespace(raw_text="🚀cmd   🦊x", entities=[entity])
+
+        assert get_args_html(message) == "<b>🦊x</b>"
+        assert get_args_html(SimpleNamespace(message=message)) == "<b>🦊x</b>"
+        assert (entity.offset, entity.length) == (8, 3)
 
 
 class TestGetChatId:

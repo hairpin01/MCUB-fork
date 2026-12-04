@@ -94,14 +94,9 @@ class CommandDispatcher:
     @staticmethod
     def _event_text(event: Any) -> str:
         """Return command text from real, proxy, or lightweight events."""
-        for source in (event, getattr(event, "message", None)):
-            if source is None:
-                continue
-            for attr in ("raw_text", "text", "message"):
-                value = getattr(source, attr, None)
-                if isinstance(value, str) and value:
-                    return value
-        return ""
+        from utils.helpers import get_command_text
+
+        return get_command_text(event)
 
     def _should_deliver(
         self,

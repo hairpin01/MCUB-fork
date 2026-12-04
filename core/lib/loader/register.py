@@ -1753,7 +1753,7 @@ class Register:
             chat_id:  Target chat ID. If ``None``, uses an arbitrary safe
                       chat (e.g. the kernel's own saved peer).
             reply_to: Optional message ID to reply to.
-            prefix:   Optional override for the default ``custom_prefix``.
+            prefix:   Optional override for the userbot account prefix.
             original_event:
                       Optional original event passed through to the proxy's
                       ``get_reply_message()`` fallback.
@@ -1768,17 +1768,20 @@ class Register:
             ...     "eval", args="print(1+1)", chat_id=event.chat_id
             ... )
         """
+        account_id = getattr(self.kernel, "ADMIN_ID", None)
+        if not account_id and (chat_id is None or prefix is None):
+            account_id = (await self.kernel.client.get_me()).id
+
         if prefix is None:
-            prefix = getattr(self.kernel, "custom_prefix", ".")
+            from utils.helpers import get_prefix
+
+            prefix = get_prefix(self.kernel, sender_id=account_id)
         cmd_text = f"{prefix}{command}"
         if args:
             cmd_text = f"{cmd_text} {args}"
 
         if chat_id is None:
-            chat_id = (
-                getattr(self.kernel, "ADMIN_ID", None)
-                or (await self.kernel.client.get_me()).id
-            )
+            chat_id = account_id
 
         sent = await self.kernel.client.send_message(
             chat_id, cmd_text, reply_to=reply_to

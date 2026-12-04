@@ -207,7 +207,7 @@ await self.edit(event, xlib.format_size(1024))
 
 ### Utility
 
-`self.get_prefix()` - Returns current command prefix (`"."` by default).
+`self.get_prefix(event)` - Resolves the command prefix for the event sender, including `owner_prefixes`. `self.get_prefix()` returns the global command prefix (`"."` by default).
 
 `self.get_lang()` - Returns current language code (`"ru"`, `"en"`, etc.).
 

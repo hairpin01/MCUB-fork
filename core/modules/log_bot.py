@@ -341,10 +341,7 @@ class LogBot(ModuleBase):
             as_html=True,
             buttons=None,
         )
-        restart_cmd = await self.kernel.client.send_message(
-            self.kernel.log_chat_id, f"{self.kernel.custom_prefix}restart"
-        )
-        await self.kernel.process_command(restart_cmd)
+        await self.invoke("restart", chat_id=self.kernel.log_chat_id)
 
     async def _prompt_mismatch(
         self,

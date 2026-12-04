@@ -636,7 +636,7 @@ class SecurityModule(ModuleBase):
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons)
+        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @command("unsudo", doc_ru=".unsudo <reply|@username|ID>", doc_en=".unsudo <reply|@username|ID>")
     async def cmd_unsudo(self, event: Event) -> None:
@@ -662,7 +662,7 @@ class SecurityModule(ModuleBase):
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons)
+        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @command("addadmin", doc_ru=".addadmin <reply|@username|ID>", doc_en=".addadmin <reply|@username|ID>")
     async def cmd_sadmin(self, event: Event) -> None:
@@ -688,7 +688,7 @@ class SecurityModule(ModuleBase):
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons)
+        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @command("unadmin", doc_ru=".unadmin <reply|@username|ID>", doc_en=".unadmin <reply|@username|ID>")
     async def cmd_unsadmin(self, event: Event) -> None:
@@ -714,7 +714,7 @@ class SecurityModule(ModuleBase):
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons)
+        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @staticmethod
     def _grant_rule(tokens, *, legacy=False, allow_buttons=False):
@@ -767,6 +767,7 @@ class SecurityModule(ModuleBase):
         if block:
             rule["tag"] = "block"
         return rule
+        
     @command("tsec", doc_ru=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
     async def cmd_tsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):
@@ -787,8 +788,7 @@ class SecurityModule(ModuleBase):
         if validate_target is not None and not validate_target(rule):
             await self.answer(event, self.strings["tsec_usage"], as_html=True)
             return
-        resolver = getattr(self, "_resolve_recipient", SecurityModule._resolve_recipient)
-        resolved = await resolver(event, self.client, recipient, allow_all=True)
+        resolved = await self._resolve_recipient(event, self.client, recipient, allow_all=True)
         if resolved == "all":
 
             key = self.DB_KEY_EVERYONE
@@ -821,7 +821,6 @@ class SecurityModule(ModuleBase):
             and stored.get("tag") == selector.get("tag")
         )
     @command("utsec", doc_ru=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
-
     async def cmd_utsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -837,8 +836,7 @@ class SecurityModule(ModuleBase):
         except ValueError:
             await self.answer(event, self.strings["utsec_usage"], as_html=True)
             return
-        resolver = getattr(self, "_resolve_recipient", SecurityModule._resolve_recipient)
-        resolved = await resolver(event, self.client, recipient, allow_all=True)
+        resolved = await self._resolve_recipient(event, self.client, recipient, allow_all=True)
         if resolved == "all":
             key = self.DB_KEY_EVERYONE
             data = await self._db_get_json(key, [])
@@ -925,7 +923,7 @@ class SecurityModule(ModuleBase):
                     self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
                 ]
             ]
-            await self.inline(event.chat_id, confirm_text, buttons=buttons)
+            await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
         elif action == "add" and len(raw_args) > 1 and (
             len(raw_args) > 2 or getattr(event, "is_reply", False)

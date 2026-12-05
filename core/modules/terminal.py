@@ -722,7 +722,7 @@ def register(kernel):
                 stderr_raw = ""
 
             def block(raw):
-                return f'<pre><code class="language-bash">{self._format_output(raw)}</code></pre>'
+                return f'<pre><code>{self._format_output(raw)}</code></pre>'
 
             output = block(stdout_raw)
             if stderr_raw.strip():
@@ -744,7 +744,7 @@ def register(kernel):
                 icon = CUSTOM_EMOJI["loading"]
             info.append(f"{CUSTOM_EMOJI['🉐']} <code>{shell}</code>")
             if cfg.get("show_pid") and cmd_data.get("pid"):
-                info.append(f"PID <code>{cmd_data['pid']}</code>")
+                info.append(f"<b>PID</b> <code>{cmd_data['pid']}</code>")
             if final and cfg.get("error_pills"):
                 n_err = _count_lines(stdout_raw, _ERR_RE) + _count_lines(
                     stderr_raw, _ERR_RE
@@ -759,12 +759,12 @@ def register(kernel):
 
             text = (
                 f"<b>{icon} {lang['system_command']}</b> {slot_label}\n"
-                f"<blockquote>$ <code>{cmd_escaped}</code></blockquote>\n"
+                f"<blockquote><code>{cmd_escaped}</code></blockquote>\n"
                 f"<b>{exit_code_label}</b>\n"
                 f"{output}"
             )
             if final or not cfg.get("compact_mode"):
-                text += f"\n<blockquote>{' | '.join(info)}</blockquote>"
+                text += f"<blockquote>{' | '.join(info)}</blockquote>"
 
             # Guest mode on accounts without Premium cannot render
             # <tg-emoji> tags - rewrite them as tg://emoji links. The same
@@ -1243,21 +1243,27 @@ def register(kernel):
                     last_edit = time.time()
                     continue
                 try:
+                    event = cmd_data.get("event")
+                    direct = self._rich_direct_intent(event, cmd_data["message_id"])
                     await self._edit_message(
                         chat_id,
                         cmd_data.get("slot", "1"),
                         cmd_data["message_id"],
                         new_text,
                         parse_mode="html",
-                        event=cmd_data.get("event"),
-                        buttons=self._buttons(
-                            chat_id,
-                            cmd_data.get("slot", "1"),
-                            running=True,
-                            message_id=cmd_data["message_id"],
-                            rich=self._rich_allowed(
-                                chat_id, cmd_data["message_id"], cmd_data
-                            ),
+                        event=event,
+                        buttons=(
+                            None
+                            if direct
+                            else self._buttons(
+                                chat_id,
+                                cmd_data.get("slot", "1"),
+                                running=True,
+                                message_id=cmd_data["message_id"],
+                                rich=self._rich_allowed(
+                                    chat_id, cmd_data["message_id"], cmd_data
+                                ),
+                            )
                         ),
                     )
                     last_edit = time.time()
@@ -1533,11 +1539,31 @@ def register(kernel):
             cmd_data["rich_off"] = True
             return False
 
-        async def _show_rich_direct(self, event, message_id, cmd_data: dict) -> bool:
-            """Premium: turn our own command message into the finished card.
+        def _can_rich_direct(self, event, message_id) -> bool:
+            return bool(
+                not self._direct_off
+                and _get_config().get("rich_direct")
+                and event is not None
+                and getattr(event, "id", None) == message_id
+                and getattr(event, "out", False)
+                and self._premium is not False
+            )
 
-            No buttons can be attached this way, so it is only used for final
-            results; a running command still gets the inline card with Stop.
+        def _rich_direct_intent(self, event, message_id) -> bool:
+            return bool(
+                not self._direct_off
+                and _get_config().get("rich_direct")
+                and event is not None
+                and getattr(event, "id", None) == message_id
+                and getattr(event, "out", False)
+            )
+
+        async def _show_rich_direct(self, event, message_id, cmd_data: dict, *, final: bool = True) -> bool:
+            """Premium: turn our own command message into the rich card.
+
+            No buttons can be attached this way, so rich_direct mode never shows
+            a Stop button. Running commands are updated by editing the same
+            message directly; the final result uses the same path.
 
             This is gated purely by the Premium check:
 
@@ -1554,14 +1580,7 @@ def register(kernel):
             Direct editing is switched off only when Telegram refuses the
             rich edit itself, not because of one card's content.
             """
-            if (
-                self._direct_off
-                or not _get_config().get("rich_direct")
-                or event is None
-                or getattr(event, "id", None) != message_id
-                or not getattr(event, "out", False)
-                or not await self._is_premium()
-            ):
+            if not self._can_rich_direct(event, message_id) or not await self._is_premium():
                 return False
 
             variants = [True, False] if self._direct_badges else [False]
@@ -1571,7 +1590,7 @@ def register(kernel):
                     try:
                         await event.edit_rich(
                             html=self._build_rich(
-                                cmd_data, final=True, badges=badges
+                                cmd_data, final=final, badges=badges
                             ),
                             fallback=False,
                         )
@@ -1636,9 +1655,19 @@ def register(kernel):
             """
             if not self._rich_allowed(chat_id, message_id, cmd_data):
                 return False
+            event = cmd_data.get("event") or self._event_for(
+                chat_id, cmd_data.get("slot", "1"), message_id
+            )
+            direct_candidate = bool(
+                cmd_data.get("rich_msg") is None
+                and self._rich_direct_intent(event, message_id)
+            )
+            # rich_direct: edit the user's own message directly (no inline bot,
+            # no Stop button). Skip the inline-bot delay and let locked path try.
             if (
                 not final
                 and cmd_data.get("rich_msg") is None
+                and not direct_candidate
                 and time.time() - cmd_data["start_time"] < _RICH_DELAY
             ):
                 # Too early for a card: _delayed_rich opens it if needed.
@@ -1664,8 +1693,7 @@ def register(kernel):
             card = cmd_data.get("rich_msg")
             if (
                 card is None
-                and final
-                and await self._show_rich_direct(event, message_id, cmd_data)
+                and await self._show_rich_direct(event, message_id, cmd_data, final=final)
             ):
                 return True
             text = self._build_rich(cmd_data, final=final)

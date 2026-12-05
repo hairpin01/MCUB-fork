@@ -24,7 +24,7 @@
     },
     "installation": {
       "path": "core/modules/installation.py",
-      "sha256": "a01608bef57d61e7a12e989cacd6edee30465ee391850a44dbb4c87a4fe48f78"
+      "sha256": "6062fbc2819e6e45f9662baca9bd0e1631bdfc65dc68ae3c95a0ce6d0920b463"
     },
     "loader": {
       "path": "core/modules/loader.py",

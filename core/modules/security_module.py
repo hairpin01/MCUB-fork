@@ -40,7 +40,7 @@ class SecurityRemoval:
 class SecurityModule(ModuleBase):
     name = "security_module"
     version = "1.0.0"
-    author = "@hairpin01"
+    author = "@hairpin00"
     description: dict[str, str] = {
         "en": "Unified access control, sudo, admin and security groups",
         "ru": "Единая система прав доступа: sudo, admin и группы безопасности",
@@ -340,14 +340,140 @@ class SecurityModule(ModuleBase):
         username_text = None
         if entity:
             username_text = f"({getattr(entity, 'username', None) or '?'})"
-            
-        
-        text = f"uid={escape(str(user_id or '?'))}{escape(username_text or '')} group={escape(','.join(sorted(names)))}"
+
+        owner_prefixes = self.kernel.config.get(
+            'owner_prefixes',
+            {}
+        )
+        prefix = owner_prefixes.get(str(user_id))
+
+        if prefix is None:
+            prefix = self.kernel.custom_prefix
+           
+        text = (
+            f"uid={escape(str(user_id or '?'))}{escape(username_text or '')} group={escape(','.join(sorted(names)))}"
+            f" prefix={prefix}"
+        )
         result = f"<code>{text}</code>"
         if getattr(getattr(event, "message", event), "out", True):
             await self.answer(event, result, as_html=True)
         else:
             await event.reply(result, parse_mode="html")
+
+    _ADMIN_RULE_EXCEPTIONS = (
+        "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "security", "utsec", "tsec",
+    )
+
+    @staticmethod
+    def _rule_parts(rule):
+        namespace, sep, pattern = rule["target"].partition(":")
+        if not sep:
+            namespace, pattern = ("all", "*") if namespace == "*" else (namespace, "*")
+        scope = rule.get("allow", "all")
+        if scope in {"pm", "private", "personal messages"}:
+            scope = "pm"
+        elif scope in {"chat", "group", "chats", "groups"}:
+            scope = "chat"
+        else:
+            scope = "all"
+        return namespace, pattern, scope
+
+    @staticmethod
+    def _rule_covers(outer, inner):
+        from fnmatch import fnmatchcase
+
+        if outer == "*" or outer == inner:
+            return True
+        if not any(char in inner for char in "*?["):
+            return fnmatchcase(inner, outer)
+        if outer.endswith("*") and not any(char in outer[:-1] for char in "*?["):
+            prefix = re.split(r"[?*\[]", inner, maxsplit=1)[0]
+            return prefix.startswith(outer[:-1])
+        return False
+
+    @classmethod
+    def _rule_block_labels(cls, grant, blocks):
+        namespace, pattern, scope = cls._rule_parts(grant)
+        labels = {}
+        for block in blocks:
+            if block.get("type", "command") != grant.get("type", "command"):
+                continue
+            other, mask, where = cls._rule_parts(block)
+            if other not in {namespace, "all"} and namespace != "all":
+                continue
+            if where != "all" and scope not in {where, "all"}:
+                continue
+            if namespace == other == "callback" and (grant["target"] == "callback") != (block["target"] == "callback"):
+                continue
+            covers = (other == namespace or other == "all") and cls._rule_covers(mask, pattern)
+            if covers and where in {"all", scope}:
+                return None
+            if covers or cls._rule_covers(pattern, mask) or namespace == "all":
+                label = pattern if covers else mask
+                key = (other if namespace == "all" else namespace, where)
+                if label not in labels.setdefault(key, []):
+                    labels[key].append(label)
+        return labels
+
+    async def _rules_user_label(self, user_id):
+        try:
+            entity = await self.client.get_entity(int(user_id))
+            username = getattr(entity, "username", None)
+        except Exception:
+            username = None
+        return f"{user_id}({username or '?'})"
+
+    async def _rules_report(self, user_id):
+        rules = await self.kernel.security.active_user_rules(user_id)
+        blocks = [rule for rule in rules if rule.get("tag") == "block"]
+        grants = [rule for rule in rules if rule.get("tag") != "block"]
+        sudo = await self.kernel.is_sudo(user_id)
+        admin = sudo or await self.kernel.is_admin_async(user_id)
+        if admin and not sudo:
+            blocks.extend({"target": f"userbot:{name}"} for name in self._ADMIN_RULE_EXCEPTIONS)
+        if admin:
+            if not blocks:
+                grants = [{"target": "*"}]
+            else:
+                grants = [{"target": f"{ns}:*"} for ns in ("userbot", "inline", "guest", "bot")]
+                grants.append({"target": "callback", "type": "button"})
+
+        user_label = await self._rules_user_label(user_id)
+        authors = {user_id: user_label}
+        lines = {}
+        for grant in grants:
+            namespace, pattern, scope = self._rule_parts(grant)
+            blocked = self._rule_block_labels(grant, blocks)
+            if blocked is None:
+                continue
+            line = f"{pattern}=grant({namespace},{scope})"
+            author = grant.get("by")
+            if author is not None:
+                if author not in authors:
+                    authors[author] = await self._rules_user_label(author)
+                line += f" by={authors[author]}"
+            for (category, where), names in blocked.items():
+                suffix = "" if category == namespace and where == scope else f"({category},{where})"
+                line += f" blocked{suffix}=" + ",".join(names)
+            lines[line] = None
+        body = "\n".join(f"<code>{escape(line)}</code>" for line in lines) or "<code>none</code>"
+        return f"<code>uid={escape(user_label)}, granted rules</code>\n<blockquote>{body}</blockquote>"
+
+    @command("rules", doc_ru=".rules [reply|@username|ID]", doc_en=".rules [reply|@username|ID]")
+    async def cmd_rules(self, event: Event) -> None:
+        sender = event.sender_id
+        args = self.args(event).args
+        user_id = await self._resolve_user(event) if args or event.is_reply else sender
+        if not isinstance(user_id, int) or user_id <= 0 or len(args) > 1:
+            if event.out:
+                await self.answer(event, self.strings["user_not_found"], as_html=True)
+            else:
+                await event.reply(self.strings["user_not_found"])
+            return
+        if event.out:
+            await self.answer(event, await self._rules_report(user_id), as_html=True)
+        else:
+            await event.reply(await self._rules_report(user_id))
 
     @command("security", doc_ru=".security", doc_en=".security")
     async def cmd_security(self, event: Event) -> None:
@@ -355,7 +481,7 @@ class SecurityModule(ModuleBase):
             await self.answer(event, self.strings["not_owner"], as_html=True)
             return
         text, buttons = await self._security_view()
-        await self.subinline.rich_form(event.chat_id, text, buttons=buttons)
+        await self.subinline.rich_form(event.chat_id, text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @callback
     async def _security_page(self, call: InlineMessage, page: str, index=0) -> None:

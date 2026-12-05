@@ -335,6 +335,34 @@ class SecurityChats:
         """Match call_target against pattern (exact or wildcards like 'userbot:*', '*')."""
         return fnmatch.fnmatchcase(target, rule_pattern)
 
+    def _iter_user_rules(self, user_id: int):
+        sources = [(self._personal_cache.get(str(user_id), []), None)]
+        sources.extend(
+            (group.get("permissions", []), group)
+            for group in self._groups_cache.values() if user_id in group.get("users", [])
+        )
+        sources.append((self._everyone_cache, None))
+        for entries, group in sources:
+            for rule in entries:
+                pattern = rule.get("target")
+                if not isinstance(pattern, str) or not pattern:
+                    continue
+                if group is not None:
+                    if rule.get("module_generated") and not _owns_target(self.kernel, group.get("module"), pattern):
+                        continue
+                    if rule.get("type", "command") == "command" and ":" not in pattern and pattern != "*":
+                        pattern = f"userbot:{pattern}"
+                yield pattern, rule
+
+    async def active_user_rules(self, user_id: int) -> list[dict[str, Any]]:
+        """Snapshot of active tsec and group rules, regardless of chat scope."""
+        await self._ensure_cache_loaded()
+        return [
+            {**rule, "target": pattern}
+            for pattern, rule in self._iter_user_rules(user_id)
+            if self._matches_context({**rule, "allow": "all"}, None)
+        ]
+
     def _matches_context(self, rule: dict[str, Any], context: Any) -> bool:
         """Evaluate allow (chat / personal messages) and temp (expiry)."""
         now = time.time()
@@ -406,25 +434,9 @@ class SecurityChats:
         await self._ensure_cache_loaded()
         granted = False
 
-        def applicable_rules():
-            for rule in self._personal_cache.get(str(user_id), []):
-                yield rule, None
-            for group in self._groups_cache.values():
-                if user_id in group.get("users", []):
-                    for rule in group.get("permissions", []):
-                        yield rule, group
-            for rule in self._everyone_cache:
-                yield rule, None
-
-        for rule, group in applicable_rules():
-            pattern = rule.get("target")
-            if rule.get("type", "command") != call_type or not isinstance(pattern, str) or not pattern:
+        for pattern, rule in self._iter_user_rules(user_id):
+            if rule.get("type", "command") != call_type:
                 continue
-            if group is not None:
-                if rule.get("module_generated") and not _owns_target(self.kernel, group.get("module"), pattern):
-                    continue
-                if call_type == "command" and ":" not in pattern and pattern != "*":
-                    pattern = f"userbot:{pattern}"
             if self._matches_target(pattern, call_target) and self._matches_context(rule, context):
                 if rule.get("tag") == "block":
                     return False
@@ -439,29 +451,30 @@ class SecurityChats:
                 return True
         if await self.is_sudo(user_id):
             return True
-        # The read-only .id command uses normal permissions. Keep management SUDO-only.
+        # Keep management SUDO-only; the two read-only commands are exceptions.
         if (
             call_type == "command"
-            and call_target != "userbot:id"
+            and call_target not in {"userbot:id", "userbot:rules"}
             and _owns_target(self.kernel, "security_module", call_target)
         ):
             return False
         # 3. Check chat/user security rules (blacklist & ignored chats)
         if context is not None and not self.can_process_event(context, action=call_type):
             return False
+        if call_type == "command" and call_target == "userbot:rules":
+            return True
 
         # 4. ADMIN group can do everything EXCEPT modifying security_module
         if await self.is_admin(user_id):
             if "security_module" in call_target or call_target in (
-                "userbot:sudo",
+                "userbot:addsudo",
                 "userbot:unsudo",
-                "userbot:sadmin",
+                "userbot:addadmin",
                 "userbot:unsadmin",
                 "userbot:sgroup",
                 "userbot:tsec",
                 "userbot:utsec",
                 "userbot:security",
-                "userbot:sec",
             ):
                 return False
             return True

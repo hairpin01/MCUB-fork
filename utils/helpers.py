@@ -179,7 +179,7 @@ async def answer(
     """
     if kernel is None:
         kernel = _get_kernel(event)
-    is_inline = hasattr(event, "edit") and callable(event.edit)
+    is_inline = hasattr(event, "edit") and callable(event.edit) and getattr(event, "out", True)
 
     if file:
         return await answer_file(event, file, caption or text, **kwargs)
@@ -250,7 +250,7 @@ async def answer_file(
     Send a file in reply to a message.
     """
     kernel = _get_kernel(event)
-    is_inline = hasattr(event, "edit") and callable(event.edit)
+    is_inline = hasattr(event, "edit") and callable(event.edit) and getattr(event, "out", True)
 
     if is_inline:
         # Inline context: cannot send a real file → send a plain text notice without the file

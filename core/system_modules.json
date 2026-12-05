@@ -72,7 +72,7 @@
     },
     "security_module": {
       "path": "core/modules/security_module.py",
-      "sha256": "f2750503d3bf11e6c26194683e8fc37c45ca1df07a86ce62fa969c73273e2700"
+      "sha256": "1cbf09e13dbf80c13e2271113da063dbbb3c6905abdc4618a8bb32c9034ce8c7"
     }
   }
 }

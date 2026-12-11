@@ -1059,7 +1059,7 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
                 return
             target_str = raw_args[2] if len(raw_args) > 2 else None
-            uid = int(target_str) if target_str and target_str.isdigit() else None
+            uid = int(target_str)
             if not uid:
                 uid = await self._resolve_user(event, index=2)
             if not uid:

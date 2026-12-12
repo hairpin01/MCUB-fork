@@ -42,6 +42,7 @@ def make_kernel(aliases: dict, command_handlers: dict | None = None):
     kernel.config = {"piped": True}
     kernel.should_deliver_module_event = MagicMock(return_value=True)
     kernel.handle_error = AsyncMock()
+    kernel.is_allow = AsyncMock(return_value=True)
     kernel.get_prefix_for_sender = MagicMock(return_value=".")
 
     def _set_text(event, text):

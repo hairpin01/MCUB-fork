@@ -209,6 +209,9 @@ class DispatcherPipelineKernel(KernelPipelineMixin):
         self.client = SimpleNamespace(send_message=self.send_message)
         self.dispatcher = CommandDispatcher(self)
 
+    async def is_allow(self, *args, **kwargs):
+        return True
+
     def get_prefix_for_sender(self, sender_id):
         return "."
 

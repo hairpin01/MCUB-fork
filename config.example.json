@@ -2,6 +2,8 @@
     "api_id": 12345678,
     "api_hash": "0123456789abcdef0123456789abcdef",
     "phone": "+10000000000",
+    "test_phone": null,
+    "test_bot_token": null,
     "command_prefix": ".",
     "aliases": {},
     "power_save_mode": false,

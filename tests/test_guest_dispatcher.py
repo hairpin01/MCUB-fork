@@ -298,3 +298,56 @@ class TestModuleBaseDecorator:
         pattern, func, meta = M._guest_cmd_registry[0]
         assert pattern == "hello" and func.__name__ == "g"
         assert meta["alias"] == "hi"
+
+
+@pytest.mark.asyncio
+async def test_guest_followup_uses_posted_reply_and_rechecks_permissions():
+    from datetime import UTC, datetime
+
+    from telethon import events, types
+
+    kernel = _kernel()
+    kernel.is_allow = AsyncMock(return_value=True)
+    kernel.inline_bot_user_id = 2
+    peer = types.PeerChat(7)
+
+    def message(message_id, text, *, reply_to=None, sender=1, chat=peer):
+        return types.Message(
+            id=message_id, peer_id=chat, from_id=types.PeerUser(sender),
+            date=datetime.now(UTC), message=text,
+            reply_to=types.MessageReplyHeader(reply_to_msg_id=reply_to) if reply_to else None,
+        )
+
+    def query(trigger, *references):
+        update = types.UpdateBotGuestChatQuery(
+            query_id=trigger.id, message=trigger, qts=1, reference_messages=list(references)
+        )
+        return events.GuestMessage.build(update)
+
+    posted = message(11, "First answer", sender=2)
+
+    async def agent(event):
+        await event.reply("Answer")
+
+    handler = AsyncMock(side_effect=agent)
+    Register(kernel).guest_command("agent", alias="a")(handler)
+    dispatcher = CommandDispatcher(kernel)
+    first = query(message(10, "@my_bot a explain"))
+    first.answer = AsyncMock(return_value=posted)
+    await dispatcher.guest_message_handler(first)
+
+    followup = query(message(12, "а чем отличается?", reply_to=11, sender=9), posted)
+    followup.answer = AsyncMock(return_value=message(13, "Second answer", sender=2))
+    kernel.is_allow.return_value = False
+    await dispatcher.guest_message_handler(followup)
+    assert handler.await_count == 1
+    kernel.is_allow.assert_awaited_with("command", "guest:a", 9, context=followup)
+
+    kernel.is_allow.return_value = True
+    await dispatcher.guest_message_handler(followup)
+    assert followup.guest_args == "а чем отличается?"
+    assert handler.await_count == 2
+
+    unrelated = query(message(12, "different chat", reply_to=11, chat=types.PeerChat(8)), posted)
+    await dispatcher.guest_message_handler(unrelated)
+    assert handler.await_count == 2

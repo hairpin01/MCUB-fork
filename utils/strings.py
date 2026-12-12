@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 import weakref
 from typing import Any
 
@@ -71,20 +72,16 @@ def reload_packs() -> None:
         clear_langpacks_cache()
     except ImportError:
         pass
-    current = {}
     for inst in list(Strings._instances):
-        old_locale = inst._locale
-        module_name = getattr(inst, "_module_name", None)
-        if module_name is not None:
-            current[module_name] = inst
-    for module_name, inst in current.items():
-        data = {"name": module_name}
-        try:
-            new_data = inst._load_from_langpacks(module_name, data)
-            inst._data = new_data
-            inst.set_locale(old_locale)
-        except Exception:
-            pass
+        if inst._module_name:
+            data = inst._load_from_langpacks(inst._module_name, inst._inline_data)
+            if not data:
+                logging.getLogger(__name__).warning(
+                    "No translations found for %s; keeping previous strings",
+                    inst._module_name,
+                )
+                continue
+            inst._replace_data(data, inst._locale)
 
 
 class _MissingKey(str):
@@ -194,7 +191,6 @@ class Strings:
 
         self._fallback = fallback
         self._strict = strict
-        Strings._instances.add(self)
 
         # Resolve language
         if isinstance(kernel_or_lang, str):
@@ -207,27 +203,29 @@ class Strings:
             except Exception:
                 self._locale = fallback
 
-        # Check for langpacks mode with "name" key
-        module_name = data.get("name")
-        self._module_name = module_name
-        if module_name:
-            self._data = self._load_from_langpacks(module_name, data)
-        else:
-            self._data = data
+        self._module_name = data.get("name")
+        self._inline_data = data
+        resolved = (
+            self._load_from_langpacks(self._module_name, data)
+            if self._module_name
+            else data
+        )
+        self._replace_data(resolved, self._locale)
+        Strings._instances.add(self)
 
-        # Resolve active locale dict with fallback chain
-        active = self._data.get(self._locale) or self._data.get(fallback)
+    def _replace_data(self, data: dict[str, Any], locale: str) -> None:
+        active = data.get(locale) or data.get(self._fallback)
         if not active:
-            for v in self._data.values():
-                if v:
-                    active = v
-                    break
+            active = next((values for values in data.values() if values), None)
         if not active:
             raise ValueError(
                 f"Strings: no valid locale data found. "
-                f"Requested: {self._locale}, fallback: {fallback}, available: {list(self._data.keys())}"
+                f"Requested: {locale}, fallback: {self._fallback}, "
+                f"available: {list(data)}"
             )
-        self._active: dict[str, Any] = active
+        self._data = data
+        self._locale = locale
+        self._active = active
 
     def _load_from_langpacks(
         self, module_name: str, data: dict[str, Any]
@@ -256,7 +254,7 @@ class Strings:
         if not result.get(fb):
             for locale, strings in langpacks.items():
                 if strings:
-                    result[locale] = strings.get(module_name, {})
+                    result.setdefault(locale, strings.get(module_name, {}))
                     break
 
         return {k: v for k, v in result.items() if v}
@@ -356,10 +354,7 @@ class Strings:
 
     def set_locale(self, locale: str) -> None:
         """Switch this Strings instance to a different locale at runtime."""
-        self._locale = locale
-        new_active = self._data.get(locale) or self._data.get(self._fallback)
-        if new_active:
-            self._active = new_active
+        self._replace_data(self._data, locale)
 
     @classmethod
     def refresh_all(cls, locale: str) -> None:

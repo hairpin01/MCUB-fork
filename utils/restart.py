@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ALLOWED_RESTART_ARGS = {"--no-web", "--proxy-web", "--port", "--host", "--core"}
+ALLOWED_RESTART_ARGS = {
+    "--no-web", "--proxy-web", "--port", "--host", "--core", "--test-backend"
+}
 ARGS_WITH_VALUES = {"--proxy-web", "--port", "--host", "--core"}
 
 

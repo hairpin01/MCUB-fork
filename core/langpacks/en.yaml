@@ -45,6 +45,9 @@ langbutton:
   btn_uk: 🇺🇦 Ukrainian
 
 core_inline:
+  guest_inline_only: This is a guest command. The userbot can run it in the chat.
+  guest_inline_also: This command is also available as a guest command
+  guest_inline_send: 'Sending: {command}'
   no_access: I'm sorry, but you don't have access!
   no_access_why: Why?
   no_access_reason: This inline request was rejected because you don't have permission to use the bot in inline mode.

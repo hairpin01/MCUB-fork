@@ -14,6 +14,7 @@ import os
 import time
 from typing import Any
 
+from core.lib.base.telegram_backend import bot_token_key
 from utils.restart import read_restart_context
 
 from .standard import Kernel as _StandardKernel
@@ -22,8 +23,8 @@ from .standard import Kernel as _StandardKernel
 class Kernel(_StandardKernel):
     """Mini kernel"""
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, *, test_backend: bool = False) -> None:
+        super().__init__(test_backend=test_backend)
         self._kernel_tag = "MINI"
         self.logger.debug("[MiniKernel] __init__ done")
 
@@ -31,7 +32,7 @@ class Kernel(_StandardKernel):
         """Slimmed startup: skip the web panel & inline-bot unless enabled."""
         import logging
 
-        if not self.load_or_create_config():
+        if not self.test_backend and not self.load_or_create_config():
             if not self.first_time_setup():
                 self.logger.error("Setup failed")
                 return
@@ -51,7 +52,7 @@ class Kernel(_StandardKernel):
             self.cprint(f"=X DB init error: {e}", self.Colors.BRIGHT_RED)
             await self.log_error_async(f"DB init error: {e}")
 
-        if self.config.get("inline_bot_token"):
+        if self.config.get(bot_token_key(self)):
             await self.setup_inline_bot()
 
         from ..lib.utils.logger import KernelLogger, setup_telegram_logging
@@ -162,8 +163,6 @@ class Kernel(_StandardKernel):
                         )
                     await asyncio.sleep(delay)
                 except Exception as e:
-                    if "failed 5 time" in str(e) or "Task exception" in str(e):
-                        continue
                     self.reconnect_attempts += 1
                     self.logger.warning(
                         f"Connection issue ({type(e).__name__}), attempt {self.reconnect_attempts}"
@@ -172,7 +171,6 @@ class Kernel(_StandardKernel):
                         self.reconnect_delay * min(self.reconnect_attempts, 10)
                     )
 
-        asyncio.get_event_loop().set_exception_handler(lambda loop, ctx: None)
         try:
             await _run_with_reconnect()
         except (KeyboardInterrupt, asyncio.CancelledError):

@@ -12,6 +12,14 @@ import sys
 import traceback
 from typing import TYPE_CHECKING
 
+from .telegram_backend import (
+    bot_token_key,
+    config_value,
+    is_test_backend,
+    open_test_session,
+    session_name,
+)
+
 try:
     from telethon import TelegramClient
 except Exception as e:
@@ -120,6 +128,7 @@ class ClientManager:
         """Get session path in ~/.MCUB/{hash}/sessions/."""
         from utils.security import get_sessions_dir
 
+        name = session_name(self.k, name)
         api_id = getattr(self.k, "API_ID", None)
         api_hash = getattr(self.k, "API_HASH", None)
 
@@ -144,7 +153,7 @@ class ClientManager:
         api_id = getattr(k, "API_ID", None)
         api_hash = getattr(k, "API_HASH", None)
 
-        if api_id and api_hash:
+        if api_id and api_hash and not is_test_backend(k):
             migrated = migrate_sessions_and_db(api_id, api_hash, k.logger)
             if migrated:
                 k.logger.info("Migrated sessions/DB to ~/.MCUB/")
@@ -203,7 +212,9 @@ class ClientManager:
         app_version = f"{k.VERSION} {arch}"
 
         k.client = TelegramClient(
-            SQLiteSession(session_path),
+            open_test_session(session_path)
+            if is_test_backend(k)
+            else SQLiteSession(session_path),
             k.API_ID,
             k.API_HASH,
             proxy=proxy,
@@ -311,7 +322,8 @@ class ClientManager:
         from utils.security import ensure_locked_after_write
 
         k = self.k
-        token = k.config.get("inline_bot_token")
+        key = bot_token_key(k)
+        token = config_value(k.config, key)
         if not token:
             k.logger.warning("Inline bot not configured (no token)")
             return False
@@ -325,7 +337,12 @@ class ClientManager:
 
         session_path = self._get_session_path("inline_bot_session")
         await self._invalidate_session_on_token_change(session_path, token)
-        k.bot_client = TelegramClient(session_path, k.API_ID, k.API_HASH, timeout=30)
+        session = (
+            open_test_session(session_path)
+            if is_test_backend(k)
+            else session_path
+        )
+        k.bot_client = TelegramClient(session, k.API_ID, k.API_HASH, timeout=30)
 
         try:
             k.logger.debug("Authorizing inline bot client")
@@ -342,10 +359,11 @@ class ClientManager:
                 getattr(bot_me, "id", None),
             )
 
-            with open(k.CONFIG_FILE, "w", encoding="utf-8") as f:
-                json.dump(k.config, f, ensure_ascii=False, indent=2)
-            ensure_locked_after_write(k.CONFIG_FILE, k.logger)
-            k.logger.debug("Inline bot config persisted file=%r", k.CONFIG_FILE)
+            if not is_test_backend(k):
+                with open(k.CONFIG_FILE, "w", encoding="utf-8") as f:
+                    json.dump(k.config, f, ensure_ascii=False, indent=2)
+                ensure_locked_after_write(k.CONFIG_FILE, k.logger)
+                k.logger.debug("Inline bot config persisted file=%r", k.CONFIG_FILE)
 
             from core_inline.handlers import InlineHandlers
 

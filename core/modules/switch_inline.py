@@ -36,16 +36,13 @@ class SwitchInline(ModuleBase):
     _USERNAME_RE = re.compile(r"^@?[A-Za-z0-9_]{5,32}$")
     _TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{20,}$")
 
-    def _emoji(self, name: str) -> str:
-        return CUSTOM_EMOJI[name]
-
     def _s(self, key: str, **kwargs) -> str:
         return self.strings(
             key,
-            success=self._emoji("success"),
-            no_args=self._emoji("no_args"),
-            error=self._emoji("error"),
-            creating=self._emoji("creating"),
+            success=CUSTOM_EMOJI["success"],
+            no_args=CUSTOM_EMOJI["no_args"],
+            error=CUSTOM_EMOJI["error"],
+            creating=CUSTOM_EMOJI["creating"],
             **kwargs,
         )
 

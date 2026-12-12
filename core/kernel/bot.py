@@ -16,6 +16,13 @@ import time
 import traceback
 from typing import TYPE_CHECKING, Any
 
+from core.lib.base.telegram_backend import (
+    bot_token_key,
+    config_value,
+    open_test_session,
+    session_name,
+)
+
 if TYPE_CHECKING:
     from core.lib.types import Event
 
@@ -31,8 +38,8 @@ class Kernel(_StandardKernel):
     self.bot_client - alias to self.client (same object)
     """
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, *, test_backend: bool = False) -> None:
+        super().__init__(test_backend=test_backend)
         self._bot_token: str | None = None
         self._bot_id: int | None = None
         self._kernel_tag: str = "BOT"
@@ -155,8 +162,11 @@ class Kernel(_StandardKernel):
 
     async def _ensure_bot_token(self) -> None:
         """Ask for bot token if not present in config (inline_bot_token key)."""
-        token = self.config.get("inline_bot_token", "").strip()
-        if not token:
+        key = bot_token_key(self)
+        token = config_value(self.config, key)
+        if self.test_backend and not token:
+            raise ValueError(f"Set {key} in config.json")
+        if not self.test_backend and not token:
             self.cprint(
                 "\n[BotKernel] Bot token not found (inline_bot_token in config).",
                 self.Colors.YELLOW,
@@ -166,7 +176,7 @@ class Kernel(_StandardKernel):
                 self.Colors.CYAN,
             )
             token = input("  Enter bot token: ").strip()
-            self.config["inline_bot_token"] = token
+            self.config[key] = token
             self.save_config()
 
         self._bot_token = token
@@ -228,14 +238,17 @@ class Kernel(_StandardKernel):
 
             sessions_dir = "sessions"
             os.makedirs(sessions_dir, exist_ok=True)
-            session_path = os.path.join(sessions_dir, f"bot_{self.API_ID}")
+            session_path = os.path.join(
+                sessions_dir,
+                session_name(self, f"bot_{self.API_ID}"),
+            )
 
             # If the bot token changed since the last run, delete the stale
             # session so Telethon re-authorises with the new credentials.
             self._invalidate_bot_session_on_token_change(session_path, self._bot_token)
 
             self.client = TelegramClient(
-                session_path,
+                open_test_session(session_path) if self.test_backend else session_path,
                 self.API_ID,
                 self.API_HASH,
             )
@@ -247,8 +260,6 @@ class Kernel(_StandardKernel):
             self.ADMIN_ID = me.id
 
             self._sync_client_middlewares()
-
-            getattr(me, "username", None) or str(me.id)
             return True
 
         except Exception as e:
@@ -328,8 +339,6 @@ class Kernel(_StandardKernel):
             os.remove(self.RESTART_FILE)
 
             me = await self.client.get_me()
-            getattr(me, "username", None) or "bot"
-
             mcub_label = (
                 '<tg-emoji emoji-id="5470015630302287916">🕳️</tg-emoji>'
                 '<tg-emoji emoji-id="5469945764069280010">Ⓜ️</tg-emoji>'
@@ -413,8 +422,6 @@ class Kernel(_StandardKernel):
                         )
                     await asyncio.sleep(delay)
                 except Exception as e:
-                    if "failed 5 time" in str(e) or "Task exception" in str(e):
-                        continue
                     self.reconnect_attempts += 1
                     self.logger.warning(
                         f"[BotKernel] Connection issue ({type(e).__name__}), "
@@ -423,8 +430,6 @@ class Kernel(_StandardKernel):
                     await asyncio.sleep(
                         self.reconnect_delay * min(self.reconnect_attempts, 10)
                     )
-
-        asyncio.get_event_loop().set_exception_handler(lambda loop, ctx: None)
         try:
             await _run()
         except (KeyboardInterrupt, asyncio.CancelledError):

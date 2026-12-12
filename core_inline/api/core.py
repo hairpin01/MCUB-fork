@@ -4,6 +4,10 @@
 import uuid
 from typing import Any
 
+from .inline import make_cb_button
+
+cb_make_button = make_cb_button
+
 
 def build_inline_result_text(
     title: str,

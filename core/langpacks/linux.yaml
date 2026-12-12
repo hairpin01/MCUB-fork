@@ -45,6 +45,9 @@ langbutton:
   btn_uk: 🇺🇦 uk_UK.UTF-8
 
 core_inline:
+  guest_inline_only: Guest command available in chat
+  guest_inline_also: Guest command also available
+  guest_inline_send: 'send: {command}'
   no_access: "I'm sorry, but you don't have access!"
   no_access_why: "why(1)?"
   no_access_reason: "inline query rejected: permission denied for inline mode"

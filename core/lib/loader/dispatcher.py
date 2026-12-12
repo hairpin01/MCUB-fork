@@ -14,13 +14,15 @@ import re
 import traceback
 from typing import TYPE_CHECKING, Any
 
+from core.lib.time.cache import TTLCache
 from core.lib.types.event import Event
 
 try:
-    from telethon import events
+    from telethon import events, types
+    from telethon import utils as telegram_utils
     from telethon.errors import RPCError
 except ImportError:
-    events = None
+    events = types = None
     RPCError = Exception
 
 try:
@@ -64,6 +66,7 @@ class CommandDispatcher:
 
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
+        self._guest_commands_by_message = TTLCache(ttl=3600)
         self.logger = logging.getLogger(getattr(kernel, "logger_name", __name__))
         if Strings is None:
             self.strings = None
@@ -203,9 +206,10 @@ class CommandDispatcher:
         if cached:
             return cached
 
-        username = None
+        username = getattr(self.kernel, "inline_bot_username", None)
         config = getattr(self.kernel, "config", None)
-        if hasattr(config, "get"):
+        username = username if isinstance(username, str) else None
+        if not username and hasattr(config, "get"):
             try:
                 username = config.get("inline_bot_username")
             except Exception:
@@ -262,6 +266,57 @@ class CommandDispatcher:
                 return False
         return True
 
+    def resolve_guest_command(self, name: str) -> str | None:
+        handlers = getattr(self.kernel, "guest_handler", {}) or {}
+        prefix = getattr(self.kernel, "custom_prefix", "") or ""
+        if prefix and name.startswith(prefix) and len(name) > len(prefix):
+            name = name[len(prefix) :]
+        if name in handlers:
+            return name
+        lowered = name.lower()
+        return lowered if lowered in handlers else None
+
+    @staticmethod
+    def _guest_message_key(message: Any) -> tuple[int, int] | None:
+        chat_id = getattr(message, "chat_id", None)
+        message_id = getattr(message, "id", None)
+        if isinstance(chat_id, int) and isinstance(message_id, int):
+            return chat_id, message_id
+        return None
+
+    @staticmethod
+    def _guest_reply_key(message: Any) -> tuple[int, int] | None:
+        header = getattr(message, "reply_to", None)
+        if types is None or not isinstance(header, types.MessageReplyHeader):
+            return None
+        peer = header.reply_to_peer_id or getattr(message, "peer_id", None)
+        if peer is None or header.reply_to_msg_id is None:
+            return None
+        return telegram_utils.get_peer_id(peer), header.reply_to_msg_id
+
+    def _guest_reply_command(self, event: Any) -> str | None:
+        reply_key = self._guest_reply_key(getattr(event, "message", None))
+        if reply_key is None:
+            return None
+
+        for reference in getattr(event, "reference_messages", None) or ():
+            if not isinstance(reference, types.Message):
+                continue
+            if self._guest_message_key(reference) != reply_key:
+                continue
+            cached = self._guest_commands_by_message.get(reply_key)
+            if cached is not None:
+                return cached
+            bot_id = getattr(self.kernel, "inline_bot_user_id", None)
+            if (
+                isinstance(bot_id, int)
+                and reference.guestchat_via_from
+                and bot_id in (reference.sender_id, reference.via_bot_id)
+            ):
+                # Our guest answer can refer back to the cached trigger.
+                return self._guest_commands_by_message.get(self._guest_reply_key(reference))
+        return None
+
     async def guest_message_handler(self, event: Any) -> None:
         """
         Guest-mode dispatcher.
@@ -289,21 +344,14 @@ class CommandDispatcher:
             return
 
         parts = text.split(None, 1)
-        cmd = parts[0]
+        cmd = self.resolve_guest_command(parts[0])
         args = parts[1] if len(parts) > 1 else ""
-
-        prefix = getattr(self.kernel, "custom_prefix", "") or ""
-        if prefix and cmd.startswith(prefix) and len(cmd) > len(prefix):
-            cmd = cmd[len(prefix) :]
-
+        if cmd is None:
+            cmd = self._guest_reply_command(event)
+            args = text
         handler = handlers.get(cmd)
         if handler is None:
-            cmd = cmd.lower()
-            handler = handlers.get(cmd)
-        if handler is None:
-            self.logger.debug(
-                "[guest] miss cmd=%r known=%r", cmd, sorted(handlers.keys())
-            )
+            self.logger.debug("[guest] miss cmd=%r", parts[0])
             return
 
         owners = getattr(self.kernel, "guest_handler_owners", {}) or {}
@@ -332,6 +380,10 @@ class CommandDispatcher:
             )
             return
 
+        key = self._guest_message_key(getattr(event, "message", None))
+        if key is not None:
+            self._guest_commands_by_message.set(key, cmd)
+
         # Handler sees the query without the mention: "<cmd> <args>".
         self.kernel._set_event_text(event, f"{cmd} {args}".strip())
         for attr_name, value in (
@@ -346,7 +398,30 @@ class CommandDispatcher:
 
         self.logger.debug("[guest] dispatch cmd=%r owner=%r args=%r", cmd, owner, args)
         try:
-            await handler(wrap_event_for_module(event, owner, self.kernel))
+            # Telethon returns the posted Message from answer(), including when
+            # a module calls reply() or rich_reply() instead of answer() directly.
+            original_answer = getattr(event, "answer", None)
+            event_attrs = vars(event) if hasattr(event, "__dict__") else None
+            if callable(original_answer) and event_attrs is not None:
+                previous_answer = event_attrs.get("answer")
+
+                async def cache_guest_answer(*args: Any, **kwargs: Any) -> Any:
+                    response = await original_answer(*args, **kwargs)
+                    response_key = self._guest_message_key(response)
+                    if response_key is not None:
+                        self._guest_commands_by_message.set(response_key, cmd)
+                    return response
+
+                event_attrs["answer"] = cache_guest_answer
+                try:
+                    await handler(wrap_event_for_module(event, owner, self.kernel))
+                finally:
+                    if previous_answer is None:
+                        event_attrs.pop("answer", None)
+                    else:
+                        event_attrs["answer"] = previous_answer
+            else:
+                await handler(wrap_event_for_module(event, owner, self.kernel))
         except RPCError as e:
             self.logger.error("[guest] RPC error in %r: %s", cmd, e)
         except Exception as e:
@@ -367,9 +442,11 @@ class CommandDispatcher:
         msg = getattr(event, "message", event)
 
         # Skip messages sent via bots
-        if not str(getattr(self.kernel, "CORE_NAME", True)).lower == "bot":
-            if getattr(msg, "via_bot", None) is not None:
-                return
+        if (
+            str(getattr(self.kernel, "CORE_NAME", "")).lower() != "bot"
+            and getattr(msg, "via_bot", None) is not None
+        ):
+            return
 
         is_admin_user = self.kernel.is_admin(getattr(event, "sender_id", None))
         if not getattr(msg, "out", False) and not is_admin_user:
@@ -459,9 +536,6 @@ class CommandDispatcher:
             self.logger.error(
                 "[process_command] alias recursion limit reached: %r",
                 getattr(event, "raw_text", None),
-            )
-            await self.kernel.logger.info(
-                f"Alias recursion limit reached: {event.text}"
             )
             return False
 

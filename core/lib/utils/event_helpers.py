@@ -3,7 +3,39 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any
+
+
+def edit_with_send_fallback(
+    kernel: Any,
+    event: Any,
+    chat_id: int,
+    edit: Callable[..., Awaitable[Any]] | None,
+) -> Callable[..., Awaitable[Any]]:
+    """Retry an edit as a new message and update the event's message IDs."""
+
+    async def send(text: str, *args: Any, **kwargs: Any) -> Any:
+        sent = await kernel.client.send_message(chat_id, text, *args, **kwargs)
+        message_id = getattr(sent, "id", None)
+        if message_id is not None:
+            event.id = message_id
+            event.message_id = message_id
+        return sent
+
+    async def edit_or_send(text: str, *args: Any, **kwargs: Any) -> Any:
+        if edit is not None:
+            try:
+                return await edit(text, *args, **kwargs)
+            except Exception as edit_error:
+                kernel.logger.debug("Message edit failed, falling back to send: %s", edit_error)
+                try:
+                    return await send(text, *args, **kwargs)
+                except Exception as send_error:
+                    raise send_error from edit_error
+        return await send(text, *args, **kwargs)
+
+    return edit_or_send
 
 
 def make_simple_event(kernel: Any, msg: Any, text: str, chat_id: int) -> Any:
@@ -24,6 +56,7 @@ def make_simple_event(kernel: Any, msg: Any, text: str, chat_id: int) -> Any:
             self.pipe_exit_code = 0
             self.piped = False
             self.no_add_args_to_input = False
+            self.edit = edit_with_send_fallback(kernel, self, chat_id, self._edit)
 
         async def delete(self) -> None:
             try:
@@ -41,35 +74,10 @@ def make_simple_event(kernel: Any, msg: Any, text: str, chat_id: int) -> Any:
             except Exception:
                 return None
 
-        async def edit(
-            self,
-            new_text: str,
-            *args: Any,
-            parse_mode: str | None = None,
-            **kwargs: Any,
-        ) -> Any:
-            try:
-                return await self._client.edit_message(
-                    self.chat_id,
-                    self.id,
-                    new_text,
-                    parse_mode=parse_mode,
-                )
-            except Exception as err:
-                kernel.logger.debug(
-                    "[SimpleEvent.edit] edit failed (%s), falling back to send_message",
-                    err,
-                )
-                try:
-                    sent = await self._client.send_message(
-                        self.chat_id, new_text, parse_mode=parse_mode
-                    )
-                    if sent and hasattr(sent, "id"):
-                        self.id = sent.id
-                        self.message_id = sent.id
-                    return sent
-                except Exception:
-                    return None
+        async def _edit(self, new_text: str, *args: Any, **kwargs: Any) -> Any:
+            return await self._client.edit_message(
+                self.chat_id, self.id, new_text, *args, **kwargs
+            )
 
         async def get_sender(self) -> Any:
             return await self._client.get_entity(self.sender_id)

@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 from __future__ import annotations
-import modulefinder
 
 import asyncio
 import html
@@ -11,7 +10,6 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Any
 
 import aiohttp
 from telethon.tl.types import InputMediaWebPage
@@ -68,6 +66,7 @@ class _ModState:
     notified_version: str | None = None
     failures: int = 0
     next_check_at: float = 0.0
+    checked_source: tuple[str, str] | None = None
 
 
 class UpdatesMod(loader.ModuleBase):
@@ -90,9 +89,6 @@ class UpdatesMod(loader.ModuleBase):
             validator=Boolean(),
         ),
     )
-
-    def _s(self, key: str, **kwargs: Any) -> str:
-        return self.strings(key, **kwargs)
 
     async def on_load(self) -> None:
         await super().on_load()
@@ -198,11 +194,23 @@ class UpdatesMod(loader.ModuleBase):
     async def _check(self, mod_name: str, url: str, state: _ModState) -> None:
         """HTTP fetch with conditional request, then version comparison."""
 
+        try:
+            module_obj = self.require_module(mod_name)
+        except LookupError:
+            return
+
+        local_ver = getattr(module_obj, "version", None)
+        if not isinstance(local_ver, str) or not local_ver or local_ver == "?.?.?":
+            local_ver = "0.0.0"
+
+        source = (url, local_ver)
         req_headers: dict[str, str] = {}
-        if state.etag:
-            req_headers["If-None-Match"] = state.etag
-        if state.last_modified:
-            req_headers["If-Modified-Since"] = state.last_modified
+        # States from older module instances can outlive a hot reload.
+        if getattr(state, "checked_source", None) == source:
+            if state.etag:
+                req_headers["If-None-Match"] = state.etag
+            if state.last_modified:
+                req_headers["If-Modified-Since"] = state.last_modified
 
         async with self.session.get(
             url, headers=req_headers, timeout=_FETCH_TIMEOUT
@@ -210,73 +218,41 @@ class UpdatesMod(loader.ModuleBase):
             if resp.status == 304:
                 return
             resp.raise_for_status()
-
-            if etag := resp.headers.get("ETag"):
-                state.etag = etag
-            if lm := resp.headers.get("Last-Modified"):
-                state.last_modified = lm
-
             code = await resp.text(encoding="utf-8", errors="replace")
+            etag = resp.headers.get("ETag")
+            last_modified = resp.headers.get("Last-Modified")
 
         remote_ver = _extract_module_version(code)
-        if not remote_ver:
-            return
+        message = None
+        if remote_ver:
+            if self.kernel.version_manager.compare_versions(local_ver, remote_ver) >= 0:
+                state.notified_version = None
+            elif state.notified_version != remote_ver:
+                module_loader = self.kernel._loader
+                author = getattr(module_obj, "author", None)
+                description = getattr(module_obj, "description", None)
+                if isinstance(description, dict):
+                    description = module_loader.pick_localized_text(
+                        description, self.strings.locale
+                    )
+                if not author or not description:
+                    meta = await module_loader.get_module_metadata(code)
+                    author = author or meta.get("author") or "???"
+                    description = description or meta.get("description") or ""
 
-        try:
-            module_obj = self.require_module(mod_name)
-        except LookupError:
-            return
+                self.log.info("updates: %s %s → %s", mod_name, local_ver, remote_ver)
+                message = await self._notify(
+                    mod_name, local_ver, remote_ver, url, author, description
+                )
+                if message is None:
+                    return
+                state.notified_version = remote_ver
 
-        local_ver: str = getattr(module_obj, "version", None) or ""
-        author: str = getattr(module_obj, 'author', None) or ""
-        meta: dict[str, ...] = await self.kernel._loader.get_module_metadata(code)
-        if not local_ver:
-            try:
-                local_ver = (meta or {}).get("version") or "0.0.0"
-            except Exception:
-                local_ver = "0.0.0"
-
-        if not author:
-            author = meta['author'] or "???"
-        try:
-            if isinstance(module_obj.description, str):
-                description = module_obj.description
-            else:
-                description = self.kernel._loader.pick_localized_text(module_obj.description, self.strings.locale) or None
-        except Exception:
-            description = None
-            
-        if not description:
-            description: str = meta["description"] 
-
-        vm = self.kernel.version_manager
-        try:
-            vm._parse_version(local_ver)
-            vm._parse_version(remote_ver)
-        except Exception:
-            self.log.warning(
-                f"updates: {mod_name}: unparseable version "
-                f"local={local_ver!r} remote={remote_ver!r}"
-            )
-            return
-
-        cmp = vm.compare_versions(local_ver, remote_ver)
-        if cmp < 0:
-
-            if state.notified_version == remote_ver:
-                return
-            state.notified_version = remote_ver
-            self.log.info(f"updates: {mod_name} {local_ver} → {remote_ver}")
-            await self._notify(
-                mod_name,
-                local_ver,
-                remote_ver,
-                url,
-                author,
-                description,
-            )
-        else:
-            state.notified_version = None
+        state.etag = etag
+        state.last_modified = last_modified
+        state.checked_source = source
+        if message is not None and self.config.get("auto_update"):
+            await message.click(0)
 
     async def _notify(
         self,
@@ -287,13 +263,13 @@ class UpdatesMod(loader.ModuleBase):
         author: str,
         description: str,
         telethon: bool = False,
-    ) -> None:
+    ):
         if telethon:
             mod_name = "Telethon"
         target = getattr(self.kernel, "log_chat_id", None) or self.kernel.ADMIN_ID
         if not target:
             return
-        message = await self.subinline.bot.send_rich_message(
+        return await self.subinline.bot.send_rich_message(
             target,
             f"<h1>Update available for <code>{mod_name}</code> "
             f"{await self.mcub_handler()} {'module!' if not telethon else 'lib package!'}</h1><hr/>\n"
@@ -316,9 +292,6 @@ class UpdatesMod(loader.ModuleBase):
             ],
         )
 
-        if self.config.get("auto_update"):
-            await message.click(0)
-
     async def update_telethon(self) -> None:
         vm = self.kernel.version_manager
 
@@ -326,7 +299,7 @@ class UpdatesMod(loader.ModuleBase):
 
         yes, result = await vm.is_update_package("Telethon-MCUB", __version__)
         if yes:
-            await self._notify(
+            message = await self._notify(
                 "telethon",
                 __version__,
                 result,
@@ -335,6 +308,8 @@ class UpdatesMod(loader.ModuleBase):
                 "Telethon-MCUB is fork original Telethon",
                 telethon=True,
             )
+            if message is not None and self.config.get("auto_update"):
+                await message.click(0)
         else:
             if result is not None:
                 self.log.error(f"Error in update_telethon: {result}")
@@ -399,7 +374,7 @@ class UpdatesMod(loader.ModuleBase):
             )
         msg = await event.edit(
             f"<blockquote>{self.PREMIUM_EMOJI['telescope']} "
-            f"<i>{self._s('restarting').format(mcub=await self.mcub_handler())}</i></blockquote>",
+            f"<i>{self.strings('restarting').format(mcub=await self.mcub_handler())}</i></blockquote>",
             parse_mode="html",
         )
         await restart_kernel(
@@ -422,15 +397,15 @@ class UpdatesMod(loader.ModuleBase):
         thread_id: int | None,
     ) -> None:
         """Show the warning with [force] / [skip] instead of merging."""
-        text = self._s("sig_mismatch", sha=result.short, branch=html.escape(branch))
+        text = self.strings("sig_mismatch", sha=result.short, branch=html.escape(branch))
         force_btn = self.Button.inline(
-            self._s("sig_btn_force"),
+            self.strings("sig_btn_force"),
             self.cb_force_update,
             args=(result.sha, chat_id, thread_id),
             style="danger",
         )
         skip_btn = self.Button.inline(
-            self._s("sig_btn_skip"),
+            self.strings("sig_btn_skip"),
             self.cb_skip_update,
             args=(result.sha,),
             style="primary",
@@ -451,7 +426,7 @@ class UpdatesMod(loader.ModuleBase):
             "that failed signature verification"
         )
         await self.edit(
-            call, self._s("sig_forcing", sha=sha[:12]), buttons=None, as_html=True
+            call, self.strings("sig_forcing", sha=sha[:12]), buttons=None, as_html=True
         )
         try:
             rc, out, err = await git_verify.merge_commit(self._repo_path(), sha)
@@ -461,14 +436,14 @@ class UpdatesMod(loader.ModuleBase):
             self.log.error(f"updates: forced update failed: {exc}")
             await self.edit(
                 call,
-                self._s("error").format(error=html.escape(str(exc))),
+                self.strings("error").format(error=html.escape(str(exc))),
                 buttons=None,
                 as_html=True,
             )
             return
 
         await self.edit(
-            call, self._s("sig_force_done", sha=sha[:12]), buttons=None, as_html=True
+            call, self.strings("sig_force_done", sha=sha[:12]), buttons=None, as_html=True
         )
         await asyncio.sleep(2)
         await self.invoke("restart", chat_id=chat_id, reply_to=thread_id)
@@ -477,7 +452,7 @@ class UpdatesMod(loader.ModuleBase):
     async def cb_skip_update(self, call: InlineMessage, sha: str) -> None:
         self.log.info(f"updates: commit {sha[:12]} skipped, not merged")
         await self.edit(
-            call, self._s("sig_skipped", sha=sha[:12]), buttons=None, as_html=True
+            call, self.strings("sig_skipped", sha=sha[:12]), buttons=None, as_html=True
         )
 
     @loader.command(
@@ -505,7 +480,7 @@ class UpdatesMod(loader.ModuleBase):
 
             if await git_verify.is_up_to_date(repo_path, target):
                 await msg.edit(
-                    self._s("already_updated").format(version=self.kernel.VERSION),
+                    self.strings("already_updated").format(version=self.kernel.VERSION),
                     parse_mode="html",
                 )
                 self.log.info("Already up to date")
@@ -530,14 +505,14 @@ class UpdatesMod(loader.ModuleBase):
                 )
 
             await msg.edit(
-                self._s("git_pull_success").format(output=stdout[:200]),
+                self.strings("git_pull_success").format(output=stdout[:200]),
                 parse_mode="html",
             )
             self.log.info("git pull succeeded")
             await asyncio.sleep(2)
 
             await msg.edit(
-                self._s("update_success").format(emoji=secrets.choice(self.emojis)),
+                self.strings("update_success").format(emoji=secrets.choice(self.emojis)),
                 parse_mode="html",
                 file=InputMediaWebPage(
                     "https://raw.githubusercontent.com/hairpin01/MCUB-fork/refs/heads/main/img/update.png",
@@ -555,7 +530,7 @@ class UpdatesMod(loader.ModuleBase):
             )
         except Exception as exc:
             await msg.edit(
-                self._s("error").format(error=html.escape(str(exc))),
+                self.strings("error").format(error=html.escape(str(exc))),
                 parse_mode="html",
             )
 
@@ -568,7 +543,7 @@ class UpdatesMod(loader.ModuleBase):
     async def cmd_stop(self, event: Event) -> None:
         self.kernel.shutdown_flag = True
         await event.edit(
-            self._s(
+            self.strings(
                 "stopping",
                 mcub=await self.mcub_handler(),
                 emoji=secrets.choice(self.emojis),

@@ -90,9 +90,6 @@ class Installation(ModuleBase):
         }
         return self.config[cfg_key[key]]
 
-    def _message(self, key: str, **kwargs: Any) -> str:
-        return self.strings(key, **kwargs)
-
     async def _get_mcub_emoji(self) -> str:
         if self._me is None:
             self._me = await self.client.get_me()
@@ -227,7 +224,7 @@ class Installation(ModuleBase):
     async def on_click_loading(self, call: InlineMessage, data=None) -> None:
         mcub_emoji = await self._get_mcub_emoji()
         await call.edit(
-            self._message("choose_category", mcub_emoji=mcub_emoji),
+            self.strings("choose_category", mcub_emoji=mcub_emoji),
             buttons=self._build_buttons_choose_category(),
         )
 
@@ -240,7 +237,7 @@ class Installation(ModuleBase):
             return
 
         await call.edit(
-            self._message(
+            self.strings(
                 data,
                 emoji=self._get_platform_emoji(data),
                 emoji_elif=self.config["emoji_elif"],
@@ -265,17 +262,17 @@ class Installation(ModuleBase):
 
         if data == "phone":
             await call.edit(
-                self._message("choose", mcub_emoji=mcub_emoji),
+                self.strings("choose", mcub_emoji=mcub_emoji),
                 buttons=self._build_buttons(phone_only=True),
             )
         elif data == "vds":
             await call.edit(
-                self._message("choose", mcub_emoji=mcub_emoji),
+                self.strings("choose", mcub_emoji=mcub_emoji),
                 buttons=self._build_buttons(vds_only=True),
             )
         elif data == "back":
             await call.edit(
-                self._message("choose_category", mcub_emoji=mcub_emoji),
+                self.strings("choose_category", mcub_emoji=mcub_emoji),
                 buttons=self._build_buttons_choose_category(),
             )
         else:

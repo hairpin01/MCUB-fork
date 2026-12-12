@@ -4,26 +4,32 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import html
 import inspect
 import json
+import struct
 import threading
 import time
 import traceback
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import aiohttp
-from telethon import Button, events
+from telethon import Button, events, types
 from telethon.tl.functions.messages import SetBotCallbackAnswerRequest
 from telethon.tl.types import (
     InputWebDocument,
+    MessageEntityMention,
     MessageEntityTextUrl,
     UpdateBotCallbackQuery,
     UpdateBotInlineSend,
     UpdateInlineBotCallbackQuery,
 )
 
+from core.lib.base.telegram_backend import bot_api_base, bot_token_key, config_value
 from core.lib.time.cache import TTLCache
 from core.lib.types.inline_message import (
     _serialize_inline_message_id,
@@ -40,6 +46,7 @@ from .api import (
     cleanup_inline_callback_map,
     register_inline_callback,
 )
+from .api.core import cb_make_button
 
 try:
     from .lib import InlineManager
@@ -62,9 +69,13 @@ try:
         InlineQueryResultArticle,
         InputTextMessageContent,
     )
+    from aiogram.types import (
+        InlineQuery as AioInlineQuery,
+    )
 except Exception:  # pragma: no cover - optional dependency at runtime
     AioBot = None
     DefaultBotProperties = None
+    AioInlineQuery = None
     InlineQueryResultArticle = None
     InputTextMessageContent = None
     InlineKeyboardMarkup = None
@@ -253,7 +264,7 @@ def _aiogram_inline_markup(buttons: Any) -> Any | None:
 class _TelethonInlineQueryAdapter:
     """Thin Telethon-compatible wrapper around aiogram InlineQuery."""
 
-    __slots__ = ("_api_bot", "_q", "chat_type", "sender_id", "text", "is_private", "is_group")
+    __slots__ = ("__dict__", "_api_bot", "_q", "chat_type", "is_group", "is_private", "sender_id", "text")
 
     def __init__(self, q: Any, api_bot: Any | None) -> None:
         self._q = q
@@ -312,7 +323,7 @@ class _TelethonInlineQueryAdapter:
         next_offset: str | None = None,
     ) -> None:
         if self._api_bot is not None:
-            await self._api_bot.answer_inline(
+            await self._api_bot.answer_inline_query(
                 inline_query_id=self._q.id,
                 results=results,
                 cache_time=cache_time,
@@ -585,8 +596,10 @@ class InlineHandlers:
         return f"{getattr(event, 'sender_id', 0)}:{query}"
 
     def _callback_dedup_key(self, event: Any, data_str: str) -> str:
-        query_id = getattr(event, "query_id", None) or getattr(
-            getattr(event, "_q", None), "id", None
+        query_id = (
+            getattr(event, "query_id", None)
+            or getattr(getattr(event, "query", None), "query_id", None)
+            or getattr(getattr(event, "_q", None), "id", None)
         )
         if query_id:
             return str(query_id)
@@ -637,7 +650,7 @@ class InlineHandlers:
             .builder (with .article()), and .answer() methods.
         """
 
-        if not self._is_aiogram_event(query):
+        if AioInlineQuery is None or not isinstance(query, AioInlineQuery):
             return query
 
         bot = self._get_api_bot()
@@ -1123,9 +1136,10 @@ class InlineHandlers:
             ValueError: If token is missing in config.
         """
 
-        token = self.kernel.config.get("inline_bot_token")
+        key = bot_token_key(self.kernel)
+        token = config_value(self.kernel.config, key)
         if not token:
-            raise ValueError("inline_bot_token not configured")
+            raise ValueError(f"{key} not configured")
         return token
 
     def _get_api_bot(self) -> Any | None:
@@ -1310,7 +1324,7 @@ class InlineHandlers:
                 )
 
         async with self.kernel.session.post(
-            f"https://api.telegram.org/bot{_bot_token}/sendMessage",
+            f"{bot_api_base(self.kernel, _bot_token)}/sendMessage",
             json=payload,
         ) as resp:
             return await resp.json()
@@ -1386,7 +1400,7 @@ class InlineHandlers:
                 )
 
         async with self.kernel.session.post(
-            f"https://api.telegram.org/bot{_bot_token}/answerInlineQuery",
+            f"{bot_api_base(self.kernel, _bot_token)}/answerInlineQuery",
             json=payload,
         ) as resp:
             data = await resp.json()
@@ -1400,7 +1414,7 @@ class InlineHandlers:
         ):
             payload["results"] = _strip_parse_modes(results)
             async with self.kernel.session.post(
-                f"https://api.telegram.org/bot{_bot_token}/answerInlineQuery",
+                f"{bot_api_base(self.kernel, _bot_token)}/answerInlineQuery",
                 json=payload,
             ) as resp:
                 return await resp.json()
@@ -1878,6 +1892,146 @@ class InlineHandlers:
         async def callback_query_handler(event):
             await self.process_callback_query(event)
 
+    async def _guest_inline_article(
+        self, event: Any, query: str, *, has_inline: bool = False
+    ) -> Any | None:
+        parts = query.split(maxsplit=1)
+        handlers = getattr(self.kernel, "guest_handler", None)
+        dispatcher = getattr(self.kernel, "dispatcher", None)
+        if not parts or not isinstance(handlers, dict) or not handlers or dispatcher is None:
+            return None
+
+        cmd = dispatcher.resolve_guest_command(parts[0])
+        if cmd is None or not callable(handlers.get(cmd)):
+            return None
+        owner = (getattr(self.kernel, "guest_handler_owners", None) or {}).get(cmd)
+        if not dispatcher._guest_owner_alive(owner) or not self._should_deliver(
+            event, owner, "command"
+        ):
+            return None
+        if not await dispatcher._guest_sender_allowed(event, cmd):
+            return None
+        invocation = f"{cmd} {parts[1]}".rstrip() if len(parts) > 1 else cmd
+        title = "guest_inline_also" if has_inline else "guest_inline_only"
+        button = cb_make_button(
+            self.kernel,
+            self.lang["execute"],
+            self._execute_guest_callback,
+            args=[event.sender_id, cmd, invocation],
+        )
+        article = self._build_article_result(
+            event,
+            self.lang[title],
+            html.escape(f"executive: {invocation}"),
+            description=self.lang("guest_inline_send", command=invocation),
+            buttons=[[button]],
+            parse_mode="html",
+        )
+        return await article if inspect.isawaitable(article) else article
+
+    async def _guest_callback_form(self, event: Any, client: Any, user_id: int) -> Any:
+        message = getattr(event, "message", None)
+        if isinstance(message, types.Message):
+            return message
+        if message is not None and getattr(message, "chat", None) is not None:
+            return await client.get_messages(message.chat.id, ids=message.message_id)
+
+        query = getattr(event, "query", None) or getattr(event, "_q", event)
+        if isinstance(query, UpdateBotCallbackQuery):
+            return await client.get_messages(query.peer, ids=query.msg_id)
+        if isinstance(query, UpdateInlineBotCallbackQuery):
+            inline_id = query.msg_id
+        else:
+            encoded = getattr(query, "inline_message_id", None)
+            if not encoded:
+                return None
+            try:
+                raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+            except (ValueError, binascii.Error):
+                return None
+            if len(raw) == struct.calcsize("<iqiq"):
+                inline_id = types.InputBotInlineMessageID64(*struct.unpack("<iqiq", raw))
+            elif len(raw) == struct.calcsize("<iqq"):
+                inline_id = types.InputBotInlineMessageID(*struct.unpack("<iqq", raw))
+            else:
+                return None
+
+        if hasattr(inline_id, "owner_id"):
+            message_id, owner_id = inline_id.id, inline_id.owner_id
+        else:
+            message_id, owner_id = struct.unpack("<ii", struct.pack("<q", inline_id.id))
+
+        if owner_id < 0:
+            peer = types.PeerChannel(-owner_id)
+        elif owner_id == user_id:
+            # In private chats and basic groups the id belongs to the sender.
+            peer = None
+        else:
+            return None
+        return await client.get_messages(peer, ids=message_id)
+
+    async def _execute_guest_callback(
+        self, call: Any, sender_id: int, cmd: str, invocation: str
+    ) -> None:
+        client = self.kernel.client
+        if (
+            call.sender_id != sender_id
+            or sender_id != self.kernel.ADMIN_ID
+            or await client.is_bot()
+        ):
+            await call.answer(self.lang["no_access"], alert=True)
+            return
+
+        event = await self._guest_callback_form(call, client, sender_id)
+        if event is None or event.raw_text != f"executive: {invocation}":
+            await call.answer(self.lang["form_expired"], alert=True)
+            return
+
+        dispatcher = self.kernel.dispatcher
+        owner = (getattr(self.kernel, "guest_handler_owners", None) or {}).get(cmd)
+        context = SimpleNamespace(
+            sender_id=sender_id,
+            chat_id=event.chat_id,
+            is_private=event.is_private,
+            is_group=event.is_group,
+            is_channel=event.is_channel,
+            message=event,
+        )
+        if (
+            not callable((getattr(self.kernel, "guest_handler", None) or {}).get(cmd))
+            or not dispatcher._guest_owner_alive(owner)
+            or not self._should_deliver(context, owner, "command")
+            or not await dispatcher._guest_sender_allowed(context, cmd)
+        ):
+            await call.answer(self.lang["no_access"], alert=True)
+            return
+
+        username = await dispatcher._guest_bot_username(None)
+        if not username:
+            await call.answer(self.lang["critical_error"], alert=True)
+            return
+        mention = f"@{username}"
+        await self.kernel.client.send_message(
+            event.chat_id,
+            f"{mention} {invocation}",
+            reply_to=event.reply_to_msg_id,
+            topic=getattr(event.reply_to, "reply_to_top_id", None),
+            parse_mode=None,
+            formatting_entities=[MessageEntityMention(offset=0, length=len(mention))],
+        )
+        await call.answer()
+
+    async def _answer_guest_inline(
+        self, event: Any, query: str, *, has_inline: bool = False
+    ) -> bool:
+        article = await self._guest_inline_article(event, query, has_inline=has_inline)
+        if article is None:
+            return False
+        await self._answer_inline_query(
+            event, [article], cache_time=0, is_personal=True
+        )
+        return True
+
     async def process_inline_query(self, event: Any) -> None:
         """Process an inline query event.
 
@@ -1906,7 +2060,11 @@ class InlineHandlers:
                 parts = query.split(maxsplit=1)
                 cmd = parts[0].lower() if parts else ""
                 if cmd in self.kernel.inline_handlers and cmd not in (getattr(self.kernel, "_inline_temp_map", None) or {}):
-                    await self._dispatch_inline_handler(cmd, query, event)
+                    handled = await self._dispatch_inline_handler(cmd, query, event)
+                    if not handled:
+                        await self._answer_guest_inline(event, query, has_inline=True)
+                    return
+                if await self._answer_guest_inline(event, query):
                     return
                 denial_callback = self._cache_inline_denial(
                     event.sender_id,
@@ -2174,7 +2332,7 @@ class InlineHandlers:
                         await event.answer([builder])
                         return
 
-                    _bot_token = self.kernel.config.get("inline_bot_token")
+                    _bot_token = self.kernel.config.get(bot_token_key(self.kernel))
 
                     if not _bot_token:
                         builder = event.builder.article(
@@ -2233,6 +2391,10 @@ class InlineHandlers:
                     )
                 return
 
+            if await self._answer_guest_inline(
+                event, query, has_inline=query_cmd in self.kernel.inline_handlers
+            ):
+                return
             try:
                 await event.answer()
             except Exception as answer_error:
@@ -2547,6 +2709,8 @@ class InlineHandlers:
             self.kernel.logger.debug("[InlineHandlers] cmd not in inline_handlers")
             return False
 
+        guest_article = await self._guest_inline_article(event, raw_query, has_inline=True)
+
         if not await self._inline_manager.is_allowed(
             event.sender_id,
             command=cmd,
@@ -2586,8 +2750,9 @@ class InlineHandlers:
                         no_access_text,
                         buttons=denial_buttons,
                     )
-                ],
+                ] + ([guest_article] if guest_article is not None else []),
                 cache_time=0,
+                is_personal=guest_article is not None,
             )
             return True
 
@@ -2622,14 +2787,42 @@ class InlineHandlers:
                         no_access_text,
                         buttons=denial_buttons,
                     )
-                ],
+                ] + ([guest_article] if guest_article is not None else []),
                 cache_time=0,
+                is_personal=guest_article is not None,
             )
             return True
         self.kernel.logger.debug(
             f"[InlineHandlers] handler found: {handler}, cmd={cmd}"
         )
 
+        answered = False
+        event_attrs = vars(event) if guest_article is not None else None
+        if event_attrs is not None:
+            original_answer = event.answer
+            original_override = event_attrs.get("answer")
+
+            async def answer_with_guest(results=None, *args, **kwargs):
+                nonlocal answered
+                if answered:
+                    return None
+                results = [
+                    await _article_from_dict(item) if isinstance(item, dict) else item
+                    for item in list(results or ())[:49]
+                ] + [guest_article]
+                if isinstance(event, _TelethonInlineQueryAdapter):
+                    if len(args) > 1:
+                        args = (args[0], True, *args[2:])
+                        kwargs.pop("is_personal", None)
+                    else:
+                        kwargs["is_personal"] = True
+                else:
+                    kwargs["private"] = True
+                response = await original_answer(results, *args, **kwargs)
+                answered = True
+                return response
+
+            event_attrs["answer"] = answer_with_guest
         try:
             # Check if this is a hikka-compat handler by explicit markers only.
             # Hikka/Heroku convention-based handlers are marked by the compat
@@ -2644,6 +2837,64 @@ class InlineHandlers:
 
             inline_proxy = None
 
+            def _result_thumb(item: dict):
+                thumb_ref = (
+                    item.get("thumb")
+                    or item.get("thumb_url")
+                    or item.get("thumbnail_url", "")
+                )
+                if not thumb_ref:
+                    return None
+                if not isinstance(thumb_ref, str):
+                    return thumb_ref
+                try:
+                    return InputWebDocument(
+                        url=thumb_ref,
+                        size=0,
+                        mime_type="image/jpeg",
+                        attributes=[],
+                    )
+                except Exception:
+                    return None
+
+            def _result_buttons(item: dict):
+                buttons = item.get("reply_markup")
+                if buttons is None:
+                    buttons = item.get("buttons")
+                if not buttons:
+                    return None
+
+                converter = getattr(inline_proxy, "_to_telethon_buttons", None)
+                if callable(converter):
+                    try:
+                        converted = converter(buttons)
+                        if converted:
+                            return converted
+                    except Exception as e:
+                        self.kernel.logger.debug(
+                            "[InlineHandlers] inline result buttons conversion failed: %s",
+                            e,
+                        )
+
+                return buttons
+
+            async def _article_from_dict(item: dict):
+                article_kwargs = {
+                    "title": item.get("title", ""),
+                    "description": item.get("description", ""),
+                    "text": item.get("message", item.get("text", "")),
+                }
+                thumb = _result_thumb(item)
+                if thumb is not None:
+                    article_kwargs["thumb"] = thumb
+                buttons = _result_buttons(item)
+                if buttons:
+                    article_kwargs["buttons"] = buttons
+                article = event.builder.article(**article_kwargs)
+                if asyncio.iscoroutine(article):
+                    article = await article
+                return article
+
             if is_hikka_handler:
                 from core.lib.loader.hikka_compat.inline_types import (
                     InlineQuery as _HikkaInlineQuery,
@@ -2651,7 +2902,7 @@ class InlineHandlers:
 
                 inline_proxy = getattr(self.kernel, "_hikka_compat_inline_proxy", None)
                 iq_obj = _HikkaInlineQuery(
-                    query_id=event.query.query_id,
+                    query_id=getattr(event.query, "query_id", None) or event.query.id,
                     query=raw_query,
                     offset=event.query.offset or "",
                     user_id=event.sender_id,
@@ -2689,66 +2940,6 @@ class InlineHandlers:
             self.kernel.logger.debug(f"[InlineHandlers] final result: {result}")
 
             if result:
-                from telethon.tl.types import InputWebDocument
-
-                def _result_thumb(item: dict):
-                    thumb_ref = (
-                        item.get("thumb")
-                        or item.get("thumb_url")
-                        or item.get("thumbnail_url", "")
-                    )
-                    if not thumb_ref:
-                        return None
-                    if not isinstance(thumb_ref, str):
-                        return thumb_ref
-                    try:
-                        return InputWebDocument(
-                            url=thumb_ref,
-                            size=0,
-                            mime_type="image/jpeg",
-                            attributes=[],
-                        )
-                    except Exception:
-                        return None
-
-                def _result_buttons(item: dict):
-                    buttons = item.get("reply_markup")
-                    if buttons is None:
-                        buttons = item.get("buttons")
-                    if not buttons:
-                        return None
-
-                    converter = getattr(inline_proxy, "_to_telethon_buttons", None)
-                    if callable(converter):
-                        try:
-                            converted = converter(buttons)
-                            if converted:
-                                return converted
-                        except Exception as e:
-                            self.kernel.logger.debug(
-                                "[InlineHandlers] inline result buttons conversion failed: %s",
-                                e,
-                            )
-
-                    return buttons
-
-                async def _article_from_dict(item: dict):
-                    article_kwargs = {
-                        "title": item.get("title", ""),
-                        "description": item.get("description", ""),
-                        "text": item.get("message", item.get("text", "")),
-                    }
-                    thumb = _result_thumb(item)
-                    if thumb is not None:
-                        article_kwargs["thumb"] = thumb
-                    buttons = _result_buttons(item)
-                    if buttons:
-                        article_kwargs["buttons"] = buttons
-                    article = event.builder.article(**article_kwargs)
-                    if asyncio.iscoroutine(article):
-                        article = await article
-                    return article
-
                 if isinstance(result, dict):
                     result = [await _article_from_dict(result)]
                 elif isinstance(result, list):
@@ -2777,4 +2968,10 @@ class InlineHandlers:
             self.kernel.logger.error(
                 f"User inline handler error for {cmd}: {traceback.format_exc()}"
             )
-        return False
+        finally:
+            if event_attrs is not None:
+                if original_override is None:
+                    event_attrs.pop("answer", None)
+                else:
+                    event_attrs["answer"] = original_override
+        return answered

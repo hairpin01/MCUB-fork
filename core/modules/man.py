@@ -1364,11 +1364,7 @@ class ManModule(ModuleBase):
                 # Accounts without Premium cannot render <tg-emoji> tags -
                 # rewrite them as tg://emoji links.
                 msg = await downgrade_tg_emoji(msg, client)
-                rich = await self._banner_message(msg, banner)
-                if rich is None:
-                    await event.reply(msg, parse_mode="html")
-                else:
-                    await event.rich_reply(rich_message=rich)
+                await event.rich_reply(msg)
                 return
 
             hidden = await self._get_hidden_modules()
@@ -1391,12 +1387,7 @@ class ManModule(ModuleBase):
             )
             msg = await downgrade_tg_emoji(msg, client)
             kwargs = {"buttons": buttons} if paginate else {}
-            rich = await self._banner_message(msg)
-            if rich is not None:
-                await event.rich_reply(rich_message=rich, **kwargs)
-            else:
-                reply = getattr(event, "rich_reply", None) or event.reply
-                await reply(msg, parse_mode="html", **kwargs)
+            await event.reply(msg, **kwargs)
         except Exception as e:
             await self.kernel.handle_error(e, message="Man guest error", event=event)
 

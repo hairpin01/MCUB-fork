@@ -46,6 +46,9 @@ buttons:
   back_menu: 🔙 Menu
 
 core_inline:
+  guest_inline_only: Это guest-команда. Юзербот запустит её в чате.
+  guest_inline_also: Эта команда ещё и guest
+  guest_inline_send: 'Кидаем в чат: {command}'
   no_access: Простите, но у вас нету доступа!
   no_access_why: A пoчeмy?
   no_access_reason: Inline-зaпpoc oтклoнён — тeбe нe выдaли дocтyп к бoтy в inline-peжимe.

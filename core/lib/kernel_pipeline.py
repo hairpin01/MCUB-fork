@@ -2,26 +2,26 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 # ---- meta data ------ kernel_pipeline ------------
 # author: @Hairpin00
-# description: Pipeline execution, regex validation, script engine
+# description: Pipeline execution and script engine
 # --- meta data end ---------------------------------
 from __future__ import annotations
 
 import ast
-import concurrent.futures
 import os
 import re
 import traceback
 from typing import Any
 
 from core.lib.types.event import Event
-from core.lib.utils.event_helpers import make_simple_event, run_and_capture
+from core.lib.utils.event_helpers import (
+    edit_with_send_fallback,
+    make_simple_event,
+    run_and_capture,
+)
 
 
 class KernelPipelineMixin:
-    """Kernel pipeline mixin - regex validation, pipeline, script engine."""
-
-    MAX_PATTERN_LENGTH = 256
-    PATTERN_TIMEOUT = 0.1
+    """Pipeline execution and script engine for the kernel."""
 
     _SAFE_OPS: dict = {
         ast.Add: lambda l, r: l + r,
@@ -37,50 +37,6 @@ class KernelPipelineMixin:
 
     _AT_PATTERN = re.compile(r"@\{([^}]+)\}")
     _AT_CMD_PATTERN = re.compile(r"@\(([^)]+)\)")
-
-    @staticmethod
-    def _validate_regex_pattern(pattern: str) -> tuple[bool, str]:
-        """Validate regex pattern for ReDoS protection."""
-        if len(pattern) > KernelPipelineMixin.MAX_PATTERN_LENGTH:
-            return (
-                False,
-                f"Pattern too long (max {KernelPipelineMixin.MAX_PATTERN_LENGTH})",
-            )
-
-        dangerous_patterns = [
-            r"\(\.\*\)\+",
-            r"\(\.\+\)\+",
-            r"\(\.\*\)\*",
-            r"\(\.\+\)\*",
-            r"\(\.\{\d+,\}\)\+",
-            r".*.*.*",
-            r"\(\?\=\.\*\)",
-        ]
-
-        for danger in dangerous_patterns:
-            if re.search(danger, pattern):
-                return False, "Potentially dangerous regex pattern detected"
-
-        try:
-            test_pattern = re.compile(pattern)
-        except re.error as e:
-            return False, f"Invalid regex: {e}"
-
-        # Run the potentially catastrophic match() in a thread so a timeout can
-        # be applied safely.  Using signal.SIGALRM inside an async coroutine is
-        # dangerous: the alarm can interrupt asyncio's own epoll/select syscalls,
-        # causing spurious InterruptedError in unrelated coroutines.
-        test_string = "x" * 1000
-        try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                future = pool.submit(test_pattern.match, test_string)
-                future.result(timeout=KernelPipelineMixin.PATTERN_TIMEOUT)
-        except concurrent.futures.TimeoutError:
-            return False, "Pattern too complex (timeout)"
-        except Exception:
-            pass
-
-        return True, "OK"
 
     def safe_eval(self, node: ast.AST) -> float:
         """Evaluate a numeric AST expression without using eval().
@@ -309,7 +265,7 @@ class KernelPipelineMixin:
                     if "unexpected keyword argument 'depth'" not in str(exc):
                         raise
                     ok = await dispatcher.process_command(proxy)
-                exit_code = getattr(proxy, "pipe_exit_code", 0) or 0
+                exit_code = proxy.pipe_exit_code or 0
                 # Propagate exit_code back to parent event
                 if event is not None:
                     event.pipe_exit_code = exit_code
@@ -326,7 +282,7 @@ class KernelPipelineMixin:
                     log_warning("[pipe] @(cmd) %r raised: %s", cmd, exc)
                 return f"<@{type(exc).__name__}>"
             if not captured:
-                pipe_out = getattr(proxy, "pipe_output", None)
+                pipe_out = proxy.pipe_output
                 if pipe_out:
                     return str(pipe_out)
                 self.logger.debug("[pipe] @(cmd) %r - no edit captured", cmd)
@@ -377,73 +333,80 @@ class KernelPipelineMixin:
         pipe_input = None
         exit_code = 0
 
-        for i, seg in enumerate(segments):
-            next_seg = segments[i + 1] if i + 1 < len(segments) else None
+        try:
+            for i, seg in enumerate(segments):
+                next_seg = segments[i + 1] if i + 1 < len(segments) else None
 
-            if seg.operator == "||":
-                expected_exit_code = getattr(seg, "exit_code", None)
-                if expected_exit_code is not None:
-                    # ||[N] - run only if exit_code == N
-                    if exit_code != expected_exit_code:
+                if seg.operator == "||":
+                    expected_exit_code = getattr(seg, "exit_code", None)
+                    if expected_exit_code is not None:
+                        # ||[N] - run only if exit_code == N
+                        if exit_code != expected_exit_code:
+                            continue
+                    elif exit_code == 0:
                         continue
-                elif exit_code == 0:
-                    continue
-            elif seg.operator == "&&":
-                pipe_input = None
-                if not chat_id:
-                    continue
-                try:
-                    sent = await self.client.send_message(chat_id, seg.command)
-                    if not sent:
+                elif seg.operator == "&&":
+                    pipe_input = None
+                    if not chat_id:
+                        continue
+                    try:
+                        sent = await self.client.send_message(chat_id, seg.command)
+                        if not sent:
+                            exit_code = 1
+                            continue
+                        new_ev = self._make_simple_event(sent, seg.command, chat_id)
+                        new_ev.pipe_input = None
+                        is_piped = next_seg is not None and next_seg.operator == "|"
+                        new_ev.piped = is_piped
+                        if is_piped:
+                            pipe_input = await self._run_and_capture(new_ev, depth + 1)
+                        else:
+                            await self.process_command(new_ev, depth=depth + 1)
+                        exit_code = getattr(new_ev, "pipe_exit_code", 0) or 0
+                        current_event = new_ev
+                    except Exception:
+                        self.logger.exception("[pipe] Failed to run && segment %d", i + 1)
                         exit_code = 1
-                        continue
-                    new_ev = self._make_simple_event(sent, seg.command, chat_id)
-                    new_ev.pipe_input = None
-                    is_piped = next_seg is not None and next_seg.operator == "|"
-                    new_ev.piped = is_piped
-                    if is_piped:
-                        pipe_input = await self._run_and_capture(new_ev, depth + 1)
+                    continue
+
+                elif seg.operator == "&":
+                    pipe_input = None
+
+                is_piped = next_seg is not None and next_seg.operator == "|"
+
+                cmd_text = seg.command
+
+                # Reconstruct the full command from the base segment.
+                if seg.operator == "|>":
+                    base = self._find_base_command(segments, i)
+                    cmd_text = (base + " " + seg.command).strip() if base else seg.command
+
+                current_event.piped = is_piped
+                current_event.pipe_input = pipe_input
+
+                self._set_event_text(current_event, cmd_text)
+
+                if is_piped:
+                    pipe_input = await self._run_and_capture(current_event, depth)
+                    exit_code = getattr(current_event, "pipe_exit_code", 0) or 0
+                else:
+                    if seg.operator == "&" and current_event is event and chat_id:
+                        event.edit = edit_with_send_fallback(self, event, chat_id, original_edit)
+                        try:
+                            await self.process_command(event, depth=depth)
+                        finally:
+                            if original_edit is None:
+                                del event.edit
+                            else:
+                                event.edit = original_edit
                     else:
-                        await self.process_command(new_ev, depth=depth + 1)
-                    exit_code = getattr(new_ev, "pipe_exit_code", 0) or 0
-                    current_event = new_ev
-                except Exception:
-                    exit_code = 1
-                continue
-
-            elif seg.operator == "&":
-                pipe_input = None
-                self._wrap_edit_with_fallback(current_event, chat_id)
-
-            is_piped = next_seg is not None and next_seg.operator == "|"
-
-            cmd_text = seg.command
-
-            # Reconstruct the full command from the base segment.
-            if seg.operator == "|>":
-                base = self._find_base_command(segments, i)
-                cmd_text = (base + " " + seg.command).strip() if base else seg.command
-
-            current_event.piped = is_piped
-            current_event.pipe_input = pipe_input
-
-            self._set_event_text(current_event, cmd_text)
-
-            if is_piped:
-                pipe_input = await self._run_and_capture(current_event, depth)
-                exit_code = getattr(current_event, "pipe_exit_code", 0) or 0
-            else:
-                if current_event is event and original_edit is not None:
-                    current_event.edit = original_edit
-                await self.process_command(current_event, depth=depth)
-                exit_code = getattr(current_event, "pipe_exit_code", 0) or 0
-                pipe_input = None
-
-        event.piped = original_piped
-        event.pipe_input = original_pipe_input
-        if original_edit is not None:
-            event.edit = original_edit
-        self._set_event_text(event, original_text)
+                        await self.process_command(current_event, depth=depth)
+                    exit_code = getattr(current_event, "pipe_exit_code", 0) or 0
+                    pipe_input = None
+        finally:
+            event.piped = original_piped
+            event.pipe_input = original_pipe_input
+            self._set_event_text(event, original_text)
         return True
 
     @staticmethod
@@ -462,35 +425,6 @@ class KernelPipelineMixin:
 
     def _make_simple_event(self, msg: Any, text: str, chat_id: int) -> Event:
         return make_simple_event(self, msg, text, chat_id)
-
-    def _wrap_edit_with_fallback(self, ev: Any, chat_id: int) -> None:
-        """Wrap ev.edit so that on failure it falls back to send_message."""
-        original_edit = getattr(ev, "edit", None)
-        kernel = self
-
-        async def _fallback_edit(new_text, *args, parse_mode=None, **kwargs):
-            if original_edit is not None:
-                try:
-                    return await original_edit(
-                        new_text, *args, parse_mode=parse_mode, **kwargs
-                    )
-                except Exception as _err:
-                    kernel.logger.debug(
-                        "[& edit-fallback] edit failed (%s), sending new message", _err
-                    )
-            try:
-                sent = await kernel.client.send_message(
-                    chat_id, new_text, parse_mode=parse_mode
-                )
-                if sent and hasattr(sent, "id"):
-                    ev.id = sent.id
-                    ev.message_id = sent.id
-                return sent
-            except Exception:
-                return None
-            return None
-
-        ev.edit = _fallback_edit
 
     async def _run_and_capture(self, ev: Any, depth: int) -> str | None:
         return await run_and_capture(self, ev, depth)

@@ -45,6 +45,9 @@ langbutton:
   btn_uk: 🇺🇦 Українська
 
 core_inline:
+  guest_inline_only: Это guest-команда. Юзербот может выполнить её в чате.
+  guest_inline_also: Эта команда также доступна в guest-режиме
+  guest_inline_send: 'Отправим: {command}'
   no_access: Простите, но у вас нету доступа!
   no_access_why: Почему?
   no_access_reason: Этот inline-запрос отклонён, потому что у вас нет разрешения на использование бота в inline-режиме.

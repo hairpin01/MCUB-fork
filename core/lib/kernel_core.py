@@ -17,26 +17,19 @@ from urllib.parse import urlparse
 
 from core.lib.types.event import Event
 
-# McubTelethonError (graceful fallback)
-try:
-    from core.lib.utils.exceptions import McubTelethonError
-except Exception:
+from core.lib.utils.exceptions import McubTelethonError
+from core.lib.utils.logger import KernelLogger, setup_logging
 
-    class McubTelethonError(Exception):
-        pass
-
-
-# Telethon installation check (KEEP CRASH)────
 try:
     from telethon import _check_mcub_installation
 
     _check_mcub_installation()
-except Exception:
+except Exception as exc:
     raise McubTelethonError(
         "YOU is not install telethon-mcub, please run: "
         "'pip install -U telethon-mcub' and 'pip uninstall telethon -y'! "
         "(or update telethon-mcub)"
-    ) from None
+    ) from exc
 
 # Core lib imports (graceful - each can fail independently)
 try:
@@ -81,13 +74,7 @@ except Exception as e:
     print(f"\033[93m⚠  Degraded: InlineManager not loaded: {e}\033[0m")
     InlineManager = None
 
-try:
-    from ..lib.loader.loader import ModuleLoader as _ModuleLoader
-except Exception as e:
-    print(f"\033[93m⚠  Degraded: ModuleLoader not loaded: {e}\033[0m")
-    _ModuleLoader = None
-
-ModuleLoader = _ModuleLoader  # public alias
+from ..lib.loader.loader import ModuleLoader
 
 try:
     from ..lib.loader.register import Register
@@ -124,13 +111,6 @@ try:
 except Exception as e:
     print(f"\033[93m⚠  Degraded: Colors not loaded: {e}\033[0m")
     Colors = None
-
-try:
-    from ..lib.utils.logger import KernelLogger, setup_logging
-except Exception as e:
-    print(f"\033[93m⚠  Degraded: KernelLogger / setup_logging not loaded: {e}\033[0m")
-    KernelLogger = None
-    setup_logging = None
 
 try:
     from ..version import VERSION, VersionManager
@@ -192,13 +172,12 @@ class _DictCache:
 class KernelCoreMixin:
     """Kernel core mixin - initialization, config, registries, utilities."""
 
-    MAX_PATTERN_LENGTH = 256
-    PATTERN_TIMEOUT = 0.1
     COMMAND_EVENT_DEDUPE_TTL = 300.0
     COMMAND_EVENT_DEDUPE_MAX = 2048
 
-    def __init__(self) -> None:
+    def __init__(self, *, test_backend: bool = False) -> None:
         """Initialize kernel core with registries, runtime state, and subsystems."""
+        self.test_backend = test_backend
         self.VERSION = VERSION
         self.DB_VERSION = 2
         self.start_time = time.time()
@@ -324,12 +303,7 @@ class KernelCoreMixin:
             self._warn("CallbackPermissionManager", e)
             self.callback_permissions = None
 
-        # Logger
-        try:
-            self.logger = setup_logging() if setup_logging else None
-        except Exception as e:
-            self._warn("setup_logging", e)
-            self.logger = None
+        self.logger = setup_logging()
 
         # Chat / user delivery security
         try:
@@ -365,12 +339,7 @@ class KernelCoreMixin:
         if self.config.get("memory_guard"):
             self._memory_guard_enabled = True
 
-        # ModuleLoader
-        try:
-            self._loader = ModuleLoader(self) if ModuleLoader else None
-        except Exception as e:
-            self._warn("ModuleLoader", e)
-            self._loader = None
+        self._loader = ModuleLoader(self)
 
         # RepositoryManager
         try:
@@ -1289,7 +1258,6 @@ class KernelCoreMixin:
 
     async def _check_kernel_version_compatibility(self, code: str) -> tuple[bool, str]:
         return await self.version_manager.check_module_compatibility(code)
-
     async def init_scheduler(self) -> None:
         """Initialize and start the task scheduler."""
         self.scheduler = TaskScheduler(self)

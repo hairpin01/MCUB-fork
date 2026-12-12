@@ -128,7 +128,7 @@ class KernelLifecycleMixin:
             return
 
         try:
-            if not self.config.get("inline_bot_token"):
+            if not getattr(self, "test_backend", False) and not self.config.get("inline_bot_token"):
                 from core_inline.bot import InlineBot
 
                 self.inline_bot = InlineBot(self)
@@ -443,8 +443,6 @@ class KernelLifecycleMixin:
                         self.reconnect_delay * min(self.reconnect_attempts, 10)
                     )
                 except Exception as e:
-                    if "failed 5 time" in str(e) or "Task exception" in str(e):
-                        continue
                     self.reconnect_attempts += 1
                     self.logger.warning(
                         f"Connection issue ({type(e).__name__}), attempt {self.reconnect_attempts}"
@@ -452,8 +450,6 @@ class KernelLifecycleMixin:
                     await asyncio.sleep(
                         self.reconnect_delay * min(self.reconnect_attempts, 10)
                     )
-
-        asyncio.get_event_loop().set_exception_handler(lambda loop, ctx: None)
 
         try:
             await _run_with_reconnect()
@@ -618,6 +614,10 @@ class KernelLifecycleMixin:
 
     async def run_panel(self) -> None:
         """Start web panel. If config.json is missing, run setup wizard first."""
+        if getattr(self, "test_backend", False) is True:
+            self.logger.warning("The web panel is unavailable with --test-backend")
+            return
+
         host = (
             getattr(self, "web_host", None)
             or os.environ.get("MCUB_HOST")

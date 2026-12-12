@@ -204,7 +204,7 @@ class ConfigManager:
         return env_config
 
     @staticmethod
-    def _validate_config(cfg: dict[str, Any]) -> list[str]:
+    def _validate_config(cfg: dict[str, Any], *, test_backend: bool = False) -> list[str]:
         """Validate required config fields and basic types.
 
         Returns a list of human-readable error strings; empty when valid.
@@ -212,7 +212,8 @@ class ConfigManager:
 
         errors: list[str] = []
 
-        for field in ("api_id", "api_hash", "phone"):
+        required_fields = ("api_id", "api_hash") if test_backend else ("api_id", "api_hash", "phone")
+        for field in required_fields:
             if field not in cfg or cfg.get(field) in (None, ""):
                 errors.append(f"Missing required field: {field}")
 
@@ -225,7 +226,7 @@ class ConfigManager:
         if "api_hash" in cfg and not isinstance(cfg["api_hash"], str):
             errors.append("api_hash must be a string")
 
-        if "phone" in cfg and not isinstance(cfg["phone"], str):
+        if not test_backend and "phone" in cfg and not isinstance(cfg["phone"], str):
             errors.append("phone must be a string")
 
         if "aliases" in cfg and not isinstance(cfg["aliases"], dict):
@@ -248,6 +249,7 @@ class ConfigManager:
             logger.debug("[Config] load_or_create start")
 
         env_config = self._env_config()
+        test_backend = getattr(k, "test_backend", False) is True
 
         if not os.path.exists(k.CONFIG_FILE):
             if logger:
@@ -256,7 +258,7 @@ class ConfigManager:
             # Allow headless configuration via environment variables
             if env_config:
                 k.config = env_config
-                errors = self._validate_config(k.config)
+                errors = self._validate_config(k.config, test_backend=test_backend)
                 if errors:
                     for err in errors:
                         print(
@@ -319,7 +321,7 @@ class ConfigManager:
         if env_config:
             k.config.update(env_config)
 
-        errors = self._validate_config(k.config)
+        errors = self._validate_config(k.config, test_backend=test_backend)
         if not errors:
             if logger:
                 logger.debug(
@@ -380,7 +382,12 @@ class ConfigManager:
             k.power_save_mode = k.config.get("power_save_mode", False)
             k.API_ID = int(k.config["api_id"])
             k.API_HASH = str(k.config["api_hash"])
-            k.PHONE = str(k.config["phone"])
+            if getattr(k, "test_backend", False) is True:
+                from .telegram_backend import config_value
+
+                k.PHONE = config_value(k.config, "test_phone")
+            else:
+                k.PHONE = str(k.config["phone"])
             k.logger.debug(
                 "Config applied prefix=%r aliases=%d power_save=%s language=%r",
                 k.custom_prefix,

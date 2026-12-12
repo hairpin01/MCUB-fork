@@ -24,7 +24,7 @@
     },
     "installation": {
       "path": "core/modules/installation.py",
-      "sha256": "6062fbc2819e6e45f9662baca9bd0e1631bdfc65dc68ae3c95a0ce6d0920b463"
+      "sha256": "4f410cdcec04cf71731a15af4f76cf0a95c756d2687170c398fbed2f0391ee30"
     },
     "loader": {
       "path": "core/modules/loader.py",
@@ -36,11 +36,11 @@
     },
     "man": {
       "path": "core/modules/man.py",
-      "sha256": "12d357bd0cbd5f4f052a4878ca1d14c9e4c9b05458d7fe88e7da34d7d7e91534"
+      "sha256": "78673e94970bbb11dc3184992a7f841f7c5b57a1706232e7a3731fe092f362d3"
     },
     "settings": {
       "path": "core/modules/settings.py",
-      "sha256": "a37e40e10f7c20513cd02916e58f7c74257e27b497ee009a0e9bf4b30a146775"
+      "sha256": "0df1e939ef5719d0d45012e56a7dbf8e1b18148e7df4a74c8271dd8355634f47"
     },
     "terminal": {
       "path": "core/modules/terminal.py",
@@ -52,7 +52,7 @@
     },
     "tr": {
       "path": "core/modules/tr.py",
-      "sha256": "5e3bf6b2ad638d209eac299385f18da0ab52212f8ded7d61ad4eeba1630c47d5"
+      "sha256": "251a7945622da44beec73050e8783e69bb9b789df8acaf0a32be80ccfc307b6b"
     },
     "translations": {
       "path": "core/modules/translations.py",
@@ -60,7 +60,7 @@
     },
     "updates": {
       "path": "core/modules/updates.py",
-      "sha256": "b4b86ccc7515964c238dfc6f8f2d99b01dd2ae058235db70577c9fda1b3ba4f5"
+      "sha256": "8af544d51ae0c837d3056cfa10fa1d3e02f162c155ddcc595520720198466fc6"
     },
     "userbot-backup": {
       "path": "core/modules/userbot-backup.py",
@@ -68,11 +68,11 @@
     },
     "switch_inline": {
       "path": "core/modules/switch_inline.py",
-      "sha256": "65daea82535d3200a3a0fbffd4eebdc3f622d2cbec539c8a6594ce4330e48dc3"
+      "sha256": "6eab4cc492693e318b67628a3b40ca09a0a13c716d72989ad45caa4753670a57"
     },
     "security_module": {
       "path": "core/modules/security_module.py",
-      "sha256": "1cbf09e13dbf80c13e2271113da063dbbb3c6905abdc4618a8bb32c9034ce8c7"
+      "sha256": "6080237542e4d5bc691ed81d40e1c9f7a2b76dcaf60fcbf5e9ea1e6792fdf4d5"
     }
   }
 }

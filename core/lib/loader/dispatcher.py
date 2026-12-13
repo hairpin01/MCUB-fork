@@ -723,7 +723,7 @@ class CommandDispatcher:
                 is_allowed = await self.kernel.is_allow(
                     "command", f"userbot:{cmd}", sender_id, context=event
                 )
-            elif not getattr(getattr(event, "message", event), "out", False):
+            elif not event.message.out:
                 is_allowed = self.kernel.is_admin(sender_id)
 
             if not is_allowed:
@@ -731,7 +731,22 @@ class CommandDispatcher:
                     "[process_command] permission-denied cmd=%r sender=%r", cmd, sender_id
                 )
                 return True
-            await handler(wrap_event_for_module(event, _mod, self.kernel))
+
+            handler_event = event
+            message = event.message if hasattr(event, "message") else event
+            if hasattr(message, "out") and not message.out:
+                sent_message = await self.kernel.client.send_message(
+                    event.chat_id,
+                    message.raw_text,
+                    reply_to=event.id,
+                    parse_mode=None,
+                )
+                handler_event = self.kernel.register.message_proxy(
+                    sent_message, original_event=event
+                )
+                self.kernel._mark_command_event_processed(handler_event)
+
+            await handler(wrap_event_for_module(handler_event, _mod, self.kernel))
             return True
 
         self.logger.debug(

@@ -355,10 +355,7 @@ class SecurityModule(ModuleBase):
             f" prefix={prefix}"
         )
         result = f"<code>{text}</code>"
-        if getattr(getattr(event, "message", event), "out", True):
-            await self.answer(event, result, as_html=True)
-        else:
-            await event.reply(result, parse_mode="html")
+        await self.answer(event, result, as_html=True)
 
     _ADMIN_RULE_EXCEPTIONS = (
         "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "security", "utsec", "tsec",
@@ -465,15 +462,9 @@ class SecurityModule(ModuleBase):
         args = self.args(event).args
         user_id = await self._resolve_user(event) if args or event.is_reply else sender
         if not isinstance(user_id, int) or user_id <= 0 or len(args) > 1:
-            if event.out:
-                await self.answer(event, self.strings["user_not_found"], as_html=True)
-            else:
-                await event.reply(self.strings["user_not_found"])
+            await self.answer(event, self.strings["user_not_found"], as_html=True)
             return
-        if event.out:
-            await self.answer(event, await self._rules_report(user_id), as_html=True)
-        else:
-            await event.reply(await self._rules_report(user_id))
+        await self.answer(event, await self._rules_report(user_id), as_html=True)
 
     @command("security", doc_ru=".security", doc_en=".security")
     async def cmd_security(self, event: Event) -> None:

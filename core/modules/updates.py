@@ -201,7 +201,7 @@ class UpdatesMod(loader.ModuleBase):
 
         local_ver = getattr(module_obj, "version", None)
         if not isinstance(local_ver, str) or not local_ver or local_ver == "?.?.?":
-            local_ver = "0.0.0"
+            return
 
         source = (url, local_ver)
         req_headers: dict[str, str] = {}

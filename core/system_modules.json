@@ -60,7 +60,7 @@
     },
     "updates": {
       "path": "core/modules/updates.py",
-      "sha256": "8af544d51ae0c837d3056cfa10fa1d3e02f162c155ddcc595520720198466fc6"
+      "sha256": "d236f9f345a656bdf8f32d1c9adddc02786a44d77d715b5918db1b92155959fb"
     },
     "userbot-backup": {
       "path": "core/modules/userbot-backup.py",

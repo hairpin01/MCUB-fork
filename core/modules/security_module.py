@@ -25,6 +25,15 @@ from core.lib.loader.module_base import (
     callback,
 )
 
+def to_uid(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdecimal():
+        return int(value)
+    return None
+
 @dataclass
 class SecurityRemoval:
     page: str
@@ -730,7 +739,7 @@ class SecurityModule(ModuleBase):
         await call.edit(self.strings["action_cancelled"], parse_mode="html")
 
     @command("addsudo", doc_ru=".addsudo <reply|@username|ID>", doc_en=".addsudo <reply|@username|ID>")
-    async def cmd_sudo(self, event: Event) -> None:
+    async def cmd_addsudo(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -782,7 +791,7 @@ class SecurityModule(ModuleBase):
         await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @command("addadmin", doc_ru=".addadmin <reply|@username|ID>", doc_en=".addadmin <reply|@username|ID>")
-    async def cmd_sadmin(self, event: Event) -> None:
+    async def cmd_addadmin(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -808,7 +817,7 @@ class SecurityModule(ModuleBase):
         await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
 
     @command("unadmin", doc_ru=".unadmin <reply|@username|ID>", doc_en=".unadmin <reply|@username|ID>")
-    async def cmd_unsadmin(self, event: Event) -> None:
+    async def cmd_unadmin(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -1050,7 +1059,7 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
                 return
             target_str = raw_args[2] if len(raw_args) > 2 else None
-            uid = int(target_str)
+            uid = to_uid(target_str)
             if not uid:
                 uid = await self._resolve_user(event, index=2)
             if not uid:
@@ -1072,7 +1081,7 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
                 return
             target_str = raw_args[2] if len(raw_args) > 2 else None
-            uid = int(target_str) if target_str and target_str.isdigit() else None
+            uid = to_uid(target_str)
             if not uid:
                 uid = await self._resolve_user(event, index=2)
             if not uid:

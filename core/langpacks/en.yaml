@@ -1363,7 +1363,7 @@ security_chats:
   trustaccess_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trustaccess</code> (reply or @username or ID)'
   sec_access_footer: "<em>If access is off, the bot will simply ignore the corresponding commands.</em>"
   trustaccess_footer: "<em>If access is off, the bot will simply ignore the corresponding commands.</em>"
-  sec_access_title: "🔐 <b>Owner access for {user}</b>"
+  sec_access_title: '<tg-emoji emoji-id="5258476306152038031">🔒</tg-emoji> <b>Owner access for {user}</b>'
   trustaccess_title: "🔐 <b>Owner access for {user}</b>"
   btn_close: 🙈 Close this menu
   btn_allow_all: Allow all
@@ -1372,13 +1372,11 @@ security_chats:
   access_denied: denied
   access_allowed_group: allowed (group)
   sec_cmd_usage: |-
-                  <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Manage per-command access for trusted users</b>
-
-                  <code>.trustcmd @username +py</code> - allow command py
-                  <code>.trustcmd @username -py</code> - deny command py
-                  <code>.trustcmd @username list</code> - show all command permissions
-
-                  <i>Requires user to be in trusted list</i>
+    <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Manage per-command access for trusted users</b>
+    <blockquote><code>.trustcmd @username +py</code> - allow command py
+    <code>.trustcmd @username -py</code> - deny command py
+    <code>.trustcmd @username list</code> - show all command permissions</blockquote>
+    <i>Requires user to be in trusted list</i>
   trustcmd_usage: |-
                   <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Manage per-command access for trusted users</b>
 

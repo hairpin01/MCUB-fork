@@ -665,7 +665,7 @@ class SecurityModule(ModuleBase):
                 state = self.strings["access_allowed_group"]
             localized = info.get(language, info["en"])
             body.append(
-                f"{'✅' if allowed or group_allowed else '🚫'} "
+                f"{'<tg-emoji emoji-id=\"5260416304224936047\">✅</tg-emoji>' if allowed or group_allowed else '<tg-emoji emoji-id=\"5260342697075416641\">❌</tg-emoji>'} "
                 f"{localized['label']} - <em>{state}</em>\n"
                 f"└ {localized['desc']}"
             )

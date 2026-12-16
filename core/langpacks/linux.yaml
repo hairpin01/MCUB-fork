@@ -1267,7 +1267,7 @@ Without it they must include the owner's <code>@username</code> suffix."
   trustaccess_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trustaccess</code> (reply or @username or UID)'
   sec_access_footer: "<em>If access is off, mcubd will pipe the command to /dev/null.</em>"
   trustaccess_footer: "<em>If access is off, mcubd will pipe the command to /dev/null.</em>"
-  sec_access_title: "🔐 <b>ACL for {user}</b>"
+  sec_access_title: '<tg-emoji emoji-id="5258476306152038031">🔒</tg-emoji> <b>ACL for {user}</b>'
   trustaccess_title: "🔐 <b>ACL for {user}</b>"
   btn_close: 🙈 exit 0
   btn_allow_all: "chmod +x all"
@@ -1275,19 +1275,12 @@ Without it they must include the owner's <code>@username</code> suffix."
   access_allowed: "allowed"
   access_denied: "denied"
   access_allowed_group: "allowed (group ACL)"
-  sec_cmd_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>visudo: per-command ACL for sudoers</b>
-
-
-
-<code>.trustcmd @username +py</code> - chmod +x py
-
-<code>.trustcmd @username -py</code> - chmod -x py
-
-<code>.trustcmd @username list</code> - show ACL
-
-
-
-<i>Requires user to be in /etc/sudoers</i>'
+  sec_cmd_usage: |-
+    <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>visudo: per-command ACL for sudoers</b>
+    <blockquote><code>.trustcmd @username +py</code> - chmod +x py
+    <code>.trustcmd @username -py</code> - chmod -x py
+    <code>.trustcmd @username list</code> - show ACL</blockquote>
+    <i>Requires user to be in /etc/sudoers</i>
   trustcmd_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>visudo: per-command ACL for sudoers</b>
 
 

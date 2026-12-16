@@ -1222,7 +1222,7 @@ security_chats:
   trustaccess_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.trustaccess</code> (реплай, @username або ID)'
   sec_access_footer: "<em>Якщо доступ вимкнено, бот просто проігнорує відповідні команди.</em>"
   trustaccess_footer: "<em>Якщо доступ вимкнено, бот просто проігнорує відповідні команди.</em>"
-  sec_access_title: "🔐 <b>Доступ owner для {user}</b>"
+  sec_access_title: '<tg-emoji emoji-id="5258476306152038031">🔒</tg-emoji> <b>Доступ owner для {user}</b>'
   trustaccess_title: "🔐 <b>Доступ owner для {user}</b>"
   btn_close: 🙈 Закрити це меню
   btn_allow_all: Дозволити все
@@ -1232,11 +1232,9 @@ security_chats:
   access_allowed_group: дозволено (група)
   sec_cmd_usage: |-
     <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Управління доступом до команд для довірених</b>
-
-    <code>.trustcmd @username +py</code> - дозволити команду py
+    <blockquote><code>.trustcmd @username +py</code> - дозволити команду py
     <code>.trustcmd @username -py</code> - заборонити команду py
-    <code>.trustcmd @username list</code> - показати права на команди
-
+    <code>.trustcmd @username list</code> - показати права на команди</blockquote>
     <i>Потребує щоб користувач був у списку довірених</i>
   trustcmd_usage: |-
     <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Управління доступом до команд для довірених</b>

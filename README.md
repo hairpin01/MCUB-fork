@@ -16,7 +16,7 @@
 
 
 # MCUB-fork
-<div align="levt">
+<div align="left">
 <img src="core/web/img/0.png" alt="MCUB-fork Logo" width="150"/>
 </div>
 

@@ -1359,7 +1359,7 @@ security_chats:
   watcher_disabled: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Watcher disabled:</b> <code>{module}.{watcher}</code>'
   watcher_enabled: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Watcher enabled:</b> <code>{module}.{watcher}</code>'
   watcher_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Watcher not found: <code>{module}.{watcher}</code>'
-  sec_access_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trustaccess</code> (reply or @username or ID)'
+  sec_access_usage: '<blockquote><tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.sec</code> (reply or @username or ID)</blockquote>'
   trustaccess_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trustaccess</code> (reply or @username or ID)'
   sec_access_footer: "<em>If access is off, the bot will simply ignore the corresponding commands.</em>"
   trustaccess_footer: "<em>If access is off, the bot will simply ignore the corresponding commands.</em>"

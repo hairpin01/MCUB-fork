@@ -46,6 +46,143 @@ class SecurityRemoval:
     author: Any = None
 
 
+SEC_ACCESS_CATEGORIES = {
+    "modules": {
+        "en": {
+            "label": "Modules",
+            "desc": "unloading, cleaning and managing installed modules",
+        },
+        "ru": {
+            "label": "Moдyли",
+            "desc": "выгpyзкa, oчиcткa и yпpaвлeниe yжe ycтaнoвлeнными мoдyлями",
+        },
+        "uk": {
+            "label": "Модулі",
+            "desc": "вивантаження, очищення та керування встановленими модулями",
+        },
+        "commands": [],
+        "is_module_cmds": True,
+    },
+    "loader": {
+        "en": {
+            "label": "Module Loader",
+            "desc": "install external modules from files, links and presets",
+        },
+        "ru": {
+            "label": "Уcтaнoвкa мoдyлeй",
+            "desc": "ycтaнoвкa внeшниx мoдyлeй из фaйлoв, ccылoк и пpeceтoв",
+        },
+        "uk": {
+            "label": "Завантаження модулів",
+            "desc": "встановлення зовнішніх модулів з файлів, посилань і пресетів",
+        },
+        "commands": ["iload", "dlm", "um", "reload", "addrepo", "delrepo"],
+        "owners": ["loader", "installation"],
+    },
+    "config": {
+        "en": {"label": "Config", "desc": "userbot settings and basic parameters"},
+        "ru": {"label": "Кoнфиг", "desc": "нacтpoйки юзepбoтa и бaзoвыe пapaмeтpы"},
+        "uk": {"label": "Конфіг", "desc": "налаштування юзербота та базові параметри"},
+        "commands": [
+            "cfg", "config", "fcfg", "fconfig", "setprefix", "addalias",
+            "delalias", "setlang", "cleardb", "clearmodules", "clearcache",
+            "api_protection", "piped", "api_reset", "api_suspend", "unla",
+            "iloadalias", "logs",
+        ],
+        "owners": ["config", "settings", "api_protection"],
+    },
+    "backup": {
+        "en": {"label": "Backups", "desc": "database and modules backup"},
+        "ru": {"label": "Бэкaпы", "desc": "peзepвныe кoпии бaзы и мoдyлeй"},
+        "uk": {"label": "Бекапи", "desc": "резервні копії бази та модулів"},
+        "commands": ["backup", "restore", "restore_with"],
+        "owners": ["userbot-backup"],
+    },
+    "terminal": {
+        "en": {"label": "Terminal", "desc": "system shell commands on server"},
+        "ru": {"label": "Тepминaл", "desc": "cиcтeмныe shell-кoмaнды нa cepвepe"},
+        "uk": {"label": "Термінал", "desc": "системні shell-команди на сервері"},
+        "commands": ["t", "tkill", "write"],
+        "owners": ["terminal"],
+    },
+    "eval": {
+        "en": {"label": "Code / Eval", "desc": "eval and code execution"},
+        "ru": {"label": "Кoд / Eval", "desc": "eval и выпoлнeниe кoдa"},
+        "uk": {"label": "Код / Eval", "desc": "eval і виконання коду"},
+        "commands": ["py", "js", "rb", "go", "rs"],
+        "owners": ["evaluator"],
+    },
+    "security": {
+        "en": {
+            "label": "Security",
+            "desc": "owner, security, targeted rules and accesses",
+        },
+        "ru": {
+            "label": "Бeзoпacнocть",
+            "desc": "owner, security, targeted rules и дocтyпы",
+        },
+        "uk": {
+            "label": "Безпека",
+            "desc": "owner, security, targeted rules та доступи",
+        },
+        "commands": [
+            "id", "rules", "security", "sec", "addsudo", "unsudo",
+            "addadmin", "unadmin", "tsec", "utsec", "sgroup",
+        ],
+        "owners": ["security_module"],
+    },
+    "system": {
+        "en": {"label": "System", "desc": "update, restart and system maintenance"},
+        "ru": {"label": "Cиcтeмa", "desc": "update, restart и cиcтeмнoe oбcлyживaниe"},
+        "uk": {
+            "label": "Система",
+            "desc": "update, restart та системне обслуговування",
+        },
+        "commands": ["restart", "update", "stop", "rollback"],
+        "owners": ["updates", "MCUB_info", "tr", "translations", "man"],
+    },
+    "inline": {
+        "en": {"label": "Inline", "desc": "use inline commands and bot"},
+        "ru": {"label": "Inline", "desc": "иcпoльзoвaть инлaйн-кoмaнды и бoтa"},
+        "uk": {"label": "Inline", "desc": "використовувати інлайн-команди та бота"},
+        "commands": [],
+    },
+    "callback": {
+        "en": {"label": "Callback", "desc": "press callback buttons"},
+        "ru": {"label": "Callback", "desc": "нaжимaть нa callback-кнoпки"},
+        "uk": {"label": "Callback", "desc": "натискати callback-кнопки"},
+        "commands": [],
+    },
+    "aliases": {
+        "en": {"label": "Aliases", "desc": "use command aliases and shortcuts"},
+        "ru": {
+            "label": "Aлиacы",
+            "desc": "иcпoльзoвaть aлиacы и coкpaщeния кoмaнд",
+        },
+        "uk": {
+            "label": "Аліаси",
+            "desc": "використовувати аліаси та скорочення команд",
+        },
+        "commands": [],
+    },
+}
+
+SEC_CATEGORY_ROWS = (
+    ("modules", "loader"),
+    ("config", "backup"),
+    ("terminal", "eval"),
+    ("security", "system"),
+    ("inline", "callback"),
+    ("aliases",),
+)
+
+SEC_COMMAND_TO_CATEGORY = {
+    command: category
+    for category, info in SEC_ACCESS_CATEGORIES.items()
+    for command in info.get("commands", [])
+}
+
+
 class SecurityModule(ModuleBase):
     name = "security_module"
     version = "1.0.0"
@@ -64,6 +201,11 @@ class SecurityModule(ModuleBase):
     DB_KEY_GROUPS = "groups"
     DB_KEY_PERSONAL = "personal_rules"
     DB_KEY_EVERYONE = "everyone_rules"
+    DB_KEY_TRUSTED_ACCESS = "trusted_access"
+    DB_KEY_TRUSTED_CMD_ACCESS = "trusted_cmd_access"
+    _SEC_RULE_MARKER = "sec_access"
+    _SEC_MENU_TTL = 600
+    _SEC_ITEMS_PER_PAGE = 10
     _TEMP_CLEAN_INTERVAL = 60
 
     async def on_load(self) -> None:
@@ -319,6 +461,636 @@ class SecurityModule(ModuleBase):
         text, buttons = await self._security_view(page, index, removal)
         await call.edit_rich(text, buttons=buttons)
 
+    async def _sec_get_access(self, user_id: int) -> dict[str, bool]:
+        defaults = dict.fromkeys(SEC_ACCESS_CATEGORIES, False)
+        defaults["aliases"] = True
+        raw = await self.db.db_get(self.DB_KEY_TRUSTED_ACCESS, str(user_id))
+        if not raw:
+            return defaults
+        try:
+            stored = json.loads(raw) if isinstance(raw, str) else json.loads(str(raw))
+            if not isinstance(stored, dict):
+                return defaults
+            return {
+                key: stored.get(key, key == "aliases")
+                for key in SEC_ACCESS_CATEGORIES
+            }
+        except Exception:
+            return defaults
+
+    async def _sec_save_access(self, user_id: int, access: dict[str, bool]) -> None:
+        await self.db.db_set(
+            self.DB_KEY_TRUSTED_ACCESS, str(user_id), json.dumps(access)
+        )
+
+    async def _sec_get_cmd_access(self, user_id: int) -> dict[str, bool]:
+        raw = await self.db.db_get(self.DB_KEY_TRUSTED_CMD_ACCESS, str(user_id))
+        if not raw:
+            return {}
+        try:
+            stored = json.loads(raw) if isinstance(raw, str) else json.loads(str(raw))
+            return stored if isinstance(stored, dict) else {}
+        except Exception:
+            return {}
+
+    async def _sec_save_cmd_access(
+        self, user_id: int, cmd_access: dict[str, bool]
+    ) -> None:
+        await self.db.db_set(
+            self.DB_KEY_TRUSTED_CMD_ACCESS, str(user_id), json.dumps(cmd_access)
+        )
+
+    async def _sec_user_display(self, user_id: int) -> str:
+        try:
+            entity = await self.client.get_entity(user_id)
+            username = getattr(entity, "username", None)
+            if username:
+                return f"@{username}"
+            return getattr(entity, "first_name", None) or str(user_id)
+        except Exception:
+            return str(user_id)
+
+    def _sec_registered_commands(self) -> list[str]:
+        return sorted(getattr(self.kernel, "command_handlers", {}) or {})
+
+    def _sec_command_categories(self) -> dict[str, str]:
+        categories = dict(SEC_COMMAND_TO_CATEGORY)
+        owners = getattr(self.kernel, "command_owners", {}) or {}
+        for cmd in self._sec_registered_commands():
+            if cmd in categories:
+                continue
+            owner = str(owners.get(cmd, "")).lower()
+            for key, info in SEC_ACCESS_CATEGORIES.items():
+                if owner in {str(name).lower() for name in info.get("owners", ())}:
+                    categories[cmd] = key
+                    break
+            categories.setdefault(cmd, "modules")
+        return categories
+
+    def _sec_category_commands(self, category: str) -> list[str]:
+        if category == "inline":
+            return sorted(getattr(self.kernel, "inline_handlers", {}) or {})
+        if category == "callback":
+            return []
+        categories = self._sec_command_categories()
+        return sorted(cmd for cmd, key in categories.items() if key == category)
+
+    def _sec_category_rules(self, category: str) -> dict[tuple[str, str, str], bool]:
+        """Map a category to the current security rules that enforce it."""
+        if category == "inline":
+            targets = [
+                ("command", f"inline:{cmd}")
+                for cmd in self._sec_category_commands("inline")
+            ]
+        elif category == "callback":
+            targets = [("button", "callback:*")]
+        elif category == "aliases":
+            targets = []
+        else:
+            targets = [
+                ("command", f"userbot:{cmd}")
+                for cmd in self._sec_category_commands(category)
+            ]
+        return {(category, *target): True for target in targets}
+
+    async def _sec_apply_rules(
+        self,
+        user_id: int,
+        changes: dict[tuple[str, str, str], bool],
+        author: Any = None,
+        clear: bool = False,
+    ) -> None:
+        personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
+        if not isinstance(personal, dict):
+            personal = {}
+        rules = personal.get(str(user_id), [])
+        if not isinstance(rules, list):
+            rules = []
+        fresh = []
+        for rule in rules:
+            if not isinstance(rule, dict):
+                fresh.append(rule)
+                continue
+            key = (
+                rule.get(self._SEC_RULE_MARKER),
+                rule.get("type", "command"),
+                rule.get("target"),
+            )
+            if clear or key in changes:
+                continue
+            fresh.append(rule)
+        if not clear:
+            granted = {key for key, allowed in changes.items() if allowed}
+            existing = {
+                (
+                    rule.get(self._SEC_RULE_MARKER),
+                    rule.get("type", "command"),
+                    rule.get("target"),
+                )
+                for rule in fresh if isinstance(rule, dict)
+            }
+            for key in sorted(granted - existing):
+                rule = {
+                    "type": key[1],
+                    "target": key[2],
+                    "allow": "all",
+                    self._SEC_RULE_MARKER: key[0],
+                }
+                if author is not None:
+                    rule["by"] = int(author)
+                fresh.append(rule)
+        if fresh:
+            personal[str(user_id)] = fresh
+        else:
+            personal.pop(str(user_id), None)
+        await self._db_set_json(self.DB_KEY_PERSONAL, personal)
+
+    async def _sec_group_access(self, user_id: int) -> dict[str, Any]:
+        groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
+        if not isinstance(groups, dict):
+            return {}
+        categories = self._sec_command_categories()
+        result = {}
+        for name, group in groups.items():
+            if not isinstance(group, dict):
+                continue
+            members = (str(member) for member in group.get("users", []))
+            if str(user_id) not in members:
+                continue
+            access = dict.fromkeys(SEC_ACCESS_CATEGORIES, False)
+            for rule in group.get("permissions", []):
+                if not isinstance(rule, dict) or rule.get("tag") == "block":
+                    continue
+                target = str(rule.get("target", ""))
+                namespace, _, value = target.partition(":")
+                if target in {"*", "userbot:*"}:
+                    access = dict.fromkeys(SEC_ACCESS_CATEGORIES, True)
+                elif namespace == "inline" and value.endswith("*"):
+                    access["inline"] = True
+                elif namespace in {"callback", "button"}:
+                    access["callback"] = True
+                elif namespace == "userbot" and value:
+                    command = value[:-1] if value.endswith("*") else value
+                    category = categories.get(command)
+                    if category or value.endswith("*"):
+                        access[category or "modules"] = True
+            result[name] = {"access": access}
+        return result
+
+    def _sec_build_access_text(
+        self,
+        name: str,
+        access: dict[str, bool],
+        group_access: dict[str, Any] | None = None,
+    ) -> str:
+        lines = [
+            self.strings("sec_access_title", user=escape(name))
+        ]
+        body = []
+        language = self.get_lang()
+        for key, info in SEC_ACCESS_CATEGORIES.items():
+            allowed = access.get(key, False)
+            group_allowed = bool(
+                group_access
+                and any(
+                    group.get("access", {}).get(key, False)
+                    for group in group_access.values()
+                )
+            )
+            if allowed or group_allowed:
+                state = self.strings["access_allowed"]
+            else:
+                state = self.strings["access_denied"]
+            if group_allowed and not allowed:
+                state = self.strings["access_allowed_group"]
+            localized = info.get(language, info["en"])
+            body.append(
+                f"{'✅' if allowed or group_allowed else '🚫'} "
+                f"{localized['label']} - <em>{state}</em>\n"
+                f"└ {localized['desc']}"
+            )
+        lines.append("<blockquote expandable>" + "\n".join(body) + "</blockquote>")
+        lines.append(self.strings["sec_access_footer"])
+        return "\n".join(lines)
+
+    def _sec_build_access_buttons(
+        self,
+        user_id: int,
+        access: dict[str, bool],
+        group_access: dict[str, Any] | None = None,
+    ) -> list[list[Any]]:
+        language = self.get_lang()
+        rows = []
+        for row in SEC_CATEGORY_ROWS:
+            buttons = []
+            for key in row:
+                info = SEC_ACCESS_CATEGORIES[key]
+                localized = info.get(language, info["en"])
+                group_allowed = bool(
+                    group_access
+                    and any(
+                        group.get("access", {}).get(key, False)
+                        for group in group_access.values()
+                    )
+                )
+                allowed = access.get(key, False) or group_allowed
+                buttons.append(
+                    self.Button.inline(
+                        f"{'✅' if allowed else '🚫'} {localized['label']}",
+                        self._sec_toggle_category,
+                        args=(user_id, key),
+                        ttl=self._SEC_MENU_TTL,
+                        style="success" if allowed else "danger",
+                    )
+                )
+            rows.append(buttons)
+
+        rows.append([
+            self.Button.inline(
+                self.strings["btn_cmds"],
+                self._sec_commands,
+                args=(user_id,),
+                ttl=self._SEC_MENU_TTL,
+                style="primary",
+            ),
+            self.Button.inline(
+                self.strings["btn_inline_cmds"],
+                self._sec_inline_commands,
+                args=(user_id,),
+                ttl=self._SEC_MENU_TTL,
+                style="primary",
+            ),
+        ])
+        rows.append([
+            self.Button.inline(
+                self.strings["btn_allow_all"],
+                self._sec_allow_all,
+                args=(user_id,),
+                ttl=self._SEC_MENU_TTL,
+                style="success",
+            ),
+            self.Button.inline(
+                self.strings["btn_deny_all"],
+                self._sec_deny_all,
+                args=(user_id,),
+                ttl=self._SEC_MENU_TTL,
+                style="danger",
+            ),
+        ])
+        rows.append([
+            self.Button.inline(
+                self.strings["btn_close"],
+                self._sec_close,
+                ttl=self._SEC_MENU_TTL,
+                style="primary",
+            ),
+        ])
+        return rows
+
+    async def _sec_access_view(self, user_id: int) -> tuple[str, list[list[Any]]]:
+        access = await self._sec_get_access(user_id)
+        name = await self._sec_user_display(user_id)
+        groups = await self._sec_group_access(user_id)
+        return (
+            self._sec_build_access_text(name, access, groups),
+            self._sec_build_access_buttons(user_id, access, groups),
+        )
+
+    async def _sec_edit_access(self, call: InlineMessage, user_id: int) -> None:
+        text, buttons = await self._sec_access_view(user_id)
+        await call.edit(text, buttons=buttons, parse_mode="html")
+
+    def _sec_command_allowed(
+        self, cmd: str, access: dict[str, bool], cmd_access: dict[str, bool]
+    ) -> bool:
+        if cmd in cmd_access:
+            return cmd_access[cmd]
+        categories = self._sec_command_categories()
+        return access.get(categories.get(cmd, "modules"), False)
+
+    async def _sec_percmd_menu(
+        self,
+        user_id: int,
+        access: dict[str, bool],
+        cmd_access: dict[str, bool],
+        name: str,
+        page: int = 0,
+    ) -> tuple[str, list[list[Any]]]:
+        commands = self._sec_registered_commands()
+        total = max(1, (len(commands) + self._SEC_ITEMS_PER_PAGE - 1)
+                    // self._SEC_ITEMS_PER_PAGE)
+        page = min(max(page, 0), total - 1)
+        page_cmds = commands[
+            page * self._SEC_ITEMS_PER_PAGE:(page + 1) * self._SEC_ITEMS_PER_PAGE
+        ]
+        lines = [self.strings("percmd_title", user=escape(name)), "<blockquote>"]
+        for cmd in page_cmds:
+            allowed = self._sec_command_allowed(cmd, access, cmd_access)
+            state = self.strings[
+                "access_allowed" if allowed else "access_denied"
+            ]
+            lines.append(
+                f"{'✅' if allowed else '🚫'} <code>{escape(cmd)}</code> - "
+                f"<em>{state}</em>"
+            )
+        if total > 1:
+            lines.append(f"<em>{page + 1}/{total}</em>")
+        lines.append("</blockquote>")
+
+        rows = []
+        for cmd in page_cmds:
+            allowed = self._sec_command_allowed(cmd, access, cmd_access)
+            rows.append([
+                self.Button.inline(
+                    f"{'✅' if allowed else '🚫'} {cmd}",
+                    self._sec_toggle_command,
+                    args=(user_id, cmd, page),
+                    ttl=self._SEC_MENU_TTL,
+                    style="success" if allowed else "danger",
+                )
+            ])
+        nav = []
+        if page > 0:
+            nav.append(self.Button.inline(
+                "<", self._sec_command_page, args=(user_id, page - 1),
+                ttl=self._SEC_MENU_TTL, style="primary",
+            ))
+        if page + 1 < total:
+            nav.append(self.Button.inline(
+                ">", self._sec_command_page, args=(user_id, page + 1),
+                ttl=self._SEC_MENU_TTL, style="primary",
+            ))
+        if nav:
+            rows.append(nav)
+        rows.append([
+            self.Button.inline(
+                self.strings["percmd_back"], self._sec_back, args=(user_id,),
+                ttl=self._SEC_MENU_TTL, style="primary",
+            )
+        ])
+        return "\n".join(lines), rows
+
+    async def _sec_inline_allowed(self, user_id: int, cmd: str) -> bool:
+        checker = getattr(self.kernel, "is_allow", None)
+        if checker is None:
+            return False
+        return bool(await checker("command", f"inline:{cmd}", user_id))
+
+    async def _sec_inline_menu(
+        self, user_id: int, name: str, page: int = 0
+    ) -> tuple[str, list[list[Any]]]:
+        commands = sorted(getattr(self.kernel, "inline_handlers", {}) or {})
+        total = max(1, (len(commands) + self._SEC_ITEMS_PER_PAGE - 1)
+                    // self._SEC_ITEMS_PER_PAGE)
+        page = min(max(page, 0), total - 1)
+        page_cmds = commands[
+            page * self._SEC_ITEMS_PER_PAGE:(page + 1) * self._SEC_ITEMS_PER_PAGE
+        ]
+        states = {
+            cmd: await self._sec_inline_allowed(user_id, cmd) for cmd in page_cmds
+        }
+        lines = [self.strings("inlinecmd_title", user=escape(name)), "<blockquote>"]
+        if not page_cmds:
+            lines.append(self.strings["inlinecmd_empty"])
+        for cmd in page_cmds:
+            state = self.strings[
+                "access_allowed" if states[cmd] else "access_denied"
+            ]
+            lines.append(
+                f"{'✅' if states[cmd] else '🚫'} <code>{escape(cmd)}</code> - "
+                f"<em>{state}</em>"
+            )
+        if total > 1:
+            lines.append(f"<em>{page + 1}/{total}</em>")
+        lines.append("</blockquote>")
+
+        rows = []
+        for cmd in page_cmds:
+            rows.append([
+                self.Button.inline(
+                    f"{'✅' if states[cmd] else '🚫'} {cmd}",
+                    self._sec_toggle_inline,
+                    args=(user_id, cmd, states[cmd], page),
+                    ttl=self._SEC_MENU_TTL,
+                    style="success" if states[cmd] else "danger",
+                )
+            ])
+        nav = []
+        if page > 0:
+            nav.append(self.Button.inline(
+                "<", self._sec_inline_page, args=(user_id, page - 1),
+                ttl=self._SEC_MENU_TTL, style="primary",
+            ))
+        if page + 1 < total:
+            nav.append(self.Button.inline(
+                ">", self._sec_inline_page, args=(user_id, page + 1),
+                ttl=self._SEC_MENU_TTL, style="primary",
+            ))
+        if nav:
+            rows.append(nav)
+        rows.append([
+            self.Button.inline(
+                self.strings["percmd_back"], self._sec_back, args=(user_id,),
+                ttl=self._SEC_MENU_TTL, style="primary",
+            )
+        ])
+        return "\n".join(lines), rows
+
+    def _is_owner_user(self, user_id: Any) -> bool:
+        if user_id is None:
+            return False
+        sec = getattr(self.kernel, "security", None)
+        checker = getattr(sec, "_is_owner", None)
+        if callable(checker):
+            try:
+                return bool(checker(user_id))
+            except (TypeError, ValueError):
+                pass
+        admin_id = getattr(self.kernel, "ADMIN_ID", None)
+        if admin_id is None:
+            return False
+        try:
+            return int(user_id) == int(admin_id)
+        except (TypeError, ValueError):
+            return False
+
+    @command(
+        "sec",
+        doc_ru=".sec <reply|@username|ID> — права доступа пользователя",
+        doc_en=".sec <reply|@username|ID> — manage user access",
+        doc_uk=".sec <reply|@username|ID> — керування правами користувача",
+    )
+    async def cmd_sec(self, event: Event) -> None:
+        if not self._is_owner_user(event.sender_id):
+            await self.answer(event, self.strings["not_owner"], as_html=True)
+            return
+        user_id = await self._resolve_user(event)
+        if not user_id:
+            await self.answer(
+                event, self.strings["sec_access_usage"], as_html=True
+            )
+            return
+        text, buttons = await self._sec_access_view(user_id)
+        await self.inline(
+            event.chat_id,
+            text,
+            buttons=buttons,
+            ttl=self._SEC_MENU_TTL,
+            reply_to=getattr(event, "reply_to", None),
+        )
+
+    @callback
+    async def _sec_toggle_category(
+        self, call: InlineMessage, user_id: int, category: str
+    ) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        access = await self._sec_get_access(user_id)
+        access[category] = not access.get(category, False)
+        await self._sec_save_access(user_id, access)
+        changes = {
+            key: access[category]
+            for key in self._sec_category_rules(category)
+        }
+        await self._sec_apply_rules(user_id, changes, call.sender_id)
+        await self._sec_edit_access(call, user_id)
+
+    @callback
+    async def _sec_allow_all(self, call: InlineMessage, user_id: int) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        await self._sec_save_access(
+            user_id, dict.fromkeys(SEC_ACCESS_CATEGORIES, True)
+        )
+        await self._sec_apply_rules(
+            user_id,
+            {
+                ("all", "command", "*"): True,
+                ("all", "button", "callback:*"): True,
+            },
+            call.sender_id,
+        )
+        await self._sec_edit_access(call, user_id)
+
+    @callback
+    async def _sec_deny_all(self, call: InlineMessage, user_id: int) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        await self._sec_save_access(
+            user_id, dict.fromkeys(SEC_ACCESS_CATEGORIES, False)
+        )
+        await self._sec_apply_rules(user_id, {}, call.sender_id, clear=True)
+        await self._sec_edit_access(call, user_id)
+
+    @callback
+    async def _sec_close(self, call: InlineMessage) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        await call.delete()
+
+    @callback
+    async def _sec_commands(self, call: InlineMessage, user_id: int) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        access = await self._sec_get_access(user_id)
+        cmd_access = await self._sec_get_cmd_access(user_id)
+        name = await self._sec_user_display(user_id)
+        text, rows = await self._sec_percmd_menu(
+            user_id, access, cmd_access, name
+        )
+        await call.edit(text, buttons=rows, parse_mode="html")
+
+    @callback
+    async def _sec_inline_commands(self, call: InlineMessage, user_id: int) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        name = await self._sec_user_display(user_id)
+        text, rows = await self._sec_inline_menu(user_id, name)
+        await call.edit(text, buttons=rows, parse_mode="html")
+
+    @callback
+    async def _sec_command_page(
+        self, call: InlineMessage, user_id: int, page: int
+    ) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        access = await self._sec_get_access(user_id)
+        cmd_access = await self._sec_get_cmd_access(user_id)
+        name = await self._sec_user_display(user_id)
+        text, rows = await self._sec_percmd_menu(
+            user_id, access, cmd_access, name, page
+        )
+        await call.edit(text, buttons=rows, parse_mode="html")
+
+    @callback
+    async def _sec_inline_page(
+        self, call: InlineMessage, user_id: int, page: int
+    ) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        name = await self._sec_user_display(user_id)
+        text, rows = await self._sec_inline_menu(user_id, name, page)
+        await call.edit(text, buttons=rows, parse_mode="html")
+
+    @callback
+    async def _sec_toggle_command(
+        self, call: InlineMessage, user_id: int, cmd: str, page: int
+    ) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        cmd_access = await self._sec_get_cmd_access(user_id)
+        access = await self._sec_get_access(user_id)
+        allowed = not self._sec_command_allowed(cmd, access, cmd_access)
+        cmd_access[cmd] = allowed
+        await self._sec_save_cmd_access(user_id, cmd_access)
+        await self._sec_apply_rules(
+            user_id,
+            {("cmd", "command", f"userbot:{cmd}"): allowed},
+            call.sender_id,
+        )
+        name = await self._sec_user_display(user_id)
+        text, rows = await self._sec_percmd_menu(
+            user_id, access, cmd_access, name, page
+        )
+        await call.edit(text, buttons=rows, parse_mode="html")
+
+    @callback
+    async def _sec_toggle_inline(
+        self,
+        call: InlineMessage,
+        user_id: int,
+        cmd: str,
+        allowed: bool,
+        page: int,
+    ) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        await self._sec_apply_rules(
+            user_id,
+            {("inline", "command", f"inline:{cmd}"): not allowed},
+            call.sender_id,
+        )
+        name = await self._sec_user_display(user_id)
+        text, rows = await self._sec_inline_menu(user_id, name, page)
+        await call.edit(text, buttons=rows, parse_mode="html")
+
+    @callback
+    async def _sec_back(self, call: InlineMessage, user_id: int) -> None:
+        if not self._is_owner_user(call.sender_id):
+            await call.answer()
+            return
+        await self._sec_edit_access(call, user_id)
+
     @command("id", doc_ru=".id <reply|username|id>", doc_en=".id <reply|username|id>")
     async def cmd_id(self, event: Event) -> None:
         id = await self._resolve_user(event)
@@ -367,7 +1139,8 @@ class SecurityModule(ModuleBase):
         await self.answer(event, result, as_html=True)
 
     _ADMIN_RULE_EXCEPTIONS = (
-        "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "security", "utsec", "tsec",
+        "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "security", "sec",
+        "utsec", "tsec",
     )
 
     @staticmethod

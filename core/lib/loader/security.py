@@ -411,6 +411,34 @@ class SecurityChats:
 
         return True
 
+    def _is_owner(self, user_id: int | None) -> bool:
+        if user_id is None:
+            return False
+        try:
+            uid = int(user_id)
+        except (TypeError, ValueError):
+            return False
+        owners = set()
+        for owner in self.refresh_owners():
+            try:
+                owners.add(int(owner))
+            except (TypeError, ValueError):
+                continue
+        return uid in owners
+
+    def _is_admin_command_restricted(self, call_target: str) -> bool:
+        return "security_module" in call_target or call_target in (
+            "userbot:addsudo",
+            "userbot:unsudo",
+            "userbot:addadmin",
+            "userbot:unsadmin",
+            "userbot:sgroup",
+            "userbot:tsec",
+            "userbot:utsec",
+            "userbot:security",
+            "userbot:sec",
+        )
+
     async def is_allow(
         self,
         call_type: str,
@@ -431,14 +459,43 @@ class SecurityChats:
         if user_id is None:
             return False
 
+        is_owner = self._is_owner(user_id)
+
+        # Keep management SUDO-only; the two read-only commands are exceptions.
+        # `sec` is owner-only because it manages per-user access control.
+        if (
+            call_type == "command"
+            and call_target not in {"userbot:id", "userbot:rules"}
+            and _owns_target(self.kernel, "security_module", call_target)
+        ):
+            if call_target == "userbot:sec":
+                return is_owner
+            if not is_owner and not await self.is_sudo(user_id):
+                return False
+
+        # ADMIN group can do everything EXCEPT modifying security_module
+        if (
+            not is_owner
+            and await self.is_admin(user_id)
+            and not await self.is_sudo(user_id)
+        ):
+            if self._is_admin_command_restricted(call_target):
+                return False
+            return True
+
         await self._ensure_cache_loaded()
         granted = False
 
         for pattern, rule in self._iter_user_rules(user_id):
             if rule.get("type", "command") != call_type:
                 continue
-            if self._matches_target(pattern, call_target) and self._matches_context(rule, context):
+            if self._matches_target(pattern, call_target) and self._matches_context(
+                rule, context
+            ):
                 if rule.get("tag") == "block":
+                    # Owner is immune to targeted security rules.
+                    if is_owner:
+                        continue
                     return False
                 granted = True
         # Explicit matching security blocks beat callback-specific grants.
@@ -449,34 +506,12 @@ class SecurityChats:
                 return True
             if isinstance(allow_user, (list, tuple, set)) and user_id in allow_user:
                 return True
-        if await self.is_sudo(user_id):
+        if is_owner or await self.is_sudo(user_id):
             return True
-        # Keep management SUDO-only; the two read-only commands are exceptions.
-        if (
-            call_type == "command"
-            and call_target not in {"userbot:id", "userbot:rules"}
-            and _owns_target(self.kernel, "security_module", call_target)
-        ):
-            return False
         # 3. Check chat/user security rules (blacklist & ignored chats)
         if context is not None and not self.can_process_event(context, action=call_type):
             return False
         if call_type == "command" and call_target == "userbot:rules":
-            return True
-
-        # 4. ADMIN group can do everything EXCEPT modifying security_module
-        if await self.is_admin(user_id):
-            if "security_module" in call_target or call_target in (
-                "userbot:addsudo",
-                "userbot:unsudo",
-                "userbot:addadmin",
-                "userbot:unsadmin",
-                "userbot:sgroup",
-                "userbot:tsec",
-                "userbot:utsec",
-                "userbot:security",
-            ):
-                return False
             return True
 
         return granted

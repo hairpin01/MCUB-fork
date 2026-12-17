@@ -22,7 +22,7 @@ known_first_party = ["core", "utils", "modules", "core_inline"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
+target-version = "py312"
 exclude = [
     ".git",
     "__pycache__",
@@ -77,7 +77,7 @@ ignore = [
 "tests/*" = ["E501", "B011"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 ignore_missing_imports = true
 no_error_summary = true
 show_error_codes = false
@@ -133,7 +133,7 @@ name = "mcub-fork"
 version = "1.4.7.1"
 description = "MCUB (Telegram userbot) fork with improved API and structure"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "telethon_mcub",
     "aiogram>=3.13,<4",

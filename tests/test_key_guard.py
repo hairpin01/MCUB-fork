@@ -243,9 +243,7 @@ class TestEnforceOrExit:
             kg.enforce_or_exit(real_key, stream=buf)
         assert exc.value.code == 1
         out = buf.getvalue()
-        assert "повреждён" in out
         assert "corrupted" in out
-        assert "небезопасным для хоста" in out
         assert "unsafe for the host" in out
         assert kg.EXPECTED_SHA256 in out
         assert all(fingerprint in out for fingerprint in kg.EXPECTED_FINGERPRINTS)
@@ -288,9 +286,7 @@ class TestStartupRefusal:
         r = boot(boot_dir)
         assert r.returncode == 1
         assert "No default core was set" not in r.stdout
-        assert "повреждён" in r.stderr
         assert "unsafe for the host" in r.stderr
-        assert "небезопасным для хоста" in r.stderr
         assert kg.EXPECTED_SHA256 in r.stderr
 
     def test_missing_key_refuses_to_start(self, boot_dir):

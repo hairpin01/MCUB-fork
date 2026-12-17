@@ -22,13 +22,13 @@ class TestLoaderModule:
 
     def test_import_loader_module(self):
         """Test that loader module can be imported"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         assert loader_module is not None
 
     def test_loader_has_custom_emoji(self):
         """Test loader module has CUSTOM_EMOJI"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         assert hasattr(loader_module, "CUSTOM_EMOJI")
         assert isinstance(loader_module.CUSTOM_EMOJI, dict)
@@ -37,14 +37,14 @@ class TestLoaderModule:
 
     def test_loader_custom_emoji_format(self):
         """Test CUSTOM_EMOJI values have correct format"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         for key, value in loader_module.CUSTOM_EMOJI.items():
             assert value.startswith("<tg-emoji"), f"{key} should start with <tg-emoji>"
 
     def test_loader_has_register(self):
         """Test loader module is a ModuleBase subclass"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
         from core.lib.loader.module_base import ModuleBase
 
         assert hasattr(loader_module, "Loader")
@@ -52,7 +52,7 @@ class TestLoaderModule:
 
     def test_loader_has_random_emojis(self):
         """Test loader module has RANDOM_EMOJIS"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         assert hasattr(loader_module, "RANDOM_EMOJIS")
         assert isinstance(loader_module.RANDOM_EMOJIS, list)
@@ -60,14 +60,14 @@ class TestLoaderModule:
 
     def test_loader_has_safe_edit(self):
         """Test loader module has safe_edit function"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         assert hasattr(loader_module, "safe_edit")
         assert callable(loader_module.safe_edit)
 
     def test_loader_has_module_config(self):
         """Test loader module has ModuleConfig"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         assert hasattr(loader_module, "ModuleConfig")
         assert hasattr(loader_module, "ConfigValue")
@@ -75,7 +75,7 @@ class TestLoaderModule:
 
     def test_loader_moves_uploaded_alias_to_canonical_path(self, tmp_path):
         """An uploaded alias remains loadable when updating a named module."""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         uploaded_path = tmp_path / "test-custom-cfg.py"
         canonical_path = tmp_path / "test-custom-config.py"
@@ -104,13 +104,13 @@ class TestCommandModule:
 
     def test_import_command_module(self):
         """Test that command module can be imported"""
-        import modules.command as command_module
+        import core.modules.command as command_module
 
         assert command_module is not None
 
     def test_command_has_register(self):
         """Test command module is a ModuleBase subclass"""
-        import modules.command as command_module
+        import core.modules.command as command_module
         from core.lib.loader.module_base import ModuleBase
 
         assert hasattr(command_module, "CommandModule")
@@ -122,27 +122,27 @@ class TestConfigModule:
 
     def test_import_config_module(self):
         """Test that config module can be imported"""
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         assert config_module is not None
 
     def test_config_has_custom_emoji(self):
         """Test config module has CUSTOM_EMOJI"""
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         assert hasattr(config_module, "CUSTOM_EMOJI")
         assert isinstance(config_module.CUSTOM_EMOJI, dict)
 
     def test_config_has_register(self):
         """Test config module has register function"""
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         assert hasattr(config_module, "register")
         assert callable(config_module.register)
 
     def test_config_has_type_emojis(self):
         """Test config module has TYPE_EMOJIS"""
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         assert hasattr(config_module, "TYPE_EMOJIS")
         assert isinstance(config_module.TYPE_EMOJIS, dict)
@@ -151,7 +151,7 @@ class TestConfigModule:
         """ValidationError in inline config result must edit form, not global error."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
         validation_pos = source.index("except ValidationError as e:")
@@ -164,7 +164,7 @@ class TestConfigModule:
         """Grouped module config keys must return Back to their group submenu."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
 
@@ -183,7 +183,7 @@ class TestConfigModule:
         """Inline config ids must not be deterministic key/page hashes."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
 
@@ -194,7 +194,7 @@ class TestConfigModule:
         """cfg opens cached module/key callbacks through a self-clicked form."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
 
@@ -211,7 +211,7 @@ class TestConfigModule:
         """fcfg accepts concise module and explicit kernel assignments."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
 
@@ -224,7 +224,7 @@ class TestConfigModule:
         """MultiChoice UI must toggle list members, not save a scalar choice."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
 
@@ -239,7 +239,7 @@ class TestConfigModule:
         """Module list button should allow custom ModuleConfig handler override."""
         import inspect
 
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         source = inspect.getsource(config_module)
         select_pos = source.index('elif data.startswith("module_select_"):')
@@ -267,7 +267,7 @@ class TestEvalModule:
         assert eval_module is not None
 
     def test_eval_has_custom_emoji(self):
-        import modules.evaluator as eval_module
+        import core.modules.evaluator as eval_module
 
         assert hasattr(eval_module, "CUSTOM_EMOJI")
         assert isinstance(eval_module.CUSTOM_EMOJI, dict)
@@ -278,20 +278,20 @@ class TestTrustedModule:
 
     def test_import_trusted_module(self):
         """Test that trusted module can be imported"""
-        import modules.trusted as trusted_module
+        import core.modules.trusted as trusted_module
 
         assert trusted_module is not None
 
     def test_trusted_has_register(self):
         """Test trusted module has register function"""
-        import modules.trusted as trusted_module
+        import core.modules.trusted as trusted_module
 
         assert hasattr(trusted_module, "register")
         assert callable(trusted_module.register)
 
     def test_trusted_has_inline_manager(self):
         """Test trusted module has InlineManager"""
-        import modules.trusted as trusted_module
+        import core.modules.trusted as trusted_module
 
         assert hasattr(trusted_module, "InlineManager")
 
@@ -301,13 +301,13 @@ class TestTrModule:
 
     def test_import_tr_module(self):
         """Test that tr module can be imported"""
-        import modules.tr as tr_module
+        import core.modules.tr as tr_module
 
         assert tr_module is not None
 
     def test_tr_has_module_config(self):
         """Test tr module has ModuleConfig"""
-        import modules.tr as tr_module
+        import core.modules.tr as tr_module
 
         assert hasattr(tr_module, "ModuleConfig")
         assert hasattr(tr_module, "ConfigValue")
@@ -318,13 +318,13 @@ class TestMcubInfoModule:
 
     def test_import_mcub_info_module(self):
         """Test that MCUB_info module can be imported"""
-        import modules.MCUB_info as mcub_info_module
+        import core.modules.MCUB_info as mcub_info_module
 
         assert mcub_info_module is not None
 
     def test_mcub_info_has_custom_emoji(self):
         """Test MCUB_info module has CUSTOM_EMOJI"""
-        import modules.MCUB_info as mcub_info_module
+        import core.modules.MCUB_info as mcub_info_module
 
         assert hasattr(mcub_info_module, "CUSTOM_EMOJI")
         assert isinstance(mcub_info_module.CUSTOM_EMOJI, dict)
@@ -335,13 +335,13 @@ class TestUpdatesModule:
 
     def test_import_updates_module(self):
         """Test that updates module can be imported"""
-        import modules.updates as updates_module
+        import core.modules.updates as updates_module
 
         assert updates_module is not None
 
     def test_updates_has_module_class(self):
         """Test updates module exposes its ModuleBase class"""
-        import modules.updates as updates_module
+        import core.modules.updates as updates_module
 
         assert hasattr(updates_module, "UpdatesMod")
         assert callable(updates_module.UpdatesMod)
@@ -352,13 +352,13 @@ class TestSettingsModule:
 
     def test_import_settings_module(self):
         """Test that settings module can be imported"""
-        import modules.settings as settings_module
+        import core.modules.settings as settings_module
 
         assert settings_module is not None
 
     def test_settings_has_register(self):
         """Test settings module is a ModuleBase subclass"""
-        import modules.settings as settings_module
+        import core.modules.settings as settings_module
         from core.lib.loader.module_base import ModuleBase
 
         assert hasattr(settings_module, "SettingsModule")
@@ -366,7 +366,7 @@ class TestSettingsModule:
 
     def test_settings_has_module_config(self):
         """Test settings module has ModuleConfig"""
-        import modules.settings as settings_module
+        import core.modules.settings as settings_module
 
         assert hasattr(settings_module, "ModuleConfig")
 
@@ -376,20 +376,20 @@ class TestManModule:
 
     def test_import_man_module(self):
         """Test that man module can be imported"""
-        import modules.man as man_module
+        import core.modules.man as man_module
 
         assert man_module is not None
 
     def test_man_has_custom_emoji(self):
         """Test man module has CUSTOM_EMOJI"""
-        import modules.man as man_module
+        import core.modules.man as man_module
 
         assert hasattr(man_module, "CUSTOM_EMOJI")
         assert isinstance(man_module.CUSTOM_EMOJI, dict)
 
     def test_man_has_man_module_class(self):
         """Test man module has ManModule class"""
-        import modules.man as man_module
+        import core.modules.man as man_module
 
         assert hasattr(man_module, "ManModule")
 
@@ -399,20 +399,20 @@ class TestApiProtectionModule:
 
     def test_import_api_protection_module(self):
         """Test that api_protection module can be imported"""
-        import modules.api_protection as api_protection_module
+        import core.modules.api_protection as api_protection_module
 
         assert api_protection_module is not None
 
     def test_api_protection_has_register(self):
         """Test api_protection module has register function"""
-        import modules.api_protection as api_protection_module
+        import core.modules.api_protection as api_protection_module
 
         assert hasattr(api_protection_module, "register")
         assert callable(api_protection_module.register)
 
     def test_api_protection_has_module_config(self):
         """Test api_protection module has ModuleConfig"""
-        import modules.api_protection as api_protection_module
+        import core.modules.api_protection as api_protection_module
 
         assert hasattr(api_protection_module, "ModuleConfig")
 
@@ -423,7 +423,7 @@ class TestTesterModule:
     def _make_tester(self):
         import copy
 
-        import modules.tester as tester_module
+        import core.modules.tester as tester_module
 
         tester = tester_module.TesterMod.__new__(tester_module.TesterMod)
         tester._config = copy.deepcopy(tester_module.TesterMod.config)
@@ -431,13 +431,13 @@ class TestTesterModule:
 
     def test_import_tester_module(self):
         """Test that tester module can be imported"""
-        import modules.tester as tester_module
+        import core.modules.tester as tester_module
 
         assert tester_module is not None
 
     def test_tester_has_custom_emoji(self):
         """Test tester module has CUSTOM_EMOJI"""
-        import modules.tester as tester_module
+        import core.modules.tester as tester_module
 
         assert hasattr(tester_module, "CUSTOM_EMOJI")
         assert isinstance(tester_module.CUSTOM_EMOJI, dict)
@@ -514,7 +514,7 @@ class TestLoaderIntegration:
     @pytest.mark.asyncio
     async def test_safe_edit_success(self):
         """Test safe_edit returns msg on success"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         mock_msg = AsyncMock()
         mock_msg.edit = AsyncMock(return_value=mock_msg)
@@ -525,7 +525,7 @@ class TestLoaderIntegration:
     @pytest.mark.asyncio
     async def test_safe_edit_returns_msg_on_not_modified(self):
         """Test safe_edit returns msg when content not modified"""
-        import modules.loader as loader_module
+        import core.modules.loader as loader_module
 
         mock_msg = AsyncMock()
         mock_msg.edit = AsyncMock(
@@ -541,7 +541,7 @@ class TestConfigIntegration:
 
     def test_type_emojis_mapping(self):
         """Test TYPE_EMOJIS has correct mappings"""
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         assert config_module.TYPE_EMOJIS["str"] == "📝"
         assert config_module.TYPE_EMOJIS["int"] == "🔢"
@@ -549,7 +549,7 @@ class TestConfigIntegration:
 
     def test_custom_emoji_keys(self):
         """Test CUSTOM_EMOJI has expected keys"""
-        import modules.config as config_module
+        import core.modules.config as config_module
 
         assert "📁" in config_module.CUSTOM_EMOJI
         assert "📝" in config_module.CUSTOM_EMOJI

@@ -511,8 +511,6 @@ class SecurityChats:
         # 3. Check chat/user security rules (blacklist & ignored chats)
         if context is not None and not self.can_process_event(context, action=call_type):
             return False
-        if call_type == "command" and call_target == "userbot:rules":
-            return True
 
         return granted
 

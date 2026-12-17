@@ -3,15 +3,13 @@
 
 import asyncio
 import json
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
 from core.lib.loader.security import (
     SecurityChats,
-    _COMMAND_REGISTRIES,
     _owns_target,
     _sync_module_group,
 )

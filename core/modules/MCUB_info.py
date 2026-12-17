@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 from __future__ import annotations
-from logging.config import valid_ident
 
 import asyncio
 import getpass

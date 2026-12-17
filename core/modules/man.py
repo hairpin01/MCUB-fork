@@ -25,7 +25,7 @@ from telethon.tl.types import (
 )
 
 import utils
-from core.lib.loader.module_base import ModuleBase, command, guest_command, inline
+from core.lib.loader.module_base import ModuleBase, command, guest_command
 from core.lib.loader.module_config import (
     Boolean,
     ConfigValue,

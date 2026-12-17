@@ -4,7 +4,7 @@
   "modules": {
     "MCUB_info": {
       "path": "core/modules/MCUB_info.py",
-      "sha256": "5dba46d1a9dec315eb5b2fbc7de517fef1a61dd0bccf18db772132479c496632"
+      "sha256": "75d8361a45d543bd71381fe459460ad7aeab37b4702f0aef8cefd4dddaed3abb"
     },
     "api_protection": {
       "path": "core/modules/api_protection.py",
@@ -36,7 +36,7 @@
     },
     "man": {
       "path": "core/modules/man.py",
-      "sha256": "78673e94970bbb11dc3184992a7f841f7c5b57a1706232e7a3731fe092f362d3"
+      "sha256": "0ebac96a7a124809b335cec906ce043d135af53185b162dbbf9a386c2c0b90a7"
     },
     "settings": {
       "path": "core/modules/settings.py",

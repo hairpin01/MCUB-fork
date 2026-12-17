@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
-import pytest
 
 from core.modules import terminal as terminal_module
 

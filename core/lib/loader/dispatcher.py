@@ -735,14 +735,12 @@ class CommandDispatcher:
             handler_event = event
             message = event.message if hasattr(event, "message") else event
             if hasattr(message, "out") and not message.out:
+                reply_to = message.reply_to if message.is_reply else event.id
                 sent_message = await self.kernel.client.send_message(
                     event.chat_id,
                     message.raw_text,
-                    reply_to=event.id,
+                    reply_to=reply_to,
                     parse_mode=None,
-                )
-                handler_event = self.kernel.register.message_proxy(
-                    sent_message, original_event=event
                 )
                 self.kernel._mark_command_event_processed(handler_event)
 

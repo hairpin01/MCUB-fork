@@ -83,7 +83,7 @@ class MCUBInfoMod(ModuleBase):
 
     async def on_load(self) -> None:
         await super().on_load()
-        
+
         self.user_emojis = None
 
     async def on_unload(self) -> None:
@@ -372,7 +372,7 @@ class MCUBInfoMod(ModuleBase):
             banner_url = self.config.get("info_banner_url") or ""
             quote_media = bool(self.config.get("info_quote_media"))
             invert_media = bool(self.config.get("info_invert_media"))
-            
+
             rich_files = dict(self.config.get("info_rich_files"))
             me = self.cache.get("info:me")
             if me is None:
@@ -419,7 +419,7 @@ class MCUBInfoMod(ModuleBase):
                     except Exception:
                         pass
 
-                
+
             if has_banner and banner_url:
                 try:
                     if is_url:

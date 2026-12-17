@@ -181,7 +181,7 @@ class RepositoryManager:
         if self._session and not self._session.closed:
             await self._session.close()
             self._session = None
-    
+
     async def _fetch_text(
         self,
         url: str,
@@ -193,14 +193,14 @@ class RepositoryManager:
             async with session.get(url) as resp:
                 if resp.status != 200:
                     return None
-    
+
                 cl = resp.content_length
                 if cl is not None and cl > max_size:
                     self.k.logger.warning(
                         f"[RepoManager] Response too large ({cl} B) for {url}"
                     )
                     return None
-    
+
                 # read() возвращает лишь часть буфера, поэтому читаем чанками до EOF
                 chunks: list[bytes] = []
                 total = 0
@@ -212,7 +212,7 @@ class RepositoryManager:
                         )
                         return None
                     chunks.append(chunk)
-    
+
                 return b"".join(chunks).decode(errors="replace")
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             self.k.logger.debug(f"[RepoManager] _fetch_text error {url}: {e}")

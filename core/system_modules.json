@@ -4,7 +4,7 @@
   "modules": {
     "MCUB_info": {
       "path": "core/modules/MCUB_info.py",
-      "sha256": "75d8361a45d543bd71381fe459460ad7aeab37b4702f0aef8cefd4dddaed3abb"
+      "sha256": "1467ea2279d54bfb94d12841652becf8047499eb94449acea1e476115e848104"
     },
     "api_protection": {
       "path": "core/modules/api_protection.py",
@@ -16,7 +16,7 @@
     },
     "config": {
       "path": "core/modules/config.py",
-      "sha256": "db3f85b35ac7dccdf6226e675d7326166b439e44190b908866ba34b97300ed59"
+      "sha256": "a1fbd26e7b615185f1b4dcd013606975f6c87593f49806eae15fb5e9df3cc942"
     },
     "evaluator": {
       "path": "core/modules/evaluator.py",
@@ -28,11 +28,11 @@
     },
     "loader": {
       "path": "core/modules/loader.py",
-      "sha256": "2285c3402b32c33c01afb70935f324251176a2f7397d9dc63ad261d626e07297"
+      "sha256": "24356e21a793e07d55b329d53db6af5a51117c245103c97273615a2fa3f63688"
     },
     "log_bot": {
       "path": "core/modules/log_bot.py",
-      "sha256": "2cc318dae8de437298928b60de1fee8cbb5a6ee5ce003165948d17e5b82b865b"
+      "sha256": "d83755c08383e9ae7aaffd8770f55b9e0e0b105ddf3ed55c8fd110e2a12d2686"
     },
     "man": {
       "path": "core/modules/man.py",
@@ -44,7 +44,7 @@
     },
     "terminal": {
       "path": "core/modules/terminal.py",
-      "sha256": "a731ac81da4bfa9fc4841ca3220615af6e2acfce501811c38c76c529f08d86d7"
+      "sha256": "1ac02aa26df9a34ced09ccb150ddd98261f35dd9916106e37244e715fff513b5"
     },
     "tester": {
       "path": "core/modules/tester.py",
@@ -72,7 +72,7 @@
     },
     "security_module": {
       "path": "core/modules/security_module.py",
-      "sha256": "10852beb161ae153ae95e4fc7f369b220574e0f751a11f9eb6f56faece7e16f1"
+      "sha256": "62fe92845fe0876418147d3931788882ba22b19ce65857a035dcc7bd7c513697"
     }
   }
 }

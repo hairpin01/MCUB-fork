@@ -3968,7 +3968,7 @@ def register(kernel):
             module_name = None
             legacy_actions = {"set", "delete", "del", "add", "list", "dict"}
             raw_args = rest.split()
-            
+
             if raw_args[0].lower() in {"-k", "--kernel"}:
                 concise = rest.split(None, 1)
                 kernel_args = concise[1].strip() if len(concise) > 1 else ""
@@ -3982,8 +3982,8 @@ def register(kernel):
                 key, value = key_value
                 args = ["fcfg", "set", key, value]
                 _set_event_command_text(event, "fcfg", f"set {key} {value}")
-            
-            
+
+
             elif raw_args[0].lower() in {"-m", "--module", "module"}:
                 concise = rest.split(None, 2)
                 if len(concise) < 3:
@@ -3996,14 +3996,14 @@ def register(kernel):
                 module_name = concise[1]
                 sub_rest = concise[2].strip()
                 sub_args = sub_rest.split()
-            
-                
+
+
                 if sub_args and sub_args[0].lower() in legacy_actions:
                     args = ["fcfg", *sub_args]
                     _set_event_command_text(
                         event, "fcfg", f"module {module_name} {sub_rest}"
                     )
-                
+
                 else:
                     key_value = sub_rest.split(None, 1)
                     if len(key_value) < 2:
@@ -4018,12 +4018,12 @@ def register(kernel):
                         event, "fcfg",
                         f"module {module_name} set {key} {value}",
                     )
-            
+
             elif raw_args[0].lower() in legacy_actions:
                 args = ["fcfg", *raw_args]
-            
+
             else:
-                
+
                 concise = rest.split(None, 2)
                 if len(concise) < 3:
                     await event.edit(
@@ -4034,7 +4034,7 @@ def register(kernel):
                 module_mode = True
                 module_name, key, value = concise
                 args = ["fcfg", "set", key, value]
-                
+
                 _set_event_command_text(
                     event, "fcfg",
                     f"module {module_name} set {key} {value}",

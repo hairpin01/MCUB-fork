@@ -225,7 +225,7 @@ class LogBot(ModuleBase):
         try:
             sender = None
             if getattr(self.kernel, 'bot_client', False):
-                
+
                 if (
                     self.kernel.bot_client
                     and await self.kernel.bot_client.is_user_authorized()
@@ -233,7 +233,7 @@ class LogBot(ModuleBase):
                     sender = self.kernel.inline.bot
                 else:
                     sender = self.kernel.client
-            
+
             _message_load = await sender.send_message(
                 self.kernel.log_chat_id,
                 self.strings("banner_load"),

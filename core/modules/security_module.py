@@ -1098,8 +1098,8 @@ class SecurityModule(ModuleBase):
             user_id = id
         else:
             user_id = getattr(event, 'sender_id', None)
-        
-                
+
+
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
         names = {
             name for name, group in groups.items()
@@ -1114,7 +1114,7 @@ class SecurityModule(ModuleBase):
         if user_id is not None and str(user_id) == str(getattr(self.kernel, "ADMIN_ID", None)):
             names.discard("ADMIN")
             names.add("SUDO")
-            
+
         if not names:
             names.add("nobody")
         entity = await self.client.get_entity(user_id)
@@ -1130,7 +1130,7 @@ class SecurityModule(ModuleBase):
 
         if prefix is None:
             prefix = self.kernel.custom_prefix
-           
+
         text = (
             f"uid={escape(str(user_id or '?'))}{escape(username_text or '')} group={escape(','.join(sorted(names)))}"
             f" prefix={prefix}"
@@ -1666,7 +1666,7 @@ class SecurityModule(ModuleBase):
         if block:
             rule["tag"] = "block"
         return rule
-        
+
     @command("tsec", doc_ru=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
     async def cmd_tsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):

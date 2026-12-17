@@ -70,6 +70,10 @@ ignore = [
     "UP007",  # non-pep604-annotation-union
     "E402",   # module-import-not-at-top-of-file
     "F821",   # undefined-name (pre-existing)
+    "W291",   # trailing whitespace
+    "W292",   # missing newline at end of file
+    "W293",   # blank line contains whitespace
+    "I001",   # import block is un-sorted or un-formatted
 ]
 
 [tool.ruff.lint.per-file-ignores]

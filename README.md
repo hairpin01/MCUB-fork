@@ -140,10 +140,11 @@ python -m core
 ### Termux
 ```bash
 pkg update
-pkg install -y python3 git python-psutil rust
+pkg install -y python3 git python-psutil
 git clone https://github.com/hairpin01/MCUB-fork.git && cd MCUB-fork
-pip install -r requirements-termux.txt
-python3 -m core --set-default-core standard
+# optional: create a python venv
+# python3 -m venv .venv --system-site-packages
+pip install -r requirements.txt
 python3 -m core --no-web
 ```
 
@@ -389,10 +390,11 @@ python -m core
 ### Termux
 ```bash
 pkg update
-pkg install -y python3 git python-psutil rust
+pkg install -y python3 git python-psutil
 git clone https://github.com/hairpin01/MCUB-fork.git && cd MCUB-fork
-pip install -r requirements-termux.txt
-python3 -m core --set-default-core standard
+# необязательно: создать python venv
+# python3 -m venv .venv --system-site-packages
+pip install -r requirements.txt
 python3 -m core --no-web
 ```
 
@@ -618,10 +620,11 @@ python -m core
 ### Termux
 ```bash
 pkg update
-pkg install -y python3 git python-psutil rust
+pkg install -y python3 git python-psutil
 git clone https://github.com/hairpin01/MCUB-fork.git && cd MCUB-fork
-pip install -r requirements-termux.txt
-python3 -m core --set-default-core standard
+# необов'язково: створити python venv
+# python3 -m venv .venv --system-site-packages
+pip install -r requirements.txt
 python3 -m core --no-web
 ```
 

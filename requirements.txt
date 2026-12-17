@@ -1,5 +1,7 @@
+--find-links https://github.com/hairpin01/MCUB-fork/releases/expanded_assets/wheels
+
 telethon-MCUB
-psutil
+psutil; sys_platform != "android"
 aiohttp
 pysocks
 python-socks[asyncio]

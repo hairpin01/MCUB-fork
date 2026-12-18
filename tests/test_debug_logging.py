@@ -33,7 +33,6 @@ def test_config_manager_load_or_create_logs_debug(tmp_path):
                 "phone": "+10000000000",
                 "command_prefix": "!",
                 "aliases": {"t": "test"},
-                "power_save_mode": True,
                 "language": "ru",
             }
         ),
@@ -49,7 +48,7 @@ def test_config_manager_load_or_create_logs_debug(tmp_path):
     assert "Config loaded file=%s keys=%s" in debug_messages
     assert "Config contains required fields: %s" in debug_messages
     assert (
-        "Config applied prefix=%r aliases=%d power_save=%s language=%r"
+        "Config applied prefix=%r aliases=%d language=%r"
         in debug_messages
     )
 

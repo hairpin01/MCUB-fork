@@ -232,9 +232,6 @@ class ConfigManager:
         if "aliases" in cfg and not isinstance(cfg["aliases"], dict):
             errors.append("aliases must be a mapping")
 
-        if "power_save_mode" in cfg and not isinstance(cfg["power_save_mode"], bool):
-            errors.append("power_save_mode must be a boolean")
-
         return errors
 
     def load_or_create(self) -> bool:
@@ -379,7 +376,6 @@ class ConfigManager:
             else:
                 k.owner_prefixes = {}
             k.aliases = k.config.get("aliases", {})
-            k.power_save_mode = k.config.get("power_save_mode", False)
             k.API_ID = int(k.config["api_id"])
             k.API_HASH = str(k.config["api_hash"])
             if getattr(k, "test_backend", False) is True:
@@ -389,10 +385,9 @@ class ConfigManager:
             else:
                 k.PHONE = str(k.config["phone"])
             k.logger.debug(
-                "Config applied prefix=%r aliases=%d power_save=%s language=%r",
+                "Config applied prefix=%r aliases=%d language=%r",
                 k.custom_prefix,
                 len(k.aliases),
-                k.power_save_mode,
                 k.config.get("language"),
             )
             return True
@@ -485,12 +480,10 @@ class ConfigManager:
                     "phone": phone,
                     "command_prefix": ".",
                     "aliases": {},
-                    "power_save_mode": False,
                     "2fa_enabled": False,
                     "healthcheck_interval": 30,
                     "developer_chat_id": None,
                     "language": "en",
-                    "theme": "default",
                     "proxy": None,
                     "inline_bot_token": None,
                     "inline_bot_username": None,

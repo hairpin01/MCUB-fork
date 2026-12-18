@@ -226,7 +226,6 @@ class KernelCoreMixin:
         self.catalog_cache = {}
         self.pending_confirmations = {}
         self.shutdown_flag = False
-        self.power_save_mode = False
         self._memory_guard_enabled = False  # skip /proc/self/statm reads per module; enable via config "memory_guard": true
         self.error_load_modules = 0
         self.error_load_modules_name = []

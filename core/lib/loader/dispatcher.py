@@ -742,6 +742,7 @@ class CommandDispatcher:
                     reply_to=reply_to,
                     parse_mode=None,
                 )
+                handler_event = sent_message
                 self.kernel._mark_command_event_processed(handler_event)
 
             await handler(wrap_event_for_module(handler_event, _mod, self.kernel))

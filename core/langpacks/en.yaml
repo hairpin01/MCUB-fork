@@ -79,28 +79,15 @@ core_inline:
   invalid_request: Invalid request
   no_similar_errors: No similar errors
   similar_errors: Similar errors
-  similar_count: count
   invalid_format: Invalid data format
-  error_muted: error_type
   muted_for_hour: '{error_type} ({source}) muted for 1h'
-  confirm_yes: Confirmed
-  command_confirmed: Command confirmed
   executing: Executing
-  confirm_no: Cancelled
-  command_cancelled: Command cancelled
-  command_not_found: Command not found
-  command_not_found_or_executed: Command not found or already executed
-  nothing_to_cancel: Nothing to cancel
-  data_error: Data error
   catalog_not_loaded: Catalog not loaded
   catalog_title: Module Catalog
   page: Page
   no_description: No description
   author: Author
   commands: Commands
-  use_dlm: Use
-  nav_back: Back
-  nav_forward: Forward
 terminal:
   shell: 'Shell:'
   empty: empty
@@ -109,10 +96,8 @@ terminal:
   executing: executing...
   launch_error: 'Launch error:'
   already_completed: Command already completed
-  running_time: 'running:'
   seconds: sec.
   exit_code: 'exit code:'
-  completed_in: completed in
   command_stopped: Command stopped
   stop_error: 'Stop error:'
   no_running_commands: No running commands
@@ -125,27 +110,10 @@ terminal:
   next_command_button: next command
   config_update_interval: Terminal output update interval (sec, 1-30). Update also
     happens when new data arrives.
-  config_filter_proxychains: Filter [proxychains] noise from stdout/stderr output
-  config_custom_shell: Custom shell path (used when shell=custom)
-  config_args: "Shell arguments (default: -c)"
   # Filters
-  config_filter_ansi: "Strip ANSI escape codes from output"
-  config_filter_pattern: "Custom regex: remove lines matching this pattern"
-  config_strip_trailing_whitespace: "Strip trailing whitespace from each line"
-  config_max_lines: "Truncate output to last N lines (0 = byte limit)"
-  config_tail_lines: "Show only last N lines (0 = disabled)"
   # Process
-  config_timeout: "Auto-kill process after N seconds (0 = disabled)"
-  config_cwd: "Working directory (empty = bot cwd)"
-  config_env_extra: "Extra env vars KEY=VAL (space-separated)"
-  config_stdin_eof: "Close stdin immediately after start"
   # Display
-  config_show_stderr_inline: "Merge stderr into stdout inline"
-  config_show_pid: "Show process PID in footer"
-  config_compact_mode: "Hide footer during execution, show on completion"
   # Throttling
-  config_min_edit_interval: "Min interval between edits (seconds)"
-  config_edit_on_newline_only: "Only edit on newline arrival"
 command:
   hello: <tg-emoji emoji-id="6012620675829734836">❤️</tg-emoji> Hello! I am a bot from MCUB-fork
   developers: 'Developers:'
@@ -158,11 +126,8 @@ command:
   name: 'Name:'
   prefix: 'Prefix:'
   kernel_version: 'Kernel version:'
-  profile_error: <tg-emoji emoji-id="6010399722471168034">❔</tg-emoji> Failed to get
-    profile information.
   goodbye: <tg-emoji emoji-id="6012610604131424315">🥺</tg-emoji> Goodbye!
   bot_removed: Bot removed from chat
-  delete_error: Failed to remove bot from chat.
   hello_installed: <tg-emoji emoji-id="6012620675829734836">❤️</tg-emoji> Hello, MCUB installed!
   main_commands: 'Main commands:'
   new_prefix: new prefix
@@ -176,15 +141,12 @@ command:
   remove: 'Remove:'
   list_modules: 'List repo:'
   choose_language: <tg-emoji emoji-id="6010399722471168034">❔</tg-emoji> Choose a language
-  setup_completed: <tg-emoji emoji-id="6012423240478103267">🥰</tg-emoji> Setup completed!
   start_init_error: 'Error start_init:'
   backup_setup: Auto-backup setup
   backup_enable: <tg-emoji emoji-id="6012610604131424315">🥺</tg-emoji> Enable auto-backup?
   backup_interval: 'Select interval:'
   backup_created: MCUB-backup group created!
   backup_skip: Skip
-  backup_yes: 'Yes'
-  backup_no: 'No'
   backup_enabled: <tg-emoji emoji-id="6012423240478103267">🥰</tg-emoji> Auto-backup enabled
   backup_disabled: Auto-backup disabled
   backup_not_found: Backup module not found
@@ -192,7 +154,6 @@ eval:
   code: Code
   result: Result
   result_file: Result sent as file
-  result_in_message: Result in message
   executed_in: Executed in
   ms: ms
   usage_js: .js <code> - execute JavaScript (Node.js) code
@@ -207,7 +168,6 @@ eval:
   result_header_error: 'Error:'
   result_header_stdout: 'Print output:'
   result_header_return: 'Returned:'
-  result_header_executed: 'Executed:'
   result_header_output: 'Result:'
   result_header_empty: 'Empty result'
 zen:
@@ -221,7 +181,6 @@ kernel:
   loaded: Your <b>{mcub}</b> is fully loaded!
   errors: Your <b>{mcub}</b> <b>loaded with errors</b> :(
   modules_not_loaded: 'Modules that did not load:'
-  rpc_error: <b>RPC error:</b> <code>{error}</code>
   call_failed: <b>Call <code>{cmd}</code> failed due to RPC error:</b> <code>{rpc_msg}</code>
   call_failed_traceback: '<b>Call <code>{cmd}</code> failed!</b>
 
@@ -229,7 +188,6 @@ kernel:
 
     <pre>{traceback}</pre>'
   could_not_edit: 'Could not edit RPC error message: {error}'
-  full_log: <b><i>Full log:</i></b>
   warning_not_allowed_inline: Inline forms are not allowed in this chat.
   open_inline_form_error: '<i><b>Open the inline form, failed!</b></i>
 
@@ -241,66 +199,13 @@ tr:
   no_args: No args
   specify_text: Specify text for translation or reply to message
   no_text: No text specified for translation
-  translation_error: Translation error
   network_error: 'Network error:'
   translation_failed: Failed to get translation
   request_timeout: Request timeout
   decode_error: Response decode error
   translation_error_generic: 'Translation error:'
 utils_piped:
-  grep_usage: grep <pattern> [text]
-  no_match: Not found
-  head_usage: head [-n] [text]
-  tail_usage: tail [-n] [text]
-  sed_usage: sed s/<old>/<new>/[g] [text]
-  wc_usage: wc [-l|-c|-w] [text]
-  open_usage: open <path>
-  open_info: '<b>{path}</b>
-
-    {lines} lines | {size} bytes | {ext}'
-  file_not_found: 'File not found: {path}'
-  file_error: 'Error: {err}'
-  write_usage: write [-n] <path> [text]
-  write_ok: 'Written: {path}'
-  write_error: 'Write error: {err}'
-  export_usage: export <name> [text]
   exported: 'exported: {name}'
-  import_usage: import <name>
-  var_not_found: 'not found: {name}'
-  calc_usage: calc <expr>
-  div_by_zero: 'ERROR: div by 0'
-  calc_error: 'ERROR: invalid expression'
-  sleep_usage: sleep <N>
-  sort_usage: sort [-r] [-u] [text]
-  uniq_usage: uniq [-c] [text]
-  strip_usage: strip [-e] [text]
-  b64_usage: b64 [-d] [text]
-  b64_error: 'Base64 error: {err}'
-  if_usage: if <pattern> [text]
-  if_no_match: No match - pipeline stopped
-  repeat_usage: repeat <N> ['sep'] [text]
-  repeat_range: 'N must be between 1 and 100'
-  fwd_no_reply: Reply to a message first
-  fwd_usage: fwd <N> [delay]
-  fwd_range: 'N must be between 1 and 200'
-  fwd_get_error: 'Failed to get message: {err}'
-  fwd_no_msg: Message not found
-  fwd_start: 'Forwarding {n} time(s)...'
-  fwd_done: 'Done: {sent}/{n} sent'
-  reply_not_found: No reply message
-  sed_regex_error: 'Regex error: {err}'
-  random_usage: random [-l] [N [M]]
-  json_usage: json [-s] <key1> [key2 ...]
-  json_parse_error: 'JSON parse error: {err}'
-  json_saved: 'Saved: {names}'
-  json_missing: 'Keys not found: {keys}'
-  script_usage: '<b>Usage:</b> .script run <source>'
-  script_list_empty: No saved scripts.
-  script_deleted: 'Script <code>{name}</code> deleted.'
-  script_not_found: 'Script <code>{name}</code> not found.'
-  script_saved: 'Script <code>{name}</code> saved.'
-  script_running: '▶ Running script <code>{name}</code>…'
-  script_empty: Script is empty.
 api_protection:
   enabled: ✅ API protection enabled
   disabled: ❌ API protection disabled
@@ -308,15 +213,10 @@ api_protection:
   are_you_sure: Are you sure?
   true: api protection enabled
   false: api protection disabled
-  too_many_requests: Too many requests
   bot_stopped: <tg-emoji emoji-id="5431895003821513760">❄️</tg-emoji> Bot stopped
     for <b>{seconds}</b> seconds
   bot_unlocked: <tg-emoji emoji-id="5431895003821513760">❄️</tg-emoji> Bot unlocked
     after <b>{seconds}</b> seconds of waiting
-  request_limit_exceeded: Request limit exceeded (<u>{limit_type}</u>)
-  insufficient_permissions: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji>
-    <b>Insufficient permissions</b>
-  limits_reset: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <b>Limits reset</b>
   processing: ⏳ Processing...
   error_processing: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Error
     processing</b>
@@ -331,50 +231,7 @@ api_protection:
     📋 Top methods (all):
 
     {methods}'
-  stats_empty: 📋 No requests in last {interval}s
-  reset_done: ✅ Statistics, analytics and blocking reset
   suspend: 🥶 Protection suspended for <code>{seconds}</code>s
-  param_set: ✅ Parameter <code>{param}</code> set to <code>{value}</code>
-  param_error: ❌ Invalid parameter or value
-  overload_notify: '⚠️ API limit exceeded!
-
-    <blockquote>⏱ Relevant requests in <b>{interval}</b>s: <b>{total}</b> (threshold
-    <u>{threshold}</u>)</blockquote>
-
-    • Trigger: <code>{trigger}</code>
-
-    • Blocking: <code>{block_seconds}</code>s (attempt #{trigger_count})
-
-    📋 Top methods:
-
-    {methods}'
-  warn_threshold: '🔶 API warning: <i>{percent}%</i> of threshold (<code>{current}/{threshold}</code>
-    in <b>{interval}</b>s)'
-  predict_block: '🔮 Predictive warning: threshold exceed in <code>~{eta}</code>s
-
-    <blockquote>⚡ Acceleration: <u>{accel}</u> req/s²</blockquote>'
-  ignore_usage: '⚙️ Usage: <code>.api_ignore [list|add|remove|clear] [method]</code>'
-  ignore_list: '📋 Ignored methods:
-
-    <code>{methods}</code>'
-  ignore_list_empty: 📋 Ignore list is empty
-  ignore_added: ✅ Method <code>{method}</code> added to ignore list
-  ignore_removed: ✅ Method <code>{method}</code> removed from ignore list
-  ignore_cleared: ✅ Ignore list cleared
-  ignore_not_found: ❌ Method <code>{method}</code> not found in list
-  api_stats: '<tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <b>API Statistics</b>
-
-    <blockquote>⏱ Last <b>{interval}</b>s</blockquote>
-
-    • <u>Total requests</u>: <b>{total_all}</b>
-
-    • <u>Relevant</u>: <b>{total_relevant}</b>
-
-    📋 <b>Top methods (all):</b>
-
-    {methods}'
-  api_stats_empty: <tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <i>No requests
-    in last {interval}s</i>
   api_reset_done: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <b>Statistics,
     analytics and blocking reset</b>
   api_suspend: <tg-emoji emoji-id="5372892693024218813">🥶</tg-emoji> <b>Protection
@@ -403,42 +260,8 @@ api_protection:
     warning</b>: threshold exceeded in <code>~{eta}</code>s
 
     <blockquote>⚡ Acceleration: <u>{accel}</u> req/s²</blockquote>'
-  api_ignore_usage: <tg-emoji emoji-id="5332654441508119011">⚙️</tg-emoji> <b>Usage:</b>
-    <code>.api_ignore [list|add|remove|clear] [method]</code>
-  api_ignore_list: '<tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <b>Ignored
-    methods:</b>
-
-    <code>{methods}</code>'
-  api_ignore_list_empty: <tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <i>Ignored
-    methods list is empty</i>
-  api_ignore_added: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Method <code>{method}</code>
-    added to ignored
-  api_ignore_removed: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Method
-    <code>{method}</code> removed from ignored
-  api_ignore_cleared: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <b>Ignored
-    methods list cleared</b>
-  api_ignore_not_found: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Method
-    <code>{method}</code> not found in list
   "yes": "Yes"
   "no": "No"
-  analyze_report: '<tg-emoji emoji-id="4904936030232117798">🔬</tg-emoji> <b>Deep API Analysis</b>
-
-    <tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <b>Multi-window counters</b>
-    <code>{windows}</code>
-
-    <tg-emoji emoji-id="5373001317042101552">📈</tg-emoji> <b>Anomaly Z-score</b>: <code>{zscore}</code>  <i>(threshold ±{threshold}σ)</i>
-    <tg-emoji emoji-id="5445259009311391329">🔮</tg-emoji> <b>Predicted breach ETA</b>: <code>{eta}</code>
-    <tg-emoji emoji-id="5383140876316669109">⚡</tg-emoji> <b>Rate acceleration</b>: <code>{accel}</code>
-
-    <tg-emoji emoji-id="5368513458469878442">🧬</tg-emoji> <b>Profile similarity</b>: <code>{cosine}</code>
-
-    <tg-emoji emoji-id="5264727218734524899">🔀</tg-emoji> <b>Top method transitions</b>:
-    <code>{transitions}</code>
-
-    <tg-emoji emoji-id="5370872220149099318">🚨</tg-emoji> <b>Anomalous transitions</b>:
-    <code>{anomalous}</code>
-
-    ⏱<b>Next block (backoff)</b>: <code>{backoff}</code>'
   analyze_eta_safe: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <i>Not expected</i>
   analyze_eta_now: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Already exceeded</b>
   analyze_eta_in: <code>~{seconds}</code>s
@@ -461,7 +284,6 @@ api_protection:
   mcub_mode_default: 👾 Default ({mode})
 updates:
   restarting: 'Your <b>{mcub}</b> is restarting...'
-  restart_log: Restarting...
   sig_mismatch: '<tg-emoji emoji-id="5253864872780769235">❗️</tg-emoji> <b>The commit signature does not match, installing this update may harm the host.</b>
   <blockquote>
   <b>Commit:</b> <code>{sha}</code>
@@ -484,37 +306,12 @@ updates:
     successful!</b> {emoji}
 
     Restarting in 2 seconds...'
-  trying_another_method: <tg-emoji emoji-id="5174058394576882777">🔧</tg-emoji> <b>Trying
-    another update method...</b>
-  updating_to_version: <tg-emoji emoji-id="5286434424331775494">📥</tg-emoji> <b>Updating
-    to {version}...</b> {emoji}
-  update_success_with_backup: '<tg-emoji emoji-id="5332654441508119011">⚗️</tg-emoji>
-    <b>Update successful!</b> {emoji}
-
-
-    📦 Backup created
-
-    Restarting...'
-  cant_check_version: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Could
-    not check version</b>
-  cant_get_update: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Could
-    not get update</b>
   error: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Error:</b> <code>{error}</code>
   stopping: <tg-emoji emoji-id="5372892693024218813">🧲</tg-emoji> <b>Your <i>{mcub}</i>
     is stopping...</b> {emoji}
   backup_not_found: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Backup
     not found</b>
-  rolling_back: <tg-emoji emoji-id="5248998218212392977">🔙</tg-emoji> <b>Rolling back
-    to previous version...</b> <i>{emoji}</i>
-  rollback_success: '<tg-emoji emoji-id="5332654441508119011">⚗️</tg-emoji> <b>Rollback
-    completed!</b> {emoji}
-
-
-    Restarting...'
-  rollback_error: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Rollback
-    error:</b> <code>{error}</code>
 man:
-  help_not_command: 'Did you mean '
   module: Module
   description: Description
   version: Version
@@ -535,25 +332,10 @@ man:
     Set inline_bot_token in config'
   no_inline_results: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> No inline results'
   error: Error
-  module_manager: 'Module Manager
-
-
-    Use "man" to browse modules or "man [module]" to search.'
-  search_hint: '🔍 Search Modules
-
-
-    Type "man [name]" to search for modules and commands
-
-    Example: man ping'
-  search_results: Search results
   command: Command
   bot_commands: Bot commands
-  and_more_commands: '... and {count} more commands'
-  not_found_hint: Try another query.
   closed: Closed
   page_error: Error
-  search_error: Search Error
-  search_error_desc: An error occurred
   module_hidden: 👁️🗨️ <b>Module hidden from list.</b>
   module_already_hidden: <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> <b>Module is already hidden.</b>
   module_unhidden: ✅ <b>Module removed from hidden.</b>
@@ -566,8 +348,6 @@ man:
   placeholders_title: Custom placeholders
 
 translations:
-  lang_usage: '❌ Usage: {prefix}lang [ru/en]'
-  lang_available: '❌ Available languages: {langs}'
   lang_changed: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Language changed
     to: {lang}'
   select_language: <tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> Select language
@@ -584,10 +364,6 @@ translations:
 settings:
   prefix_usage: '❌ Usage: {prefix}setprefix [symbol] [id/@username/reply]'
   prefix_one_char: ❌ <b>Prefix must be exactly 1 character</b>
-  prefix_changed: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> <b>Prefix
-    changed to </b><code>{prefix}</code>, <b>to restore, type:</b>
-
-    <pre>{prefix}setprefix {prefix_old}</pre>'
   prefix_target_invalid: ❌ <b>Owner target is invalid</b>
   prefix_owner_changed: ✅ <b>Prefix for</b> <code>{owner_id}</code> <b>changed:</b> <code>{prefix_old}</code> → <code>{prefix}</code>
   alias_usage: '❌ Usage: `{prefix}addalias alias = command`'
@@ -611,36 +387,12 @@ settings:
     <blockquote><code>{prefix}iloadalias</code> to import</blockquote>'
   2fa_enabled: 🔐 Two-factor authentication <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji>
     enabled (inline confirmation)
-  2fa_disabled: 🔐 Two-factor authentication ❌ disabled
-  powersave_enabled: 🔋 enabled
-  powersave_disabled: ⚡ disabled
-  powersave_features: '
-
-    • Logging disabled
-
-    • Healthcheck 3 times less frequent
-
-    • Reduced load'
-  inline_error: '❌ Error: {error}'
-  settings_title: ⚙️ Userbot Settings
-  prefix_reset: <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Prefix reset
-    to <code>.</code>
-  aliases_cleared: <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Aliases cleared
-  api_enabled: <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> enabled
-  api_disabled: <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> disabled
-  mcubinfo_error: '🌩️ <b>error, check logs</b>
-
-    Full Logs: <pre>{e}<pre>'
-  powersave_status: 🔋 Power save mode {status}{features}
-  settings_inline_title: ⚙️ Settings
-  piped_usage: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Usage: {prefix}piped [on/off]'
   piped_on: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Pipeline <b>enabled</b>
 
     <blockquote>Commands will execute sequentially via |</blockquote>'
   piped_off: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Pipeline <b>disabled</b>
 
     <blockquote>Normal mode</blockquote>'
-  settings_inline_description: Userbot settings panel
   btn_reset_prefix: reset prefix
   btn_reset_alias: reset alias
   btn_api_protection: '{status} api protection'
@@ -648,11 +400,6 @@ settings:
   btn_2fa: '{status} 2fa'
   btn_mcubinfo: mcub info
   btn_kernel_version: 'Kernel version: {version}'
-  api_protection_status: API protection {status}
-  2fa_status: 2FA {status}
-  danger_inline_not_set: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Inline bot is not configured
-
-    Confirmation is unavailable'
   btn_confirm: ✅ Confirm
   btn_cancel: ✖ Cancel
   cleardb_confirm: '⚠️ <b>Delete the database?</b>
@@ -673,7 +420,6 @@ settings:
     part of the data will be recreated again.</blockquote>'
   clearcache_done: <tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> Cache cleared
   clearcache_error: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Failed to clear cache: <code>{error}</code>'
-  danger_cancelled: <tg-emoji emoji-id="5453892731094973831">❄️</tg-emoji> Action cancelled
   mcubinfo_html: '<tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> <b>What is a userbot?</b>
 
     <blockquote expandable>This is a program that works through your personal Telegram
@@ -780,7 +526,6 @@ installation:
 loader:
   wait: '{wait} <b>Please wait...</b>'
   reply_to_py: '{warning} <b>Reply to a .py file</b>'
-  not_py_file: '{warning} <b>This is not a .py file</b>'
   system_module_update_attempt: '{confused} <b>Oops, looks like you tried to update
     a system module</b> <code>{module_name}</code>
 
@@ -801,20 +546,14 @@ loader:
   log_downloaded: => File downloaded successfully
   log_file_read: => File read
   log_checking_compatibility: =- Checking module compatibility...
-  log_incompatible: =X Module incompatible (Heroku/Hikka type)
-  log_compatible: => Module compatible
   log_getting_metadata: Getting module metadata...
   log_author: 'Author: {author}'
   log_version: 'Version: {version}'
   log_description: 'Description: {description}'
-  log_checking_deps: =- Checking dependencies...
   log_deps_found: '=> Found dependencies: {deps}'
   installing_deps: '{dependencies} <b>installing dependencies:</b>
 
     <blockquote expandable><code>{deps_list}</code></blockquote>'
-  log_installing_dep: '=- Installing dependency: {dep}'
-  log_dep_installed: => Dependency {dep} installed successfully
-  log_dep_error: '=X Error installing {dep}: {error}'
   log_deps_installer_missing: '=X Dependency installer "{fallback}" is unavailable, using fallback strategy'
   log_removing_old: =- Removing old module commands {module_name}
   log_loading_module: =- Loading module {module_name}...
@@ -831,14 +570,6 @@ loader:
     <blockquote>{emoji_author} Author: {author}</blockquote>
 
     {source_link}'
-  module_loaded_no_cmds: '{success} <b>Module</b> <code>{module_name}</code> <b>loaded!</b>
-    (<code>{version}</code>) {emoji}
-
-    <blockquote expandable>{idea} <b>Description:</b> {description}</blockquote>
-
-    <blockquote>{emoji_author} Author: {author}</blockquote>
-
-    <blockquote>{source_link}</blockquote>'
   placeholders_title: Custom placeholders
   placeholders_block: "\n<blockquote expandable>🧩 <b>{title}:</b>\n<i>{placeholders}</i></blockquote>"
   no_cmd_desc: '{no_cmd} Command has no description'
@@ -954,12 +685,9 @@ loader:
     <b>Install Log:</b>
 
     <pre>{log}</pre>'
-  log_deleting_due_conflict: => Deleting module file due to conflict
-  log_deleting_due_error: => Deleting module file due to error
   um_usage: '{warning} <b>Usage:</b> <code>{prefix}um module_name</code>'
   module_protection_unlm: '{warning} <b>A module </b>"<code>{module}</code>"<b> cannot simply be uploaded as a file</b>'
   module_not_found_um: '{warning} <b>Module {module_name} not found</b>'
-  module_unloaded: '{success} <b>Module {module_name} unloaded</b>'
   um_not_found: '<code>{module_name}</code> - not found'
   um_system_module: '<code>{module_name}</code> - system module'
   um_success_header: '{success} <b>Remove module: {count} unloaded</b>'
@@ -974,7 +702,6 @@ loader:
     <blockquote><code>{prefix}im</code> to install</blockquote>
 
     {source_link}'
-  reload_usage: '{warning} <b>Usage:</b> <code>{prefix}reload module_name</code>'
   reloading: '{reload} <b>Reloading <code>{module_name}</code>...</b>'
   reload_success: '{success} <b>Module {module_name} reloaded!</b> {emoji}
 
@@ -988,12 +715,6 @@ loader:
 
     '
   system_modules: '{shield} <b>System modules:</b>
-
-    '
-  user_modules: '{sparkle} <b>User modules:</b>
-
-    '
-  module_line: '• <b>{name}</b> <i>({count} commands)</i>
 
     '
   addrepo_usage: '{warning} <b>Usage:</b> <code>{prefix}addrepo URL</code>'
@@ -1033,13 +754,11 @@ loader:
     <blockquote>Choose where to {action}</blockquote>'
   dlm_repo_choice_action_install: install it
   dlm_repo_choice_action_send: download it
-  dlm_repo_choice_repo: '{index}. {repo_name}'
   dlm_repo_choice_expired: 🗿 Repository selection expired
   dlm_repo_choice_cancel: Cancel
   dlm_repo_choice_cancelled: Selection cancelled
   btn_back: Back
   btn_next: Next
-  modules_not_mcub: '{warning} Module is not {mcub} type, [Heroku/Hikka]'
   log_hikka_detected: =+ Hikka/Heroku module detected - loading via compat layer
   hikka_no_compat: '{warning} <b>Hikka compat, not found.</b>'
   hikka_disabled: '{warning} <b>Hikka/Heroku modules support is disabled via loader
@@ -1107,15 +826,8 @@ log_bot:
   test_success: ✅ Test message sent
   test_fail: ❌ Failed to send
   test_error: ❌ Test error
-  log_status_on: ✅ enabled
-  log_status_off: ❌ disabled
-  log_not_configured: Not configured
   bot_running: ✅ running
   bot_not_running: ❌ not running
-  errors_sent: ✅ sent
-  errors_not_sent: ❌ not sent
-  log_status_title: Log bot status
-  log_group: Log group
   bot_sending: Sending via bot
   errors: Errors
   startup_via_bot: ✅ Startup message via bot
@@ -1133,7 +845,6 @@ log_bot:
 
     <blockquote><tg-emoji emoji-id="5411225658393134885">🗿</tg-emoji> Auto restart</blockquote>'
   update_error: '❌ Update error: <code>{error}</code>'
-  update_no_log: ⚠️ Log chat not configured, update notifications unavailable
   and_more_commits: '... and {} more commits'
   banner_load: <tg-emoji emoji-id="5326015457155620929">😐</tg-emoji> <b>Load banner...</b>
   version: '<tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> <b>Version Module:</b> <code>{version}</code> (<code>{name}</code>)'
@@ -1155,35 +866,13 @@ userbot_backup:
   restore_error: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Error:'
   chat_id: 'Chat ID:'
   interval: 'Interval:'
-  auto_backup: 'Auto backup:'
-  last_backup: 'Last backup:'
-  total_backups: 'Total backups:'
   commands: 'Commands:'
-  set_interval: Set backup interval
-  enable_disable: Enable/disable auto backup
-  set_chat: Set backup chat manually
   interval_set: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Interval set
     to {hours} hours
   interval_invalid: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Interval
     must be between 1 and 168 hours
-  backup_settings: <tg-emoji emoji-id="5332654441508119011">⚙️</tg-emoji> Backup Settings
-  auto_enabled: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Auto backup
-    enabled
-  auto_disabled: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Auto backup
-    disabled
-  chat_set: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Backup chat set
-    to {chat_id}
-  check_pm: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Check your PM with
-    the bot
   bot_not_available: <tg-emoji emoji-id="5409235172979672859">⚠️</tg-emoji> Bot not
     available. Please start a chat with the bot first.
-  cant_send_pm: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Cannot send
-    PM. Start a chat with the bot first.
-  invalid_chat_id: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Invalid chat
-    ID
-  unknown_command: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Unknown command
-  select_interval: '<tg-emoji emoji-id="5326015457155620929">🧳</tg-emoji> Select backup
-    interval:'
   processing: 🔄 Processing...
   group_created: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Backup group
     created
@@ -1193,7 +882,6 @@ userbot_backup:
   btn_6_hours: 6 hours
   btn_12_hours: 12 hours
   btn_24_hours: 24 hours
-  not_set: Not set
   hours: hours
   enabled: Enabled
   disabled: Disabled
@@ -1201,9 +889,7 @@ userbot_backup:
   error_processing: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Error processing
   encrypted_note: <blockquote><tg-emoji emoji-id="5447644880824181073">🔐</tg-emoji> Encrypted</blockquote>
   wrong_password: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Wrong password or archive corrupted
-  hash_ok: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> SHA256 matches - file intact
   hash_mismatch: <blockquote><tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> SHA256 mismatch - file corrupted!</blockquote>
-  hash_unknown: <tg-emoji emoji-id="5409235172979672859">⚠️</tg-emoji> SHA256 not found in signature
   cloud_ok: '<tg-emoji emoji-id="5359954476607521990">☁️</tg-emoji> {provider}: uploaded successfully'
   cloud_fail: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> {provider}: upload failed'
   cleanup_done: '<tg-emoji emoji-id="5380186498827373381">🗑️</tg-emoji> Old backups removed: {count}'
@@ -1214,8 +900,6 @@ userbot_backup:
     format. Example: 30m, 2h, 90s'
   unknown_arg: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Unknown argument.
     Available: config, db, modules, in <time>, cleanup'
-  low_disk: '<tg-emoji emoji-id="5409235172979672859">⚠️</tg-emoji> Low disk space:
-    need ~{needed}MB, free {free}MB'
   encrypted_restore: '<tg-emoji emoji-id="5447644880824181073">🔐</tg-emoji> Archive
     encrypted. Provide password: <code>{prefix}restore_with &lt;password&gt;</code>'
   restore_with_usage: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Usage:
@@ -1243,7 +927,6 @@ tester:
   logs_not_fount_args: "<b>Available arguments:</b> <code>clear</code>, <code>debug</code>, <code>info</code>, <code>warning</code>, <code>error</code>, <code>critical</code>, <code>all</code>"
   logs_clear: "<b>Cleared kernel logs</b>"
   file_empty: "<b>Is logs empty</b>"
-  logs_level_invalid: "<b>Available levels:</b> <code>debug</code>, <code>info</code>, <code>warning</code>, <code>error</code>, <code>critical</code>, <code>all</code>"
   logs_choose_level: "{paper} <b>Choose log level</b>"
   logs_choose_desc: "Send only selected records from <code>kernel.log</code>."
   logs_level_warning: "{snowflake} <b>Warning</b>
@@ -1259,12 +942,6 @@ tester:
   teaser_cmd_not_found: "❌ <b>Command</b> <code>{cmd}</code> <b>not found</b>"
   teaser_permission_denied: "❌ <b>Permission denied</b> for <code>{cmd}</code>"
 
-  teaser_report_header: "<b>📊 Teaser Report:</b> <code>{cmd}</code>\n\n"
-  teaser_event_log: "<b>📋 Event Calls:</b>\n<blockquote expandable>{log}</blockquote>"
-  teaser_kernel_log: "<b>📝 Kernel Log:</b>\n<blockquote expandable>{log}</blockquote>"
-  teaser_empty_log: "<b>No kernel log entries recorded</b>"
-  teaser_recording_event: "⏺️ Recording event calls..."
-  teaser_recording_kernel: "⏺️ Recording kernel logs..."
   logs_level_caption: '{logs_title} <b>{logs}</b> {mcub}
 
   <blockquote>{pen} <b>{kernel_version}</b> {version}#<a href="{commit_url}">{commit_sha}</a>
@@ -1318,111 +995,30 @@ security_chats:
   view_auto: automatic
   not_owner: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Only the owner can use this command.'
   usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trust</code> / <code>.untrust</code> (reply, @username or ID)'
-  sec_user_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User added to trusted list.</b>'
-  trust_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User added to trusted list.</b>'
-  sec_user_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User removed from trusted list.</b>'
-  trust_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User removed from trusted list.</b>'
   sec_user_already: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> <i>User is already trusted.</i>'
-  trust_already: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> <i>User is already trusted.</i>'
   sec_user_not_in_list: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> User is not in trusted list.'
-  trust_not_in_list: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> User is not in trusted list.'
-  sec_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Trusted list is empty.'
-  trustlist_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Trusted list is empty.'
-  sec_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Trusted users:</b>'
-  trustlist_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Trusted users:</b>'
-  ownerprefix_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.ownerprefix</code> [id/@username] or reply'
-  ownerprefix_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Owners and prefixes:</b>'
-  ownerprefix_list_item: '• {user} (<code>{user_id}</code>) - <code>{prefix}</code> <em>({source})</em>'
-  ownerprefix_one: '🔎 <b>Owner prefix:</b> {user} (<code>{user_id}</code>)\n• <b>Prefix:</b> <code>{prefix}</code>\n• <b>Source:</b> <em>{source}</em>'
-  ownerprefix_source_personal: personal
-  ownerprefix_source_fallback: admin fallback
   btn_cancel: Cancel
-  nonick_step_title: '<tg-emoji emoji-id="5332723564711804828">✨</tg-emoji> <b>Enable NoNick for {name}?</b>'
-  nonick_step_desc: |-
-                    With <b>NoNick</b> enabled, the user will be able to execute commands simply like <code>{prefix}command</code>.
-                    Without it you need to write <code>{prefix}command@{alias}</code>.
-  nonick_step_desc_no_alias: |-
-                             With <b>NoNick</b> enabled the user can run commands without any suffix.
-                             Without it they must include the owner's <code>@username</code> suffix.
   btn_nonick_yes: Enable NoNick
   btn_nonick_no: No NoNick
-  nonick_toggled_on: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> NoNick <b>enabled</b> for {name}.'
-  nonick_toggled_off: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> NoNick <b>disabled</b> for {name}.'
-  nonick_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No trusted users with NoNick.'
-  nonick_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Trusted users with NoNick:</b>'
-  nonick_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.nonickuser</code> (reply, @username or ID)'
-  watchers_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Active watchers:</b>'
-  watchers_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No active watchers.'
-  watchers_debug_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Watchers debug:</b>'
-  watchers_debug_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No watchers matched.'
-  watcher_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.watcher module watcher</code>'
-  watcher_disabled: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Watcher disabled:</b> <code>{module}.{watcher}</code>'
-  watcher_enabled: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Watcher enabled:</b> <code>{module}.{watcher}</code>'
-  watcher_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Watcher not found: <code>{module}.{watcher}</code>'
   sec_access_usage: '<blockquote><tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.sec</code> (reply or @username or ID)</blockquote>'
-  trustaccess_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.trustaccess</code> (reply or @username or ID)'
   sec_access_footer: "<em>If access is off, the bot will simply ignore the corresponding commands.</em>"
-  trustaccess_footer: "<em>If access is off, the bot will simply ignore the corresponding commands.</em>"
   sec_access_title: '<tg-emoji emoji-id="5258476306152038031">🔒</tg-emoji> <b>Owner access for {user}</b>'
-  trustaccess_title: "🔐 <b>Owner access for {user}</b>"
   btn_close: 🙈 Close this menu
   btn_allow_all: Allow all
   btn_deny_all: Deny all
   access_allowed: allowed
   access_denied: denied
   access_allowed_group: allowed (group)
-  sec_cmd_usage: |-
-    <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Manage per-command access for trusted users</b>
-    <blockquote><code>.trustcmd @username +py</code> - allow command py
-    <code>.trustcmd @username -py</code> - deny command py
-    <code>.trustcmd @username list</code> - show all command permissions</blockquote>
-    <i>Requires user to be in trusted list</i>
-  trustcmd_usage: |-
-                  <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Manage per-command access for trusted users</b>
-
-                  <code>.trustcmd @username +py</code> - allow command py
-                  <code>.trustcmd @username -py</code> - deny command py
-                  <code>.trustcmd @username list</code> - show all command permissions
-
-                  <i>Requires user to be in trusted list</i>
-  sec_cmd_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access to <code>{cmd}</code> <b>granted</b> for {user}.'
-  trustcmd_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access to <code>{cmd}</code> <b>granted</b> for {user}.'
-  sec_cmd_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access to <code>{cmd}</code> <b>revoked</b> for {user}.'
-  trustcmd_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Access to <code>{cmd}</code> <b>revoked</b> for {user}.'
-  sec_cmd_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Command <code>{cmd}</code> not found.'
-  trustcmd_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Command <code>{cmd}</code> not found.'
-  sec_cmd_list_title: "🔐 <b>Command access for {user}:</b>"
-  trustcmd_list_title: "🔐 <b>Command access for {user}:</b>"
-  sec_cmd_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No specific command permissions set.'
-  trustcmd_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No specific command permissions set.'
   percmd_title: "🔐 <b>Commands for {user}</b>"
   percmd_back: "← Back"
   btn_cmds: "📋 Commands"
   btn_inline_cmds: "📋 Inline cmds"
   inlinecmd_title: "📋 <b>Inline commands for {user}</b>"
   inlinecmd_empty: "No inline commands"
-  inlinesec_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.inlinesec</code> (reply, @username or ID) [inline_command]'
-  inlinesec_not_found: 'Inline command <code>{cmd}</code> not found.'
-  inlinesec_allowed: '✅ <code>{cmd}</code> allowed for {user}'
-  inlinesec_denied: '🚫 <code>{cmd}</code> denied for {user}'
-  sec_time_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Add user for a limited time?</b>'
-  trust_time_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Add user for a limited time?</b>'
-  sec_time_desc: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> User will be removed from trusted after {time}.'
-  trust_time_desc: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> User will be removed from trusted after {time}.'
   btn_1h: 1 hour
   btn_24h: 24 hours
   btn_7d: 7 days
   btn_permanent: Permanent
-  sec_added_timed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User added to trusted list for {time}.</b>'
-  trust_added_timed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>User added to trusted list for {time}.</b>'
-  sec_expired: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Trust for <b>{user}</b> has expired.'
-  trust_expired: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Trust for <b>{user}</b> has expired.'
-  sec_timed_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Temporary trusted users:</b>'
-  timed_trusted_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Temporary trusted users:</b>'
-  sec_timed_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No temporary trusted users.'
-  timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No temporary trusted users.'
-  sec_expiring: " (expires in {time})"
-  trust_expiring: " (expires in {time})"
   tsec_usage: "<code>.tsec [all|ID|@username] (inline:whisper|button:callback) [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
   utsec_usage: "Usage: <code>.utsec [all|ID|@username|reply] (inline:whisper|button:callback) [--block] [--chat|--pm]</code>"
   utsec_removed: "Removed <code>{target}</code> from <code>{recipient}</code> ({count} matches)."
@@ -1448,13 +1044,6 @@ security_chats:
   sgroup_user_not_in_group: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> User is not in this group.'
   sgroup_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Access groups:</b>'
   sgroup_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> No access groups.'
-  sgroup_info_users_empty: No users
-  sgroup_info_access_empty: No specific access
-  sgroup_menu_title: "<b>Manage group: {name}</b>"
-  sgroup_btn_add_user: Add User
-  sgroup_btn_remove_user: Remove User
-  sgroup_btn_access: Access
-  sgroup_btn_delete: Delete Group
   sgroup_confirm_delete: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Delete group <b>{name}</b>?'
   btn_confirm_delete: Delete
   btn_confirm: '✅ Confirm'
@@ -1476,12 +1065,6 @@ security_chats:
   usage_sadmin: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.addadmin</code> (reply, @username or ID)'
   usage_unsadmin: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Usage: <code>.unadmin</code> (reply, @username or ID)'
   user_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Failed to resolve user.'
-  sec_panel_desc: '<i>All permissions are checked by kernel in real time.</i>'
-  sec_panel_root: '👑 <b>Root Owner:</b> <code>{owner}</code>'
-  sec_panel_sudo_count: '⚡ <b>SUDO Users:</b> {count}'
-  sec_panel_admin_count: '🛡 <b>ADMIN Users:</b> {count}'
-  sec_panel_groups_count: '👥 <b>Custom Groups:</b> {count}'
-  sec_panel_everyone_count: '🌐 <b>Global Rules (everyone):</b> {count}'
 access_categories:
   modules:
     label: Modules
@@ -1557,13 +1140,8 @@ config:
   reset_success: ♻️ Reset to default
   changed_to: "✅ Changed to {value}"
   error: "❌ Error: {error}"
-  cfg_usage: "{gear} <b>Config</b>: Use inline or <code>.cfg [key]</code> or <code>.cfg [now/hide/unhide] [key]</code>"
-  hidden_key: "{briefcase} <b>Hidden</b>: <code>{key}</code>"
   key_not_found: "{ballot} <b>Not found</b>: <code>{key}</code>"
-  system_key: "{paperclip} <b>System key</b>"
-  visible_key: "{book} <b>Visible</b>: <code>{key}</code>"
   fcfg_usage: "{gear} <code>.fcfg [set/del/add/dict/list] -m [modules]</code>"
-  specify_module: "{cross} Specify module name after -m"
   not_enough_args: "{cross} Not enough arguments"
   protected_key: "{cross} <b>Protected</b>"
   set_success: "{check} <b>Set</b> <code>{key}</code> = <code>{value}</code>"
@@ -1573,7 +1151,6 @@ config:
   not_found_in_module: "{cross} Not found in module config"
   key_exists: "{cross} Exists"
   add_success: "{check} <b>Added</b> <code>{key}</code>"
-  add_module_success: "{check} <b>Added</b> module <code>{module}</code> key <code>{key}</code>"
   not_dict: "{cross} Key is not a dict"
   dict_success: "{check} <b>Dict</b> <code>{key}[{subkey}]</code> updated"
   dict_module_success: "{check} <b>Dict</b> module <code>{module}</code> key <code>{key}[{subkey}]</code> updated"
@@ -1602,9 +1179,6 @@ config:
   btn_dict_del: "🗑️ Remove dict key"
   btn_dict_set: "✏️ Edit dict value"
   fcfg_inline_usage: "Usage: fcfg set <key_id> <value> | fcfg list/dict <add/del/set> <key_id> [value] | fcfg module <module> ..."
-  fcfg_inline_only_set: "❌ Only set action is supported in inline mode"
-  fcfg_inline_no_module: "❌ Invalid module/key combination"
-  fcfg_inline_success: "✅ Key {key} changed to {value}"
   fcfg_inline_id_not_found: "❌ Key ID not found or expired"
   fcfg_inline_protected: "❌ This key is protected"
   fcfg_confirm_title: "✅ Confirm Value"
@@ -1623,8 +1197,4 @@ config:
   dict_add_confirm: "🔑 Add key: {key} = {value}"
   dict_remove_confirm: "🗑️ Remove key: {key}"
   dict_set_confirm: "✏️ Set key {key}: {old} → {new}"
-  operation_success: "✅ Operation successful"
-  operation_failed: "❌ Operation failed: {error}"
   btn_close: "❌ Close"
-  kernel_config_title_short: Kernel Config - {page}
-  modules_config_title_short: Modules Config - {page}

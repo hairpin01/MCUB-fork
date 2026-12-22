@@ -79,28 +79,15 @@ core_inline:
   invalid_request: Невірний запит
   no_similar_errors: Немає схожих помилок
   similar_errors: Схожі помилки
-  similar_count: count
   invalid_format: Невірний формат даних
-  error_muted: error_type
   muted_for_hour: '{error_type} ({source}) заглушено на 1г'
-  confirm_yes: Підтверджено
-  command_confirmed: Команду підтверджено
   executing: Виконую
-  confirm_no: Скасовано
-  command_cancelled: Команду скасовано
-  command_not_found: Команду не знайдено
-  command_not_found_or_executed: Команду не знайдено або вже виконано
-  nothing_to_cancel: Нічого скасовувати
-  data_error: Помилка даних
   catalog_not_loaded: Каталог не завантажено
   catalog_title: Каталог модулів
   page: Стор
   no_description: Опис відсутній
   author: Автор
   commands: Команди
-  use_dlm: Використовуйте
-  nav_back: Назад
-  nav_forward: Вперед
 terminal:
   shell: 'Оболонка:'
   empty: порожньо
@@ -109,10 +96,8 @@ terminal:
   executing: виконується...
   launch_error: 'Помилка запуску:'
   already_completed: Команду вже завершено
-  running_time: 'виконується:'
   seconds: сек.
   exit_code: 'код виходу:'
-  completed_in: виконано за
   command_stopped: Команду зупинено
   stop_error: 'Помилка зупинки:'
   no_running_commands: Немає команд, що виконуються
@@ -123,23 +108,6 @@ terminal:
   input_button: stdin
   stop_button: вихід
   next_command_button: наст. команда
-  config_filter_proxychains: Прибирати рядки [proxychains] з виводу (stdout/stderr)
-  config_custom_shell: Шлях до кастомної оболонки (використовується при shell=custom)
-  config_args: "Аргументи оболонки (за замовчуванням: -c)"
-  config_filter_ansi: "Прибирати ANSI ескейп-коди з виводу"
-  config_filter_pattern: "Кастомний regex: видаляти рядки, позначені паттерном"
-  config_strip_trailing_whitespace: "Видаляти кінцеві пробіли в кожному рядку"
-  config_max_lines: "Обрізати вивід до останніх N рядків (0 = обмеження по байтах)"
-  config_tail_lines: "Показувати тільки останні N рядків (0 = вимк)"
-  config_timeout: "Автоматично вбити процес через N сек (0 = вимк)"
-  config_cwd: "Робоча директорія (порожньо = cwd бота)"
-  config_env_extra: "Доп. змінні: KEY=VAL (через пробіл)"
-  config_stdin_eof: "Закривати stdin одразу після запуску"
-  config_show_stderr_inline: "Вбудовувати stderr у stdout"
-  config_show_pid: "Показувати PID процесу у футері"
-  config_compact_mode: "Приховувати футер під час виконання, показувати після завершення"
-  config_min_edit_interval: "Мінімальний інтервал між редагуваннями (сек)"
-  config_edit_on_newline_only: "Редагувати тільки при появі нового рядка"
   config_update_interval: Інтервал оновлення виводу термінала (сек., 1-30). Оновлення також відбувається при появі нових даних.
 command:
   hello: <tg-emoji emoji-id="6012620675829734836">❤️</tg-emoji> Привіт! Я бот від MCUB-fork
@@ -153,10 +121,8 @@ command:
   name: 'Ім''я:'
   prefix: 'Префікс:'
   kernel_version: 'Версія ядра:'
-  profile_error: <tg-emoji emoji-id="6010399722471168034">❔</tg-emoji> Не вдалося отримати інформацію про профіль.
   goodbye: <tg-emoji emoji-id="6012610604131424315">🥺</tg-emoji> До побачення!
   bot_removed: Бота видалено з чату
-  delete_error: Не вдалося видалити бота з чату.
   hello_installed: <tg-emoji emoji-id="6012620675829734836">❤️</tg-emoji> Привіт, MCUC встановлено!
   main_commands: 'Основні команди:'
   new_prefix: новий префікс
@@ -170,15 +136,12 @@ command:
   remove: 'Видалити:'
   list_modules: 'Список репо:'
   choose_language: <tg-emoji emoji-id="6010399722471168034">❔</tg-emoji> Оберіть мову
-  setup_completed: <tg-emoji emoji-id="6012423240478103267">🥰</tg-emoji> Налаштування завершено!
   start_init_error: 'Помилка start_init:'
   backup_setup: Налаштування авто-бекапу
   backup_enable: <tg-emoji emoji-id="6012610604131424315">🥺</tg-emoji> Увімкнути авто-бекап?
   backup_interval: 'Оберіть інтервал:'
   backup_created: Групу MCUB-backup створено!
   backup_skip: Пропустити
-  backup_yes: Так
-  backup_no: Ні
   backup_enabled: <tg-emoji emoji-id="6012423240478103267">🥰</tg-emoji> Авто-бекап увімкнено
   backup_disabled: Авто-бекап вимкнено
   backup_not_found: Модуль backup не знайдено
@@ -186,7 +149,6 @@ eval:
   code: Код
   result: Результат
   result_file: Результат надіслано файлом
-  result_in_message: Результат у повідомленні
   executed_in: Виконано за
   ms: мс
   usage_js: .js <код> - виконати JavaScript (Node.js) код
@@ -201,7 +163,6 @@ eval:
   result_header_error: 'Помилка:'
   result_header_stdout: 'Вивід print():'
   result_header_return: 'Програма повернула:'
-  result_header_executed: 'Виконано:'
   result_header_output: 'Результат:'
   result_header_empty: 'Порожній результат'
 kernel:
@@ -210,7 +171,6 @@ kernel:
   loaded: Твій <b>{mcub}</b> повністю завантажився!
   errors: Твій <b>{mcub}</b> <b>завантажився з помилками</b> :(
   modules_not_loaded: 'Модулі, які не завантажились:'
-  rpc_error: <b>RPC Помилка:</b> <code>{error}</code>
   call_failed: <b>Виклик <code>{cmd}</code> не виконано через помилку RPC:</b> <code>{rpc_msg}</code>
   call_failed_traceback: '<b>Виклик:<code> {cmd} </code>провалився!</b>
 
@@ -218,7 +178,6 @@ kernel:
 
     <pre>{traceback}</pre>'
   could_not_edit: 'Не вдалося відредагувати повідомлення про помилку RPC: {error}'
-  full_log: <b><i>Повні логи:</i></b>
   warning_not_allowed_inline: Інлайн-форми заборонені в цьому чаті.
   open_inline_form_error: '<i><b>Не вдалося відкрити інлайн форму</b></i>
 
@@ -229,7 +188,6 @@ tr:
   no_args: No args
   specify_text: Вкажіть текст для перекладу або дайте відповідь на повідомлення
   no_text: Не вказано текст для перекладу
-  translation_error: Помилка перекладу
   network_error: 'Помилка мережі:'
   translation_failed: Не вдалося отримати переклад
   request_timeout: Таймаут запиту
@@ -242,12 +200,8 @@ api_protection:
   are_you_sure: Ви впевнені?
   true: захист <b>увімкнено</b>
   false: захист <b>вимкнено</b>
-  too_many_requests: <i>Забагато запитів</i>
   bot_stopped: <tg-emoji emoji-id="5431895003821513760">❄️</tg-emoji> Бота зупинено на <b>{seconds}</b> секунд
   bot_unlocked: <tg-emoji emoji-id="5431895003821513760">❄️</tg-emoji> Бота розблоковано після <b>{seconds}</b> секунд очікування
-  request_limit_exceeded: <b>Перевищено ліміт запитів</b> (<u>{limit_type}</u>)
-  insufficient_permissions: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Недостатньо прав</b>
-  limits_reset: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <b>Ліміти скинуто</b>
   processing: ⏳ Обробка...
   error_processing: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Помилка обробки</b>
   stats: '📋 <b>Статистика API</b>
@@ -261,47 +215,7 @@ api_protection:
     📋 <b>Топ методів (усі):</b>
 
     {methods}'
-  stats_empty: 📋 <i>Немає запитів за останні {interval}с</i>
-  reset_done: ✅ <b>Статистику, аналітику та блокування скинуто</b>
   suspend: 🥶 <b>Захист призупинено</b> на <code>{seconds}</code>с
-  param_set: ✅ Параметр <code>{param}</code> встановлено в <code>{value}</code>
-  param_error: ❌ <b>Невірний параметр або значення</b>
-  overload_notify: '⚠️ <b>Перевищено ліміт API!</b>
-
-    <blockquote>⏱ Враховуваних запитів за <b>{interval}</b>с: <b>{total}</b> (поріг <u>{threshold}</u>)</blockquote>
-
-    • <b>Тригер</b>: <code>{trigger}</code>
-
-    • <b>Блокування</b>: <code>{block_seconds}</code>с (спроба #{trigger_count})
-
-    📋 <b>Топ методів:</b>
-
-    {methods}'
-  warn_threshold: '🔶 <b>Попередження API</b>: <i>{percent}%</i> від порогу (<code>{current}/{threshold}</code> за <b>{interval}</b>с)'
-  predict_block: '🔮 <b>Прогностичне попередження</b>: перевищення порогу через <code>~{eta}</code>с
-
-    <blockquote>⚡ Прискорення: <u>{accel}</u> req/s²</blockquote>'
-  ignore_usage: ⚙️ <b>Використання:</b> <code>.api_ignore [list|add|remove|clear] [method]</code>
-  ignore_list: '📋 <b>Ігноровані методи:</b>
-
-    <code>{methods}</code>'
-  ignore_list_empty: 📋 <i>Список ігнорованих методів порожній</i>
-  ignore_added: ✅ Метод <code>{method}</code> додано до ігнорованих
-  ignore_removed: ✅ Метод <code>{method}</code> видалено з ігнорованих
-  ignore_cleared: ✅ <b>Список ігнорованих методів очищено</b>
-  ignore_not_found: ❌ Метод <code>{method}</code> не знайдено у списку
-  api_stats: '<tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <b>Статистика API</b>
-
-    <blockquote>⏱ За останні <b>{interval}</b>с</blockquote>
-
-    • <u>Всього запитів</u>: <b>{total_all}</b>
-
-    • <u>Враховуваних</u>: <b>{total_relevant}</b>
-
-    📋 <b>Топ методів (усі):</b>
-
-    {methods}'
-  api_stats_empty: <tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <i>Немає запитів за останні {interval}с</i>
   api_reset_done: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <b>Статистику, аналітику та блокування скинуто</b>
   api_suspend: <tg-emoji emoji-id="5372892693024218813">🥶</tg-emoji> <b>Захист призупинено</b> на <code>{seconds}</code>с
   api_param_set: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Параметр <code>{param}</code> встановлено в <code>{value}</code>
@@ -321,30 +235,8 @@ api_protection:
   api_predict_block: '<tg-emoji emoji-id="5445259009311391329">🔮</tg-emoji> <b>Прогностичне попередження</b>: перевищення порогу через <code>~{eta}</code>с
 
     <blockquote>⚡ Прискорення: <u>{accel}</u> req/s²</blockquote>'
-  api_ignore_usage: <tg-emoji emoji-id="5332654441508119011">⚙️</tg-emoji> <b>Використання:</b> <code>.api_ignore [list|add|remove|clear] [method]</code>
-  api_ignore_list: '<tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <b>Ігноровані методи:</b>
-
-    <code>{methods}</code>'
-  api_ignore_list_empty: <tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <i>Список ігнорованих методів порожній</i>
-  api_ignore_added: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Метод <code>{method}</code> додано до ігнорованих
-  api_ignore_removed: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Метод <code>{method}</code> видалено з ігнорованих
-  api_ignore_cleared: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <b>Список ігнорованих методів очищено</b>
-  api_ignore_not_found: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Метод <code>{method}</code> не знайдено у списку
   yes: "Так"
   no: "Ні"
-  analyze_report: '<tg-emoji emoji-id="4904936030232117798">🔬</tg-emoji> <b>Глибокий аналіз API</b>
-
-    <tg-emoji emoji-id="5431736674147114227">📋</tg-emoji> <b>Багаторівневі вікна</b> <code>{windows}</code>
-
-    <tg-emoji emoji-id="5373001317042101552">📈</tg-emoji> <b>Z-score аномалії</b>: <code>{zscore}</code>  <i>(поріг ±{threshold}σ)</i> <tg-emoji emoji-id="5445259009311391329">🔮</tg-emoji> <b>Прогноз до перевищення</b>: <code>{eta}</code> <tg-emoji emoji-id="5383140876316669109">⚡</tg-emoji> <b>Прискорення</b>: <code>{accel}</code>
-
-    <tg-emoji emoji-id="5368513458469878442">🧬</tg-emoji> <b>Схожість з профілем</b>: <code>{cosine}</code>
-
-    <tg-emoji emoji-id="5264727218734524899">🔀</tg-emoji> <b>Топ переходів методів</b>: <code>{transitions}</code>
-
-    <tg-emoji emoji-id="5370872220149099318">🚨</tg-emoji> <b>Аномальні переходи</b>: <code>{anomalous}</code>
-
-    <tg-emoji emoji-id="5422742359930356292">⏱</tg-emoji> <b>Наступне блокування (backoff)</b>: <code>{backoff}</code>'
   analyze_eta_safe: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> <i>Не очікується</i>
   analyze_eta_now: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Вже перевищено</b>
   analyze_eta_in: <code>~{seconds}</code>с
@@ -363,7 +255,6 @@ api_protection:
   mcub_mode_default: 👾 За замовчуванням ({mode})
 updates:
   restarting: Твій <b>{mcub}</b> перезавантажується...
-  restart_log: Перезавантаження...
   sig_mismatch: '<tg-emoji emoji-id="5253864872780769235">❗️</tg-emoji> <b>Підпис коміту не збігається, встановлення цього оновлення може зашкодити хосту.</b>
 
 
@@ -386,27 +277,10 @@ updates:
   update_success: '<tg-emoji emoji-id="5332654441508119011">⚗️</tg-emoji> <b>Оновлення успішне!</b> {emoji}
 
     Перезавантаження через 2 секунди...'
-  trying_another_method: <tg-emoji emoji-id="5174058394576882777">🔧</tg-emoji> <b>Пробую інший метод оновлення...</b>
-  updating_to_version: <tg-emoji emoji-id="5286434424331775494">📥</tg-emoji> <b>Оновлюю до {version}...</b> {emoji}
-  update_success_with_backup: '<tg-emoji emoji-id="5332654441508119011">⚗️</tg-emoji> <b>Оновлення успішне!</b> {emoji}
-
-
-    📦 Бекап створено
-
-    Перезавантаження...'
-  cant_check_version: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Не вдалося перевірити версію</b>
-  cant_get_update: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Не вдалося отримати оновлення</b>
   error: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Помилка:</b> <code>{error}</code>
   stopping: <tg-emoji emoji-id="5372892693024218813">🧲</tg-emoji> <b>Твій <i>{mcub}</i> зупиняється...</b> {emoji}
   backup_not_found: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Бекап не знайдено</b>
-  rolling_back: <tg-emoji emoji-id="5248998218212392977">🔙</tg-emoji> <b>Відкочую до попередньої версії...</b> <i>{emoji}</i>
-  rollback_success: '<tg-emoji emoji-id="5332654441508119011">⚗️</tg-emoji> <b>Відкат завершено!</b> {emoji}
-
-
-    Перезавантаження...'
-  rollback_error: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Помилка відкату:</b> <code>{error}</code>
 man:
-  help_not_command: 'Можливо, ви мали на увазі '
   module: Модуль
   description: Опис
   version: Версія
@@ -427,25 +301,10 @@ man:
     Встановіть inline_bot_token у config'
   no_inline_results: ❌ Немає inline результатів
   error: Помилка
-  module_manager: 'Менеджер модулів
-
-
-    Використовуйте "man" для перегляду модулів або "man [модуль]" для пошуку.'
-  search_hint: '🔍 Пошук модулів
-
-
-    Напишіть "man [назва]" для пошуку модулів та команд
-
-    Приклад: man ping'
-  search_results: Результати пошуку
   command: Command
   bot_commands: Бот-команди
-  and_more_commands: '... і ще {count} команд'
-  not_found_hint: Спробуйте інший запит.
   closed: Closed
   page_error: Error
-  search_error: Search Error
-  search_error_desc: An error occurred
   module_hidden: 👁️🗨️ <b>Модуль приховано зі списку.</b>
   module_already_hidden: <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Модуль вже прихований.
   module_unhidden: ✅ <b>Модуль прибрано з прихованих.</b>
@@ -457,8 +316,6 @@ man:
   placeholders_title: Кастомні плейсхолдери
 
 translations:
-  lang_usage: '❌ Використання: {prefix}lang [ru/en/uk]'
-  lang_available: '❌ Доступні мови: {langs}'
   lang_changed: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Мову змінено на: {lang}'
   select_language: <tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> Select language
   reloadlang_done: 'Мовні пакети перезавантажено з диску'
@@ -474,9 +331,6 @@ translations:
 settings:
   prefix_usage: '❌ Використання: {prefix}setprefix [символ] [id/@username/reply]'
   prefix_one_char: <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> <b>Префікс має бути рівно 1 символом</b>
-  prefix_changed: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji><b> Префікс змінено на </b><code>{prefix}</code>, <b>щоб повернути, напишіть:</b>
-
-    <pre>{prefix}setprefix {prefix_old}</pre>'
   prefix_target_invalid: ❌ <b>Невірно вказано ціль (власника)</b>
   prefix_owner_changed: ✅ <b>Префікс для</b> <code>{owner_id}</code> <b>змінено:</b> <code>{prefix_old}</code> → <code>{prefix}</code>
   alias_usage: '❌ Використання: `{prefix}addalias аліас = команда`'
@@ -496,36 +350,12 @@ settings:
 
     <blockquote><code>{prefix}iloadalias</code> для імпорту</blockquote>'
   2fa_enabled: 🔐 Двофакторна аутентифікація <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> увімкнена (інлайн-підтвердження)
-  2fa_disabled: 🔐 Двофакторна аутентифікація ❌ вимкнена
-  powersave_enabled: 🔋 увімкнено
-  powersave_disabled: ⚡ вимкнено
-  powersave_features: '
-
-    • Логування вимкнено
-
-    • Healthcheck рідше в 3 рази
-
-    • Знижено навантаження'
-  inline_bot_not_set: '❌ Inline бот не налаштовано
-
-    Встановіть inline_bot_token у конфізі'
-  inline_no_results: ❌ Немає результатів inline
-  inline_error: '❌ Помилка: {error}'
-  prefix_reset: <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Префікс скинуто на `.`
-  aliases_cleared: <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Аліаси очищено
-  api_enabled: <tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> увімкнено
-  api_disabled: ❌ вимкнено
-  mcubinfo_error: '🌩️ <b>error, check logs</b>
-
-    Full Logs: <pre>{e}<pre>'
-  powersave_status: 🔋 Power save mode {status}{features}
   piped_on: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Pipeline <b>увімкнено</b>
 
     <blockquote>Команди виконуватимуться послідовно через |</blockquote>'
   piped_off: '<tg-emoji emoji-id="5902002809573740949">✅</tg-emoji> Pipeline <b>вимкнено</b>
 
     <blockquote>Звичайний режим роботи</blockquote>'
-  settings_inline_description: Userbot settings panel
   btn_reset_prefix: reset prefix
   btn_reset_alias: reset alias
   btn_api_protection: '{status} api protection'
@@ -533,11 +363,6 @@ settings:
   btn_2fa: '{status} 2fa'
   btn_mcubinfo: mcub info
   btn_kernel_version: 'Kernel version: {version}'
-  api_protection_status: API protection {status}
-  2fa_status: 2FA {status}
-  danger_inline_not_set: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Inline bot is not configured
-
-    Confirmation is unavailable'
   btn_confirm: ✅ Confirm
   btn_cancel: ✖ Cancel
   cleardb_confirm: '<tg-emoji emoji-id="5411225658393134885">🗿</tg-emoji> <b>Видалити базу даних?</b>
@@ -557,7 +382,6 @@ settings:
     <blockquote>Ядро та модулі можуть зберігати деякі дані у кеші. Після очищення частина даних буде відтворена знову.</blockquote>'
   clearcache_done: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Кеш очищено
   clearcache_error: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Не вдалося очистити кеш: <code>{error}</code>'
-  danger_cancelled: <tg-emoji emoji-id="5453892731094973831">❄️</tg-emoji> Дію скасовано
   mcubinfo_html: '<tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> <b>Що таке юзербот?</b>
 
     <blockquote expandable>Це програма, яка працює через ваш особистий акаунт Telegram, використовуючи клієнтський API. На відміну від звичайних ботів (<code>Bot API</code>), юзербот має доступ до всіх функцій звичайного користувача — може надсилати повідомлення, управляти групами, автоматизувати дії та багато іншого.</blockquote>
@@ -581,9 +405,6 @@ settings:
     <tg-emoji emoji-id="5229113891081956317">➖</tg-emoji> <b>Відповідальність на користувачі</b> — за дії юзербота, що порушують правила Telegram, відповідає власник акаунту
 
     <tg-emoji emoji-id="5229113891081956317">➖</tg-emoji> <b>Ризик для основного акаунту</b> — рекомендується використовувати окремий акаунт для юзербота</blockquote>'
-  settings_title: '⚙️ Налаштування юзербота'
-  settings_inline_title: '⚙️ Налаштування'
-  piped_usage: '<tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Використання: {prefix}piped [on/off]'
 
 installation:
   choose: |-
@@ -659,7 +480,6 @@ installation:
 loader:
   wait: '{wait} <b>Будь ласка, зачекайте...</b>'
   reply_to_py: '{warning} <b>Дайте відповідь на .py файл</b>'
-  not_py_file: '{warning} <b>Це не .py файл</b>'
   system_module_update_attempt: '{confused} <b>Ой, здається ти спробував оновити системний модуль</b> <code>{module_name}</code>
 
     <blockquote><i>{blocked} На жаль, не можна оновлювати системні модулі за допомогою <code>loader''а</code></i></blockquote>'
@@ -676,20 +496,14 @@ loader:
   log_downloaded: => Файл успішно завантажено
   log_file_read: => Файл прочитано
   log_checking_compatibility: =- Перевіряю сумісність модуля...
-  log_incompatible: =X Модуль несумісний (Heroku/Hikka тип)
-  log_compatible: => Модуль сумісний
   log_getting_metadata: Отримую метадані модуля...
   log_author: 'Автор: {author}'
   log_version: 'Версія: {version}'
   log_description: 'Опис: {description}'
-  log_checking_deps: =- Перевіряю залежності...
   log_deps_found: '=> Знайдено залежності: {deps}'
   installing_deps: '{dependencies} <b>встановлюю залежності:</b>
 
     <blockquote expandable><code>{deps_list}</code></blockquote>'
-  log_installing_dep: '=- Встановлюю залежність: {dep}'
-  log_dep_installed: => Залежність {dep} встановлено успішно
-  log_dep_error: '=X Помилка встановлення {dep}: {error}'
   log_deps_installer_missing: '=X Встановлювач залежностей "{fallback}" недоступний, використовую запасний спосіб'
   log_removing_old: =- Видаляю старі команди модуля {module_name}
   log_loading_module: =- Завантажую модуль {module_name}...
@@ -701,13 +515,6 @@ loader:
     <blockquote expandable>{idea} <b>Опис:</b> {description}</blockquote>
 
     <blockquote expandable>{commands_list}</blockquote>
-
-    <blockquote>{emoji_author} Автор: {author}</blockquote>
-
-    {source_link}'
-  module_loaded_no_cmds: '{success} <b>Модуль</b> <code>{module_name}</code> <b>завантажено!</b> (<code>{version}</code>) {emoji}
-
-    <blockquote expandable>{idea} <b>Опис:</b> {description}</blockquote>
 
     <blockquote>{emoji_author} Автор: {author}</blockquote>
 
@@ -822,12 +629,9 @@ loader:
     <b>Лог встановлення:</b>
 
     <pre>{log}</pre>'
-  log_deleting_due_conflict: => Видаляю файл модуля через конфлікт
-  log_deleting_due_error: => Видаляю файл модуля через помилку
   um_usage: '{warning} <b>Використання:</b> <code>{prefix}um назва_модуля</code>'
   module_protection_unlm: '{warning} <b>Цей модуль </b>"<code>{module}</code>"<b> не можна просто завантажити як файл </b>'
   module_not_found_um: '{warning} <b>Модуль {module_name} не знайдено</b>'
-  module_unloaded: '{success} <b>Модуль {module_name} видалено</b>'
   um_not_found: '<code>{module_name}</code> - не знайдено'
   um_system_module: '<code>{module_name}</code> - системний модуль'
   um_success_header: '{success} <b>rmmod: {count} видалено</b>'
@@ -842,7 +646,6 @@ loader:
     <blockquote><code>{prefix}im</code> для встановлення</blockquote>
 
     {source_link}'
-  reload_usage: '{warning} <b>Використання:</b> <code>{prefix}reload назва_модуля</code>'
   reloading: '{reload} <b>Перезавантаження <code>{module_name}</code>...</b>'
   reload_success: '{success} <b>Модуль {module_name} перезавантажено!</b> {emoji}
 
@@ -856,12 +659,6 @@ loader:
 
     '
   system_modules: '{shield} <b>Системні модулі:</b>
-
-    '
-  user_modules: '{sparkle} <b>Користувацькі модулі:</b>
-
-    '
-  module_line: '• <b>{name}</b> <i>({count} команд)</i>
 
     '
   addrepo_usage: '{warning} <b>Використання:</b> <code>{prefix}addrepo URL</code>'
@@ -894,13 +691,11 @@ loader:
 <blockquote>{body}</blockquote>
 <blockquote>{page}</blockquote>'
   catalog_back_btn: 🔙 Назад
-  dlm_repo_choice_repo: '{index}. {repo_name}'
   dlm_repo_choice_expired: 🗿 Вибір репозиторію застарів
   dlm_repo_choice_cancel: Скасувати
   dlm_repo_choice_cancelled: Вибір скасовано
   btn_back: Назад
   btn_next: Вперед
-  modules_not_mcub: '{warning} Модуль не {mcub} типу <i>[Heroku/Hikka]</i>'
   log_hikka_detected: =+ Виявлено Hikka/Heroku модуль
   hikka_no_compat: '{warning} <b>Hikka compat не знайдено.</b>'
   hikka_disabled: '{warning} <b>Підтримку Hikka/Heroku модулів вимкнено через конфіг loader (loader_allow_hikka_modules).</b>'
@@ -980,15 +775,8 @@ log_bot:
   test_success: ✅ Тестове повідомлення надіслано
   test_fail: ❌ Не вдалося надіслати
   test_error: ❌ Помилка тесту
-  log_status_on: ✅ увімкнено
-  log_status_off: ❌ вимкнено
-  log_not_configured: Не налаштовано
   bot_running: ✅ запущено
   bot_not_running: ❌ не запущено
-  errors_sent: ✅ надсилаються
-  errors_not_sent: ❌ не надсилаються
-  log_status_title: Статус лог-бота
-  log_group: Лог-група
   bot_sending: Відправка через бота
   errors: Помилки
   startup_via_bot: ✅ Стартове повідомлення через бота
@@ -1005,7 +793,6 @@ log_bot:
 
     <blockquote><tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> Автоматичне перезавантаження</blockquote>'
   update_error: '❌ Помилка оновлення: <code>{error}</code>'
-  update_no_log: ⚠️ Лог-чат не налаштовано, сповіщення про оновлення недоступні
   and_more_commits: '... і ще {} комітів'
   banner_load: <tg-emoji emoji-id="5326015457155620929">😐</tg-emoji> <b>Завантажую банер...</b>
   version: '<tg-emoji emoji-id="5472164874886846699">✨</tg-emoji> <b>Версія Модуля:</b> <code>{version}</code> (<code>{name}</code>)'
@@ -1021,25 +808,10 @@ userbot_backup:
   restore_error: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Помилка:'
   chat_id: 'Chat ID:'
   interval: 'Інтервал:'
-  auto_backup: 'Авто-бекап:'
-  last_backup: 'Останній бекап:'
-  total_backups: 'Всього бекапів:'
   commands: 'Команди:'
-  set_interval: Встановити інтервал бекапу
-  enable_disable: Увімкнути/вимкнути авто-бекап
-  set_chat: Встановити чат для бекапу
   interval_set: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Інтервал встановлено на {hours} годин
   interval_invalid: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Інтервал має бути від 1 до 168 годин
-  backup_settings: <tg-emoji emoji-id="5332654441508119011">⚙️</tg-emoji> Налаштування бекапу
-  auto_enabled: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Авто-бекап увімкнено
-  auto_disabled: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Авто-бекап вимкнено
-  chat_set: '<tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Чат для бекапу встановлено: {chat_id}'
-  check_pm: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Перевірте ЛС з ботом
   bot_not_available: <tg-emoji emoji-id="5409235172979672859">⚠️</tg-emoji> Бот недоступний. Спочатку напишіть боту в ЛС.
-  cant_send_pm: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Не вдалося надіслати ЛС. Спочатку напишіть боту
-  invalid_chat_id: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Невірний ID чату
-  unknown_command: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Невідома команда
-  select_interval: '<tg-emoji emoji-id="5326015457155620929">🧳</tg-emoji> Оберіть інтервал бекапу:'
   processing: 🔄 Обробка...
   group_created: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> Групу для бекапів створено
   tip_restore: 'підказка: {prefix}restore для відновлення бекапу'
@@ -1048,7 +820,6 @@ userbot_backup:
   btn_6_hours: 6 годин
   btn_12_hours: 12 годин
   btn_24_hours: 24 години
-  not_set: Не встановлено
   hours: годин
   enabled: Увімкнено
   disabled: Вимкнено
@@ -1056,9 +827,7 @@ userbot_backup:
   error_processing: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Помилка обробки
   encrypted_note: <blockquote><tg-emoji emoji-id="5447644880824181073">🔐</tg-emoji> Зашифровано</blockquote>
   wrong_password: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Невірний пароль або архів пошкоджено
-  hash_ok: <tg-emoji emoji-id="5118861066981344121">✅</tg-emoji> SHA256 збігається — файл цілий
   hash_mismatch: <blockquote><tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> SHA256 не збігається — файл пошкоджено!</blockquote>
-  hash_unknown: <tg-emoji emoji-id="5409235172979672859">⚠️</tg-emoji> SHA256 не знайдено у підписі
   cloud_ok: '<tg-emoji emoji-id="5359954476607521990">☁️</tg-emoji> {provider}: завантажено успішно'
   cloud_fail: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> {provider}: помилка завантаження'
   cleanup_done: '<tg-emoji emoji-id="5380186498827373381">🗑️</tg-emoji> Видалено старих бекапів: {count}'
@@ -1067,7 +836,6 @@ userbot_backup:
   delayed_scheduled: <tg-emoji emoji-id="5326015457155620929">🧳</tg-emoji> Бекап буде створено о <b>{time}</b>
   invalid_time: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Невірний формат часу. Приклад: 30m, 2h, 90s'
   unknown_arg: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Невідомий аргумент. Доступно: config, db, modules, in <час>, cleanup'
-  low_disk: '<tg-emoji emoji-id="5409235172979672859">⚠️</tg-emoji> Мало місця на диску: потрібно ~{needed}MB, вільно {free}MB'
   encrypted_restore: '<tg-emoji emoji-id="5447644880824181073">🔐</tg-emoji> Архів зашифровано. Вкажіть пароль: <code>{prefix}restore_with &lt;пароль&gt;</code>'
   restore_with_usage: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> Використання: <code>{prefix}restore_with &lt;пароль&gt;</code>'
 tester:
@@ -1093,7 +861,6 @@ tester:
   logs_not_fount_args: "<b>Доступні аргументи: </b><code>clear</code>, <code>debug</code>, <code>info</code>, <code>warning</code>, <code>error</code>, <code>critical</code>, <code>all</code>"
   logs_clear: "<b>Логи очищено</b>"
   file_empty: "<b>Логи порожні</b>"
-  logs_level_invalid: "<b>Доступні рівні:</b> <code>debug</code>, <code>info</code>, <code>warning</code>, <code>error</code>, <code>critical</code>, <code>all</code>"
   logs_choose_level: "{paper} <b>Обери рівень логів</b>"
   logs_choose_desc: "Надішлю тільки записи обраного рівня з <code>kernel.log</code>."
   logs_level_warning: "{snowflake} <b>Попередження</b>
@@ -1108,20 +875,6 @@ tester:
   teaser_no_cmd: "❌ <b>Вкажіть команду для тесту</b>, приклад: <code>{{prefix}}teaser ping</code>"
   teaser_cmd_not_found: "❌ <b>Команду</b> <code>{cmd}</code> <b>не знайдено</b>"
   teaser_permission_denied: "❌ <b>Немає доступу</b> до команди <code>{cmd}</code>"
-  teaser_report_header: "<b>📊 Teaser Звіт:</b> <code>{cmd}</code>
-
-
-
-"
-  teaser_event_log: "<b>📋 Виклики Event:</b>
-
-<blockquote expandable>{log}</blockquote>"
-  teaser_kernel_log: "<b>📝 Логи Kernel:</b>
-
-<blockquote expandable>{log}</blockquote>"
-  teaser_empty_log: "<b>Записів у kernel.log не знайдено</b>"
-  teaser_recording_event: "⏺️ Записую виклики event..."
-  teaser_recording_kernel: "⏺️ Записую логи kernel..."
   logs_level_caption: '{logs_title} <b>{logs}</b> {mcub}
 
     <blockquote>{pen} <b>{kernel_version}</b> {version}#<a href="{commit_url}">{commit_sha}</a>
@@ -1175,113 +928,30 @@ security_chats:
   view_auto: автоматично
   not_owner: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Тільки власник може використовувати цю команду.'
   usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.trust</code> / <code>.untrust</code> (реплай, @username або ID)'
-  sec_user_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача додано до списку довірених.</b>'
-  trust_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача додано до списку довірених.</b>'
-  sec_user_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача видалено зі списку довірених.</b>'
-  trust_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача видалено зі списку довірених.</b>'
   sec_user_already: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> <i>Користувач вже у списку довірених.</i>'
-  trust_already: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> <i>Користувач вже у списку довірених.</i>'
   sec_user_not_in_list: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Користувача немає у списку довірених.'
-  trust_not_in_list: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Користувача немає у списку довірених.'
-  sec_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Список довірених порожній.'
-  trustlist_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Список довірених порожній.'
-  sec_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Довірені користувачі:</b>'
-  trustlist_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Довірені користувачі:</b>'
-  ownerprefix_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.ownerprefix</code> [id/@username] або реплай'
-  ownerprefix_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Власники та їх префікси:</b>'
-  ownerprefix_list_item: '• {user} (<code>{user_id}</code>) - <code>{prefix}</code> <em>({source})</em>'
-  ownerprefix_one: '🔎 <b>Префікс власника:</b> {user} (<code>{user_id}</code>)
-  • <b>Префікс:</b> <code>{prefix}</code>
-  • <b>Джерело:</b> <em>{source}</em>'
-  ownerprefix_source_personal: персональний
-  ownerprefix_source_fallback: fallback від адміна
   btn_cancel: Скасувати
-  nonick_step_title: '<tg-emoji emoji-id="5332723564711804828">✨</tg-emoji> <b>Увімкнути NoNick для {name}?</b>'
-  nonick_step_desc: |-
-    При увімкненому <b>NoNick</b> користувач зможе виконувати команди просто як <code>{prefix}команда</code>.
-    Без нього потрібно писати <code>{prefix}команда@{alias}</code>.
-  nonick_step_desc_no_alias: |-
-    При увімкненому <b>NoNick</b> користувач зможе виконувати команди без суфікса.
-    Без нього потрібно вказувати <code>@username</code> власника.
   btn_nonick_yes: Увімкнути NoNick
   btn_nonick_no: Без NoNick
-  nonick_toggled_on: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> NoNick <b>увімкнено</b> для {name}.'
-  nonick_toggled_off: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> NoNick <b>вимкнено</b> для {name}.'
-  nonick_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає довірених користувачів з NoNick.'
-  nonick_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Довірені користувачі з NoNick:</b>'
-  nonick_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.nonickuser</code> (реплай, @username або ID)'
-  watchers_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Активні спостерігачі:</b>'
-  watchers_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Активних спостерігачів немає.'
-  watchers_debug_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Налагодження watchers:</b>'
-  watchers_debug_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Відповідних watchers немає.'
-  watcher_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.watcher модуль watcher</code>'
-  watcher_disabled: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Watcher вимкнено:</b> <code>{module}.{watcher}</code>'
-  watcher_enabled: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Watcher увімкнено:</b> <code>{module}.{watcher}</code>'
-  watcher_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Watcher не знайдено: <code>{module}.{watcher}</code>'
   sec_access_usage: '<blockquote><tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.sec</code> (реплай, @username або ID)</blockquote>'
-  trustaccess_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.trustaccess</code> (реплай, @username або ID)'
   sec_access_footer: "<em>Якщо доступ вимкнено, бот просто проігнорує відповідні команди.</em>"
-  trustaccess_footer: "<em>Якщо доступ вимкнено, бот просто проігнорує відповідні команди.</em>"
   sec_access_title: '<tg-emoji emoji-id="5258476306152038031">🔒</tg-emoji> <b>Доступ owner для {user}</b>'
-  trustaccess_title: "🔐 <b>Доступ owner для {user}</b>"
   btn_close: 🙈 Закрити це меню
   btn_allow_all: Дозволити все
   btn_deny_all: Заборонити все
   access_allowed: дозволено
   access_denied: заборонено
   access_allowed_group: дозволено (група)
-  sec_cmd_usage: |-
-    <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Управління доступом до команд для довірених</b>
-    <blockquote><code>.trustcmd @username +py</code> - дозволити команду py
-    <code>.trustcmd @username -py</code> - заборонити команду py
-    <code>.trustcmd @username list</code> - показати права на команди</blockquote>
-    <i>Потребує щоб користувач був у списку довірених</i>
-  trustcmd_usage: |-
-    <tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Управління доступом до команд для довірених</b>
-
-    <code>.trustcmd @username +py</code> - дозволити команду py
-    <code>.trustcmd @username -py</code> - заборонити команду py
-    <code>.trustcmd @username list</code> - показати права на команди
-
-    <i>Потребує щоб користувач був у списку довірених</i>
-  sec_cmd_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Доступ до <code>{cmd}</code> <b>дозволено</b> для {user}.'
-  trustcmd_added: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Доступ до <code>{cmd}</code> <b>дозволено</b> для {user}.'
-  sec_cmd_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Доступ до <code>{cmd}</code> <b>заборонено</b> для {user}.'
-  trustcmd_removed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> Доступ до <code>{cmd}</code> <b>заборонено</b> для {user}.'
-  sec_cmd_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Команду <code>{cmd}</code> не знайдено.'
-  trustcmd_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Команду <code>{cmd}</code> не знайдено.'
-  sec_cmd_list_title: "🔐 <b>Доступ до команд для {user}:</b>"
-  trustcmd_list_title: "🔐 <b>Доступ до команд для {user}:</b>"
-  sec_cmd_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає специфічних дозволів на команди.'
-  trustcmd_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає специфічних дозволів на команди.'
   percmd_title: "🔐 <b>Команди для {user}</b>"
   percmd_back: "← Назад"
   btn_cmds: "📋 Команди"
   btn_inline_cmds: "📋 Inline-команди"
   inlinecmd_title: "📋 <b>Інлайн-команди для {user}</b>"
   inlinecmd_empty: "Немає інлайн-команд"
-  inlinesec_usage: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.inlinesec</code> (реплай, @username або ID) [інлайн-команда]'
-  inlinesec_not_found: 'Інлайн-команду <code>{cmd}</code> не знайдено.'
-  inlinesec_allowed: '✅ <code>{cmd}</code> дозволено для {user}'
-  inlinesec_denied: '🚫 <code>{cmd}</code> заборонено для {user}'
-  sec_time_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Додати користувача на обмежений час?</b>'
-  trust_time_title: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> <b>Додати користувача на обмежений час?</b>'
-  sec_time_desc: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Користувача буде видалено з довірених через {time}.'
-  trust_time_desc: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Користувача буде видалено з довірених через {time}.'
   btn_1h: 1 година
   btn_24h: 24 години
   btn_7d: 7 днів
   btn_permanent: Назавжди
-  sec_added_timed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача додано до довірених на {time}.</b>'
-  trust_added_timed: '<tg-emoji emoji-id="5330561907671727296">✅</tg-emoji> <b>Користувача додано до довірених на {time}.</b>'
-  sec_expired: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Довіру для <b>{user}</b> вичерпано.'
-  trust_expired: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Довіру для <b>{user}</b> вичерпано.'
-  sec_timed_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Тимчасові довірені:</b>'
-  timed_trusted_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Тимчасові довірені:</b>'
-  sec_timed_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає тимчасових довірених.'
-  timed_trusted_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає тимчасових довірених.'
-  sec_expiring: " (закінчується через {time})"
-  trust_expiring: " (закінчується через {time})"
   tsec_usage: "<code>.tsec [all|ID|@username] (inline:whisper|button:callback) [--block] [--chat|--pm] [--temp h0 m5 s0]</code>"
   utsec_usage: "Використання: <code>.utsec [all|ID|@username|reply] (inline:whisper|button:callback) [--block] [--chat|--pm]</code>"
   utsec_removed: "Право <code>{target}</code> видалено для <code>{recipient}</code> (збігів: {count})."
@@ -1307,13 +977,6 @@ security_chats:
   sgroup_user_not_in_group: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Користувача немає в цій групі.'
   sgroup_list_title: '<tg-emoji emoji-id="5332771595331077100">💙</tg-emoji> <b>Групи доступу:</b>'
   sgroup_list_empty: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Немає груп доступу.'
-  sgroup_info_users_empty: Немає користувачів
-  sgroup_info_access_empty: Немає специфічного доступу
-  sgroup_menu_title: "<b>Управління групою: {name}</b>"
-  sgroup_btn_add_user: Додати користувача
-  sgroup_btn_remove_user: Видалити користувача
-  sgroup_btn_access: Доступ
-  sgroup_btn_delete: Видалити групу
   sgroup_confirm_delete: '<tg-emoji emoji-id="5116275208906343429">‼️</tg-emoji> Видалити групу <b>{name}</b>?'
   btn_confirm_delete: Видалити
   btn_confirm: '✅ Підтвердити'
@@ -1335,12 +998,6 @@ security_chats:
   usage_sadmin: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.addadmin</code> (відповідь, @username або ID)'
   usage_unsadmin: '<tg-emoji emoji-id="5409117246062625941">⚙️</tg-emoji> Використання: <code>.unadmin</code> (відповідь, @username або ID)'
   user_not_found: '<tg-emoji emoji-id="5408830797513784663">🚫</tg-emoji> Не вдалося визначити користувача.'
-  sec_panel_desc: '<i>Усі права перевіряються ядром у реальному часі.</i>'
-  sec_panel_root: '👑 <b>Root Owner:</b> <code>{owner}</code>'
-  sec_panel_sudo_count: '⚡ <b>SUDO Users:</b> {count}'
-  sec_panel_admin_count: '🛡 <b>ADMIN Users:</b> {count}'
-  sec_panel_groups_count: '👥 <b>Кастомні групи:</b> {count}'
-  sec_panel_everyone_count: '🌐 <b>Глобальні правила (everyone):</b> {count}'
 access_categories:
   modules:
     label: Модулі
@@ -1416,13 +1073,8 @@ config:
   reset_success: ♻️ Скинуто на default
   changed_to: "✅ Змінено на {value}"
   error: "❌ Помилка: {error}"
-  cfg_usage: "{gear} <b>Конфіг</b>: Використовуйте інлайн або <code>.cfg [ключ]</code> або <code>.cfg [now/hide/unhide] [ключ]</code>"
-  hidden_key: "{briefcase} <b>Прихований</b>: <code>{key}</code>"
   key_not_found: "{ballot} <b>Не знайдено</b>: <code>{key}</code>"
-  system_key: "{paperclip} <b>Системний ключ</b>"
-  visible_key: "{book} <b>Видимий</b>: <code>{key}</code>"
   fcfg_usage: "{gear} <code>.fcfg [set/del/add/dict/list] -m [модулі]</code>"
-  specify_module: "{cross} Вкажіть ім'я модуля після -m"
   not_enough_args: "{cross} Недостатньо аргументів"
   protected_key: "{cross} <b>Захищений</b>"
   set_success: "{check} <b>Встановлено</b> <code>{key}</code> = <code>{value}</code>"
@@ -1432,7 +1084,6 @@ config:
   not_found_in_module: "{cross} Не знайдено у конфізі модуля"
   key_exists: "{cross} Вже існує"
   add_success: "{check} <b>Додано</b> <code>{key}</code>"
-  add_module_success: "{check} <b>Додано</b> до модуля <code>{module}</code> ключ <code>{key}</code>"
   not_dict: "{cross} Ключ не є словником"
   dict_success: "{check} <b>Словник</b> <code>{key}[{subkey}]</code> оновлено"
   dict_module_success: "{check} <b>Словник</b> у модулі <code>{module}</code> ключ <code>{key}[{subkey}]</code> оновлено"
@@ -1461,9 +1112,6 @@ config:
   btn_dict_del: "🗑️ Видалити ключ словника"
   btn_dict_set: "✏️ Змінити значення словника"
   fcfg_inline_usage: "Використання: fcfg set <key_id> <value> | fcfg list/dict <add/del/set> <key_id> [value] | fcfg module <module> ..."
-  fcfg_inline_only_set: "❌ Тільки дія set підтримується в інлайн режимі"
-  fcfg_inline_no_module: "❌ Невірна комбінація модуля/ключа"
-  fcfg_inline_success: "✅ Ключ {key} змінено на {value}"
   fcfg_inline_id_not_found: "❌ ID ключа не знайдено або прострочено"
   fcfg_inline_protected: "❌ Цей ключ захищений"
   fcfg_confirm_title: "✅ Підтвердіть значення"
@@ -1486,11 +1134,7 @@ config:
   dict_add_confirm: "🔑 Додати ключ: {key} = {value}"
   dict_remove_confirm: "🗑️ Видалити ключ: {key}"
   dict_set_confirm: "✏️ Встановити ключ {key}: {old} → {new}"
-  operation_success: "✅ Операція успішна"
-  operation_failed: "❌ Операція не вдалася: {error}"
   btn_close: "❌ Закрити"
-  kernel_config_title_short: Конфіг ядра - {page}
-  modules_config_title_short: Конфіг модулів - {page}
 zen:
   success: 'Перезавантаження <b>успішне!</b>'
   loading: 'але модулі ще завантажуються...'

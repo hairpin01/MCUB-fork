@@ -618,18 +618,14 @@ class ModuleLoaderMixin:
 
         return commands, aliases_info, descriptions
 
-    async def get_module_version_from_file(self, file_path: str) -> str | None:
-        """Extract module version from source file."""
+    async def get_module_version_from_file(self, file_path: str) -> str:
+        """Extract the version, or return the unknown-version marker."""
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
                 code = f.read()
         except OSError:
-            return None
-        metadata = await self.get_module_metadata(code)
-        version = metadata.get("version")
-        if isinstance(version, str) and version and version != "?.?.?":
-            return version
-        return None
+            return "?.?.?"
+        return (await self.get_module_metadata(code))["version"]
 
     async def get_module_metadata(self, code: str) -> dict:
         """Parse basic module metadata from source code."""

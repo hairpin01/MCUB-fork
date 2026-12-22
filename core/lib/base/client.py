@@ -342,7 +342,14 @@ class ClientManager:
             if is_test_backend(k)
             else session_path
         )
-        k.bot_client = TelegramClient(session, k.API_ID, k.API_HASH, timeout=30)
+        k.bot_client = TelegramClient(
+            session,
+            k.API_ID,
+            k.API_HASH,
+            timeout=30,
+            connection_retries=-1,
+            auto_reconnect=True,
+        )
 
         try:
             k.logger.debug("Authorizing inline bot client")

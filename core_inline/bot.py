@@ -913,6 +913,8 @@ class InlineBot:
             self.kernel.API_ID,
             self.kernel.API_HASH,
             timeout=30,
+            connection_retries=-1,
+            auto_reconnect=True,
         )
 
         try:

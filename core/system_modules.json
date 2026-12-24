@@ -4,75 +4,75 @@
   "modules": {
     "MCUB_info": {
       "path": "core/modules/MCUB_info.py",
-      "sha256": "1467ea2279d54bfb94d12841652becf8047499eb94449acea1e476115e848104"
+      "sha256": "249877b16fcf05b18afb78378c3b41ffc7b9c11369ed7d555c56366040cdc6bc"
     },
     "api_protection": {
       "path": "core/modules/api_protection.py",
-      "sha256": "74bb69c737877d508b85f541cbf9bb62167268c43fcf2bcf7dbd4fb31dfe606d"
+      "sha256": "74793bd05bb97f44aafc517f33bd2ec06e1c336ee2e59840eb948d920e0f84c4"
     },
     "command": {
       "path": "core/modules/command.py",
-      "sha256": "b2a47ccd388740969af567455b37dd05949636a7c15db12595c535ac6d10b7cf"
+      "sha256": "0844042484ab78d70a5f6ba34d60f406e0caa96cc3fd103b9dedb7037ca410b0"
     },
     "config": {
       "path": "core/modules/config.py",
-      "sha256": "a1fbd26e7b615185f1b4dcd013606975f6c87593f49806eae15fb5e9df3cc942"
+      "sha256": "35f1117c5f28c851baf269d3b1ced2863d14af7be218b477d79b9542aedf81cf"
     },
     "evaluator": {
       "path": "core/modules/evaluator.py",
-      "sha256": "914b578de9597f87c152cf4f95dc65556d913074f5cb60b1f11a7900e5d3f958"
+      "sha256": "7993bbcaeb4493673357476d075191358131f71dc81ed956d6869a63958d2a8d"
     },
     "installation": {
       "path": "core/modules/installation.py",
-      "sha256": "4f410cdcec04cf71731a15af4f76cf0a95c756d2687170c398fbed2f0391ee30"
+      "sha256": "98c41aa4039662f0949836e598c29d8919117239073f5f73883aee87e3880d84"
     },
     "loader": {
       "path": "core/modules/loader.py",
-      "sha256": "24356e21a793e07d55b329d53db6af5a51117c245103c97273615a2fa3f63688"
+      "sha256": "646539154a35942cb5f68620156ace8ccceaffcd091f655b724e73f028c36ec4"
     },
     "log_bot": {
       "path": "core/modules/log_bot.py",
-      "sha256": "d83755c08383e9ae7aaffd8770f55b9e0e0b105ddf3ed55c8fd110e2a12d2686"
+      "sha256": "ea3a8d73535b0429c284c2366f727981582d2120e2568ac34fb611ec2ca468b5"
     },
     "man": {
       "path": "core/modules/man.py",
-      "sha256": "0ebac96a7a124809b335cec906ce043d135af53185b162dbbf9a386c2c0b90a7"
+      "sha256": "469f565dd8353a3c090c4b7606e99530c678e774fdc79fc28b4650beb45e6d26"
     },
     "settings": {
       "path": "core/modules/settings.py",
-      "sha256": "0df1e939ef5719d0d45012e56a7dbf8e1b18148e7df4a74c8271dd8355634f47"
+      "sha256": "3a71b4735c4d2e06491552db0eccbebf17d424468354065107f82d9bcf817365"
     },
     "terminal": {
       "path": "core/modules/terminal.py",
-      "sha256": "1ac02aa26df9a34ced09ccb150ddd98261f35dd9916106e37244e715fff513b5"
+      "sha256": "b378e7e30aaed31b0515126b623c6d016a677fa1e502e8417bc976674b626f9f"
     },
     "tester": {
       "path": "core/modules/tester.py",
-      "sha256": "add7e1acd1de51103c52bfebc6eec38714457045c0d8215c85d23b1e2b0e10d2"
+      "sha256": "ee94bd143bedb41cd427f53c86882dff775fb949ae561fc18ccc96080ced5ef7"
     },
     "tr": {
       "path": "core/modules/tr.py",
-      "sha256": "251a7945622da44beec73050e8783e69bb9b789df8acaf0a32be80ccfc307b6b"
+      "sha256": "4b7ae11878f4c30dd84ad4802e0bc3d92a79db841047829abac09c9d8727f6e2"
     },
     "translations": {
       "path": "core/modules/translations.py",
-      "sha256": "cb05be52ba8fadd2315fa8c0d3b43b8ce9cc41386df9e24bbd5f56ffb0f58cfc"
+      "sha256": "7e4a491d924ffc9be3298f1eee074a60d010f58df10abae11231bb7ef036415b"
     },
     "updates": {
       "path": "core/modules/updates.py",
-      "sha256": "d236f9f345a656bdf8f32d1c9adddc02786a44d77d715b5918db1b92155959fb"
+      "sha256": "03cb8ab1c27a76889e898eee8bfb0fe2bf0d0750149e2cca8858dd157e82b656"
     },
     "userbot-backup": {
       "path": "core/modules/userbot-backup.py",
-      "sha256": "e7a65e0bb6ec976c741db8ba8112f9159e33342216300496e967537a28cb1f7e"
+      "sha256": "19b34313d87fac16f446f0d368a5ecff63a893e61ef6110cddafe1e5f6e4f0ce"
     },
     "switch_inline": {
       "path": "core/modules/switch_inline.py",
-      "sha256": "6eab4cc492693e318b67628a3b40ca09a0a13c716d72989ad45caa4753670a57"
+      "sha256": "8df5d229078e9b1f0c0eaabee291ddf8f72855f439cdb18eda18dff89e7fde00"
     },
     "security_module": {
       "path": "core/modules/security_module.py",
-      "sha256": "62fe92845fe0876418147d3931788882ba22b19ce65857a035dcc7bd7c513697"
+      "sha256": "13598d510d3dc3f782578ca56b38f4d4697e44c138860baa77508abe15458f36"
     }
   }
 }

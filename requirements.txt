@@ -11,3 +11,4 @@ socks
 jinja2
 aiohttp-jinja2
 PyYAML
+mcub-utils @ git+https://github.com/rich-beluga/mcub-utils.git@main

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from core.lib.types.message import Message
 
 try:
-    from utils.html_parser import HTML_PARSER_AVAILABLE
+    from mcub_utils.utils.html_parser import HTML_PARSER_AVAILABLE
 except ImportError:
     HTML_PARSER_AVAILABLE = False
 from telethon import events, install_uvloop
@@ -31,7 +31,7 @@ from core.lib.utils import purge_caches
 from core.lib.utils.colors import Colors
 from core.lib.utils.event_helpers import make_simple_event, run_and_capture
 from core.lib.utils.logger import KernelLogger, setup_telegram_logging
-from utils.restart import read_restart_context
+from mcub_utils.utils.restart import read_restart_context
 
 
 class KernelLifecycleMixin:
@@ -68,7 +68,7 @@ class KernelLifecycleMixin:
             try:
                 web_via_env = os.environ.get("MCUB_WEB", "0") == "1"
                 web_via_config = self.config.get("web_panel_enabled", False)
-                from utils.security import session_exists
+                from mcub_utils.utils.security import session_exists
 
                 api_id = getattr(self, "API_ID", None)
                 api_hash = getattr(self, "API_HASH", None)
@@ -635,7 +635,7 @@ class KernelLifecycleMixin:
         # Check if we need setup wizard
         needs_setup = not os.path.exists(self.CONFIG_FILE)
         if not needs_setup:
-            from utils.security import session_exists
+            from mcub_utils.utils.security import session_exists
 
             api_id = getattr(self, "API_ID", None)
             api_hash = getattr(self, "API_HASH", None)

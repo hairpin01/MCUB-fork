@@ -39,7 +39,7 @@ except Exception:
     CaseInsensitiveDict = dict  # type: ignore
 
 try:
-    from utils.strings import Strings
+    from mcub_utils.utils.strings import Strings
 except Exception as e:
     print(f"\033[93m⚠  Degraded: Strings not loaded: {e}\033[0m")
     Strings = None
@@ -120,8 +120,8 @@ except Exception as e:
     VersionManager = None
 
 try:
-    from utils.html_parser import parse_html
-    from utils.message_helpers import (
+    from mcub_utils.utils.html_parser import parse_html
+    from mcub_utils.utils.message_helpers import (
         edit_with_html,
         reply_with_html,
         send_file_with_html,
@@ -134,7 +134,7 @@ except ImportError as e:
     HTML_PARSER_AVAILABLE = False
 
 try:
-    from utils.restart import restart_kernel
+    from mcub_utils.utils.restart import restart_kernel
 except ImportError:
     restart_kernel = None
 
@@ -210,7 +210,7 @@ class KernelCoreMixin:
         self._pipe_macros = {}
         self._processed_command_events: dict[tuple[Any, Any], float] = {}
 
-        import utils
+        import mcub_utils.utils as utils
 
         self.utils = utils
 
@@ -393,7 +393,7 @@ class KernelCoreMixin:
 
         # Emoji parser
         try:
-            from utils.emoji_parser import emoji_parser
+            from mcub_utils.utils.emoji_parser import emoji_parser
 
             self.emoji_parser = emoji_parser
         except Exception:
@@ -1187,7 +1187,7 @@ class KernelCoreMixin:
             return ""
         if not HTML_PARSER_AVAILABLE:
             return html.escape(text, quote=False)
-        from utils.html_parser import telegram_to_html
+        from mcub_utils.utils.html_parser import telegram_to_html
 
         return telegram_to_html(text, entities)
 

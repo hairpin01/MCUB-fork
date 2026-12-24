@@ -59,7 +59,7 @@ class _Utils:
 
         # Resolve {placeholders} via the native system.
         try:
-            from utils.custom_placeholders import resolve_placeholders as _res
+            from mcub_utils.utils.custom_placeholders import resolve_placeholders as _res
 
             text = await _res("any", text)
         except ImportError:
@@ -435,7 +435,7 @@ class _Utils:
         module_instance = getattr(callback, "__self__", None)
         native_scope = getattr(module_instance, "_module_name", None) or cls_name
         try:
-            from utils.custom_placeholders import register_placeholder as _nreg
+            from mcub_utils.utils.custom_placeholders import register_placeholder as _nreg
 
             _nreg(
                 scope=native_scope,
@@ -473,7 +473,7 @@ class _Utils:
             _PLACEHOLDERS.pop(name, None)
         # Also clean up in the native system.
         try:
-            from utils.custom_placeholders import unregister_scope
+            from mcub_utils.utils.custom_placeholders import unregister_scope
 
             unregister_scope(module_name)
         except ImportError:

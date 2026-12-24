@@ -11,7 +11,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 try:
-    from utils.security import ensure_locked_after_write
+    from mcub_utils.utils.security import ensure_locked_after_write
 except ImportError:
 
     def ensure_locked_after_write(*a, **kw):

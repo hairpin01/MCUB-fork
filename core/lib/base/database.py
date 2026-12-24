@@ -19,7 +19,7 @@ except ImportError:
     )
 
 try:
-    from utils.security import ensure_locked_after_write
+    from mcub_utils.utils.security import ensure_locked_after_write
 except ImportError:
 
     def ensure_locked_after_write(*a, **kw):
@@ -126,7 +126,7 @@ class DatabaseManager:
         api_id = getattr(self.kernel, "API_ID", None)
         api_hash = getattr(self.kernel, "API_HASH", None)
         if api_id and api_hash:
-            from utils.security import get_mcub_dir
+            from mcub_utils.utils.security import get_mcub_dir
 
             mcub_dir = get_mcub_dir(api_id, api_hash)
             return os.path.join(mcub_dir, self.DEFAULT_DB_FILE)

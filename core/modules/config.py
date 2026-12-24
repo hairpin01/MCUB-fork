@@ -20,9 +20,9 @@ from telethon import Button, events, types
 from telethon.errors.rpcerrorlist import DataInvalidError, MessageNotModifiedError
 from telethon.tl.types import DocumentAttributeImageSize, InputWebDocument
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_config import ModuleConfig, ValidationError
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 def is_module_config_like(obj) -> bool:

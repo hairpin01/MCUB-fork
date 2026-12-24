@@ -79,7 +79,7 @@ def _build_setup_status(app: web.Application) -> dict:
             api_id = cfg.get("api_id")
             api_hash = cfg.get("api_hash")
             if api_id and api_hash and cfg.get("phone"):
-                from utils.security import session_exists
+                from mcub_utils.utils.security import session_exists
 
                 if not session_exists(api_id, api_hash):
                     needs_reauth = True
@@ -153,7 +153,7 @@ async def index(request: web.Request) -> web.Response:
         except (OSError, json.JSONDecodeError):
             pass
 
-    from utils.security import session_exists
+    from mcub_utils.utils.security import session_exists
 
     has_session = False
     if api_id and api_hash:
@@ -230,7 +230,7 @@ async def api_send_code(request: web.Request) -> web.Response:
 
     log.debug("[setup] Creating TelegramClient for send_code")
 
-    from utils.security import get_session_path
+    from mcub_utils.utils.security import get_session_path
 
     session_path = get_session_path(_SETUP_SESSION, api_id, api_hash)
 
@@ -313,7 +313,7 @@ async def api_qr_login(request: web.Request) -> web.Response:
 
     log.debug("[setup] Creating TelegramClient for QR login")
 
-    from utils.security import get_session_path
+    from mcub_utils.utils.security import get_session_path
 
     session_path = get_session_path(_SETUP_SESSION, api_id, api_hash)
 
@@ -682,7 +682,7 @@ async def setup_reset(request: web.Request) -> web.Response:
             api_id = cfg.get("api_id")
             api_hash = cfg.get("api_hash")
             if api_id and api_hash:
-                from utils.security import get_sessions_dir
+                from mcub_utils.utils.security import get_sessions_dir
 
                 sessions_dir = get_sessions_dir(api_id, api_hash)
                 for sf in session_files:
@@ -749,7 +749,7 @@ def _remove_session_files(
         paths.append(name + ext)
         if api_id and api_hash:
             try:
-                from utils.security import get_sessions_dir
+                from mcub_utils.utils.security import get_sessions_dir
 
                 sessions_dir = get_sessions_dir(api_id, api_hash)
                 paths.append(os.path.join(sessions_dir, name + ext))
@@ -781,7 +781,7 @@ def _rename_session(src: str, dst: str) -> None:
         except Exception:
             pass
 
-    from utils.security import get_sessions_dir
+    from mcub_utils.utils.security import get_sessions_dir
 
     for ext in (".session", ".session-journal"):
         if api_id and api_hash:

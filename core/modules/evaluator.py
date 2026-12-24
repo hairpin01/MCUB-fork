@@ -18,9 +18,9 @@ import core.lib.loader.module_base as loader
 from core.lib.loader.module_config import Boolean, ConfigValue, ModuleConfig
 from core.lib.types import Event
 from core.lib.utils.logger import ErrorFormatter
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
-from utils.tg_emoji import account_has_premium, tg_emoji_to_link
+from mcub_utils.utils.tg_emoji import account_has_premium, tg_emoji_to_link
 
 _TG_EMOJI_RE = __import__("re").compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", 16)
 

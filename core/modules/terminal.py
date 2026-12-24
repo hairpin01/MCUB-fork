@@ -31,8 +31,8 @@ from core.lib.loader.module_config import (
     ModuleConfig,
     String,
 )
-from utils.strings import Strings
-from utils.tg_emoji import account_has_premium, tg_emoji_to_link
+from mcub_utils.utils.strings import Strings
+from mcub_utils.utils.tg_emoji import account_has_premium, tg_emoji_to_link
 
 CUSTOM_EMOJI = {
     "💻": '<tg-emoji emoji-id="5472111548572900003">💻</tg-emoji>',

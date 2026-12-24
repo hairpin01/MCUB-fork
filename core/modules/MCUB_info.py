@@ -17,7 +17,7 @@ from typing import Any
 import psutil
 from telethon.tl.types import InputMediaWebPage, MessageEntityTextUrl
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.loader.module_config import (
     Boolean,
@@ -27,7 +27,7 @@ from core.lib.loader.module_config import (
     String,
     DictType,
 )
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 def _detect_branch_sync():
@@ -333,7 +333,7 @@ class MCUBInfoMod(ModuleBase):
         if cached is not None and isinstance(cached, str):
             return cached
 
-        from utils.platform import get_platform, is_termux, is_wsl
+        from mcub_utils.utils.platform import get_platform, is_termux, is_wsl
 
         get_platform()
         platform_type = f"VDS {CUSTOM_EMOJI['vds']}"

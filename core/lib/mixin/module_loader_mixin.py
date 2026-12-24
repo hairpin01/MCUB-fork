@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from utils.security import safe_extract_archive
+from mcub_utils.utils.security import safe_extract_archive
 
 from ..loader.protection import (
     ModuleProtectionError,

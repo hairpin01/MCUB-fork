@@ -1,6 +1,6 @@
 [tool.black]
 line-length = 88
-target-version = ['py311']
+target-version = ['py312']
 include = '\.pyi?$'
 exclude = '''
 /(
@@ -18,7 +18,7 @@ exclude = '''
 profile = "black"
 line_length = 88
 skip_gitignore = true
-known_first_party = ["core", "utils", "modules", "core_inline"]
+known_first_party = ["mcub_fork", "core", "utils", "modules", "core_inline"]
 
 [tool.ruff]
 line-length = 88
@@ -128,6 +128,7 @@ exclude = [
     "core/lib/kernel_pipeline.py",
     "core/lib/loader/hikka_compat/",
 ]
+
 [build-system]
 requires = ["setuptools>=65", "wheel"]
 build-backend = "setuptools.build_meta"
@@ -153,24 +154,10 @@ dependencies = [
 ]
 
 [project.scripts]
-mcub = "core.__main__:main"
+mcub = "mcub_fork.core.__main__:main"
 
 [tool.setuptools]
 include-package-data = true
 
-[tool.setuptools.packages.find]
-include = ["core*", "core_inline*", "utils*", "modules*"]
-exclude = [
-    "tests*",
-    "downloads*",
-    "logs*",
-    "img*",
-    "data*",
-    "debugger*",
-    "gemini_data*",
-    "modules_loaded*",
-    "tmp*",
-]
-
 [tool.setuptools.package-data]
-"core.web" = ["templates/**/*", "static/**/*", "img/*"]
+"mcub_fork.core.web" = ["templates/**/*", "static/**/*", "img/*"]

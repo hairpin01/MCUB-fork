@@ -903,7 +903,7 @@ class InlineBot:
             self.logger.error("[InlineBot] cannot start: token is missing")
             return
 
-        from utils.security import get_sessions_dir
+        from mcub_utils.utils.security import get_sessions_dir
 
         sessions_dir = get_sessions_dir(self.kernel.API_ID, self.kernel.API_HASH)
         session_name = os.path.join(sessions_dir, "inline_bot")

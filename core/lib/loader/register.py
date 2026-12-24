@@ -1773,7 +1773,7 @@ class Register:
             account_id = (await self.kernel.client.get_me()).id
 
         if prefix is None:
-            from utils.helpers import get_prefix
+            from mcub_utils.utils.helpers import get_prefix
 
             prefix = get_prefix(self.kernel, sender_id=account_id)
         cmd_text = f"{prefix}{command}"

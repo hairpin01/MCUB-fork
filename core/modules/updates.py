@@ -20,7 +20,7 @@ from core.lib.loader.module_config import (
     ConfigValue,
     Boolean
 )
-from utils import git_verify, restart_kernel, Strings
+from mcub_utils.utils import git_verify, restart_kernel, Strings
 from core.lib.types import Event, InlineMessage
 
 _VERSION_ATTR_RE = re.compile(

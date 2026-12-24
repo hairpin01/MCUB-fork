@@ -27,7 +27,7 @@ from core.lib.loader.module_config import (
 from core.lib.loader.module_config import (
     List as ListValidator,
 )
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 DEFAULT_CONFIG = {
     "time_sample": 30,

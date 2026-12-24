@@ -24,7 +24,7 @@ from telethon.tl.types import (
     InputWebDocument,
 )
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command, guest_command
 from core.lib.loader.module_config import (
     Boolean,
@@ -34,8 +34,8 @@ from core.lib.loader.module_config import (
     String,
 )
 from core.lib.types import InlineMessage
-from utils.strings import Strings
-from utils.tg_emoji import downgrade_tg_emoji
+from mcub_utils.utils.strings import Strings
+from mcub_utils.utils.tg_emoji import downgrade_tg_emoji
 
 CUSTOM_EMOJI = {
     "crystal": '<tg-emoji emoji-id="5332762073388578651">🎮</tg-emoji>',

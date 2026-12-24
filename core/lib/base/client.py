@@ -126,7 +126,7 @@ class ClientManager:
 
     def _get_session_path(self, name: str) -> str:
         """Get session path in ~/.MCUB/{hash}/sessions/."""
-        from utils.security import get_sessions_dir
+        from mcub_utils.utils.security import get_sessions_dir
 
         name = session_name(self.k, name)
         api_id = getattr(self.k, "API_ID", None)
@@ -145,8 +145,8 @@ class ClientManager:
         """
         from telethon.sessions import SQLiteSession
 
-        from utils.platform import PlatformDetector, get_platform_name
-        from utils.security import ensure_locked_after_write, migrate_sessions_and_db
+        from mcub_utils.utils.platform import PlatformDetector, get_platform_name
+        from mcub_utils.utils.security import ensure_locked_after_write, migrate_sessions_and_db
 
         k = self.k
 
@@ -319,7 +319,7 @@ class ClientManager:
         Returns:
             True when the bot started successfully.
         """
-        from utils.security import ensure_locked_after_write
+        from mcub_utils.utils.security import ensure_locked_after_write
 
         k = self.k
         key = bot_token_key(k)

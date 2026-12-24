@@ -22,7 +22,7 @@ from telethon.tl.functions.messages import (
 )
 from telethon.tl.types import InputMediaWebPage, InputUserSelf
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, callback, command, loop
 from core.lib.loader.module_config import (
     Boolean,
@@ -34,8 +34,8 @@ from core.lib.loader.module_config import (
     String,
 )
 from core.lib.types import Event, InlineMessage
-from utils import git_verify
-from utils.strings import Strings
+from mcub_utils.utils import git_verify
+from mcub_utils.utils.strings import Strings
 
 
 class LogBot(ModuleBase):

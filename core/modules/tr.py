@@ -13,7 +13,7 @@ from telethon import events
 
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.loader.module_config import Choice, ConfigValue, ModuleConfig
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 class TrModule(ModuleBase):

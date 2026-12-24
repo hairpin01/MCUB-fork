@@ -14,7 +14,7 @@ from typing import Any
 
 # MCUB sdk
 from telethon.tl.types import User
-from utils.helpers import get_args_raw
+from mcub_utils.utils.helpers import get_args_raw
 from core.lib.types import (
     Event,
     InlineMessage,

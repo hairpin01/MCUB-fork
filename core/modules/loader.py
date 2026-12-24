@@ -26,12 +26,12 @@ from telethon import Button, events
 from telethon.errors.rpcerrorlist import MessageNotModifiedError
 from telethon.types import InputMediaWebPage
 
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 if TYPE_CHECKING:
     pass
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.loader.module_config import (
     Boolean,

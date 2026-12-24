@@ -6,11 +6,11 @@ from __future__ import annotations
 import html
 import re
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.types import Event
 from core_inline.bot import InlineBot
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 CUSTOM_EMOJI = {
     "success": '<tg-emoji emoji-id="5435933711893797296">🎉</tg-emoji>',

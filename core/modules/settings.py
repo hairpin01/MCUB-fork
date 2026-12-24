@@ -23,7 +23,7 @@ from telethon.tl.types import InputMediaWebPage
 
 from core.lib.loader.module_base import ModuleBase, callback, command
 from core.lib.loader.module_config import Boolean, ConfigValue, ModuleConfig
-from utils import Strings, answer
+from mcub_utils.utils import Strings, answer
 
 
 class SettingsModule(ModuleBase):

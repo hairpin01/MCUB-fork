@@ -15,7 +15,7 @@ import time
 from typing import Any
 
 from core.lib.base.telegram_backend import bot_token_key
-from utils.restart import read_restart_context
+from mcub_utils.utils.restart import read_restart_context
 
 from .standard import Kernel as _StandardKernel
 

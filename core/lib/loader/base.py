@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 
 try:
-    from utils.strings import Strings
+    from mcub_utils.utils.strings import Strings
 except ImportError:
     Strings = None
 
@@ -337,7 +337,7 @@ class ModuleBase(ABC):
                 raise
 
     def get_prefix(self, event: Event | None = None) -> str:
-        from utils.helpers import get_prefix
+        from mcub_utils.utils.helpers import get_prefix
 
         return get_prefix(self.kernel, event=event)
 
@@ -349,23 +349,23 @@ class ModuleBase(ABC):
         return "ru"
 
     def args(self, event: Event) -> Any:
-        from utils import parse_arguments
-        from utils.helpers import get_command_text
+        from mcub_utils.utils import parse_arguments
+        from mcub_utils.utils.helpers import get_command_text
 
         return parse_arguments(get_command_text(event), prefix=self.get_prefix(event))
 
     def args_raw(self, event: Event) -> str:
-        import utils
+        import mcub_utils.utils as utils
 
         return utils.get_args_raw(event)
 
     def args_html(self, event: Event) -> str:
-        import utils
+        import mcub_utils.utils as utils
 
         return utils.get_args_html(event)
 
     async def answer(self, event: Event, text: str, **kwargs: Any) -> Any:
-        import utils
+        import mcub_utils.utils as utils
 
         return await utils.answer(event, text, **kwargs)
 

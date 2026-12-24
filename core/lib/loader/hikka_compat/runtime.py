@@ -3656,7 +3656,7 @@ class Module:
 
         # Auto-register methods decorated with @loader.placeholder.
         try:
-            from utils.custom_placeholders import (
+            from mcub_utils.utils.custom_placeholders import (
                 register_decorated_placeholders as _rdp,
             )
 
@@ -3826,7 +3826,7 @@ class Module:
                 original_event=message,
             )
 
-        from utils.helpers import get_prefix
+        from mcub_utils.utils.helpers import get_prefix
 
         prefix = get_prefix(raw_kernel, sender_id=getattr(raw_kernel, "ADMIN_ID", None))
         cmd_text = f"{prefix}{command} {args or ''}".strip()
@@ -3981,7 +3981,7 @@ class _Utils:
     async def answer(message, text: str, **kwargs) -> None:
         parse_mode = kwargs.pop("parse_mode", "html")
         try:
-            from utils.custom_placeholders import resolve_placeholders as _res
+            from mcub_utils.utils.custom_placeholders import resolve_placeholders as _res
 
             text = await _res("any", text)
         except ImportError:

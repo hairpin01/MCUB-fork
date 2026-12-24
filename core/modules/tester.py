@@ -29,7 +29,7 @@ from copy import copy
 from telethon.tl.functions import PingRequest
 from telethon.tl.types import InputMediaWebPage, MessageEntityTextUrl
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, callback, command
 from core.lib.loader.module_config import (
     Boolean,
@@ -42,7 +42,7 @@ from core.lib.loader.module_config import (
     Row,
     String,
 )
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 def _detect_branch_sync():

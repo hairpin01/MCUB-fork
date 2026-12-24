@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 
 try:
-    from utils.strings import Strings
+    from mcub_utils.utils.strings import Strings
 except ImportError:
     Strings = None
 
@@ -97,7 +97,7 @@ class CommandDispatcher:
     @staticmethod
     def _event_text(event: Any) -> str:
         """Return command text from real, proxy, or lightweight events."""
-        from utils.helpers import get_command_text
+        from mcub_utils.utils.helpers import get_command_text
 
         return get_command_text(event)
 
@@ -565,7 +565,7 @@ class CommandDispatcher:
 
         # Try pipeline execution first
         try:
-            from utils.arg_parser import PipelineParser
+            from mcub_utils.utils.arg_parser import PipelineParser
 
             pipeline = PipelineParser(text)
         except ImportError:

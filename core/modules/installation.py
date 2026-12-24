@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, callback, command
 from core.lib.loader.module_config import ConfigValue, ModuleConfig, String
 from core.lib.types import Event, InlineMessage

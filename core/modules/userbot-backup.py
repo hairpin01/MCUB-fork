@@ -42,8 +42,8 @@ from core.lib.loader.module_config import (
     Secret,
     String,
 )
-from utils.security import safe_extract_archive, safe_extract_zip
-from utils.strings import Strings
+from mcub_utils.utils.security import safe_extract_archive, safe_extract_zip
+from mcub_utils.utils.strings import Strings
 
 
 def _derive_fernet_key(password: str, salt: bytes) -> bytes:
@@ -387,7 +387,7 @@ class Backup(ModuleBase):
             api_id = getattr(self.kernel, "API_ID", None)
             api_hash = getattr(self.kernel, "API_HASH", None)
             if api_id and api_hash:
-                from utils.security import get_db_path
+                from mcub_utils.utils.security import get_db_path
 
                 p = Path(get_db_path(api_id, api_hash))
             else:
@@ -978,7 +978,7 @@ class Backup(ModuleBase):
 
             def resolve_restore_target(item_name: str) -> Path:
                 if item_name in _DB_ARCHIVE_FILES and api_id and api_hash:
-                    from utils.security import get_db_path
+                    from mcub_utils.utils.security import get_db_path
 
                     db_path = Path(get_db_path(api_id, api_hash))
                     if item_name == "userbot.db":

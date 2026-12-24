@@ -7,7 +7,7 @@ Complete example demonstrating function-style module with typing:
 ```python
 from typing import Any
 from telethon import events
-from utils import Strings, get_args, answer, reply_with_html, ArgumentParser
+from mcub_utils.utils import Strings, get_args, answer, reply_with_html, ArgumentParser
 
 def register(kernel: Any) -> None:
     strings = Strings(
@@ -107,7 +107,7 @@ kernel.register_inline_handler("example", inline_handler)
 ## Example: Custom Placeholders in Module Config
 
 ```python
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_config import ModuleConfig, ConfigValue, Placeholders, String
 
 class InfoLikeModule:

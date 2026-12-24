@@ -9,7 +9,7 @@ MCUB supports Telegram premium custom emojis through the emoji parser.
 ### Basic Usage
 
 ```python
-from utils import emoji_parser
+from mcub_utils.utils import emoji_parser
 
 text = emoji_parser.add_emoji("Hello", emoji_id=5368324170671202286)
 await event.reply(text)

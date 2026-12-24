@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 from telethon.tl.types import MessageEntityBold
 
-import utils.message_helpers as mh
+import mcub_utils.utils.message_helpers as mh
 
 
 class TestCleanHtmlFallback:

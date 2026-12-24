@@ -7,7 +7,7 @@ Tests for utils arg_parser
 
 import pytest
 
-from utils.arg_parser import (
+from mcub_utils.utils.arg_parser import (
     ArgumentValidator,
     PipelineParser,
     extract_command,

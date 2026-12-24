@@ -3,7 +3,7 @@
 
 import json
 from functools import partial
-from utils import parse_arguments
+from mcub_utils.utils import parse_arguments
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 

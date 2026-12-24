@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 from telethon.tl.types import MessageEntityBold
 
-from utils.helpers import (
+from mcub_utils.utils.helpers import (
     escape_html,
     escape_quotes,
     format_date,

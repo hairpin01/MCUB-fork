@@ -133,7 +133,7 @@ pack_md5:
 @pytest.mark.parametrize("locale", [path.stem for path in LANGPACK_FILES])
 def test_icon_packs_are_available_in_every_locale(locale):
     from core.langpacks import clear_langpacks_cache
-    from utils.strings import Strings, reload_packs
+    from mcub_utils.utils.strings import Strings, reload_packs
 
     reload_packs()
     try:
@@ -153,7 +153,7 @@ def test_icon_packs_are_available_in_every_locale(locale):
 def test_documented_builtin_strings_are_available_from_strings_helper():
     """Documented global groups should be callable by string keys."""
     from core.langpacks import clear_langpacks_cache
-    from utils.strings import Strings, reload_packs
+    from mcub_utils.utils.strings import Strings, reload_packs
 
     reload_packs()
     try:

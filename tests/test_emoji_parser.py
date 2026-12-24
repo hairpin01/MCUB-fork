@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from telethon.tl.types import MessageEntityBold, MessageEntityCustomEmoji
 
-from utils.emoji_parser import EmojiParser
+from mcub_utils.utils.emoji_parser import EmojiParser
 
 
 def _u16_len(text: str) -> int:

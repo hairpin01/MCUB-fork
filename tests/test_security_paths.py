@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from utils.security import session_exists
+from mcub_utils.utils.security import session_exists
 
 API_ID = 123456
 API_HASH = "test-api-hash"

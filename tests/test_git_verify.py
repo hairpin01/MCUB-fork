@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from core.lib.utils import key_guard as kg
-from utils import git_verify as gv
+from mcub_utils.core.lib.utils import key_guard as kg
+from mcub_utils.utils import git_verify as gv
 
 pytestmark = pytest.mark.skipif(
     shutil.which("git") is None or shutil.which("ssh-keygen") is None,

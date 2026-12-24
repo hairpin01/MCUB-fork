@@ -150,7 +150,7 @@ def make_event(text):
 
 @pytest.mark.asyncio
 async def test_pipeline_pipe_forward_reuses_base_command():
-    from utils.arg_parser import PipelineParser
+    from mcub_utils.utils.arg_parser import PipelineParser
 
     kernel = PipelineKernel()
     event = make_event(".ping 1.1.1.1 |> 8.8.8.8")
@@ -162,7 +162,7 @@ async def test_pipeline_pipe_forward_reuses_base_command():
 
 @pytest.mark.asyncio
 async def test_pipeline_or_runs_after_failed_command():
-    from utils.arg_parser import PipelineParser
+    from mcub_utils.utils.arg_parser import PipelineParser
 
     kernel = PipelineKernel()
     event = make_event(".fail || .echo fallback")
@@ -174,7 +174,7 @@ async def test_pipeline_or_runs_after_failed_command():
 
 @pytest.mark.asyncio
 async def test_pipeline_or_skips_after_successful_command():
-    from utils.arg_parser import PipelineParser
+    from mcub_utils.utils.arg_parser import PipelineParser
 
     kernel = PipelineKernel()
     event = make_event(".echo ok || .echo fallback")

@@ -272,7 +272,7 @@ class TestModuleBaseRuntime:
 
     def test_runtime_helpers_and_lookup(self):
         from core.lib.loader.module_base import ModuleBase
-        from utils import get_lang, get_prefix
+        from mcub_utils.utils import get_lang, get_prefix
 
         class HelperMod(ModuleBase):
             name = "HelperMod"

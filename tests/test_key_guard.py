@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from core.lib.utils import key_guard as kg
+from mcub_utils.core.lib.utils import key_guard as kg
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HAS_SSH_KEYGEN = shutil.which("ssh-keygen") is not None

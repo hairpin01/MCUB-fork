@@ -270,9 +270,10 @@ api_protection:
   mcub_mode_set: <tg-emoji emoji-id="5253671358734281000">🛡</tg-emoji> <b>MCUB protection mode:</b> <code>{mode}</code><i>{dry}</i>
   mcub_mode_dry: "<i>(dry-run: violations logged, not blocked)</i>"
   mcub_mode_usage: <tg-emoji emoji-id="5332654441508119011">⚙️</tg-emoji> <b>Usage:</b> <code>.api_mode [off|safe|strict|custom] [dry]</code>
-  mcub_violation: <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> <b>MCUB blocked a request</b>
-
-    <blockquote>• <b>Method:</b> <code>{method}</code>
+  mcub_violation: |-
+    <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> <b>MCUB blocked a request</b>
+    <blockquote>
+    • <b>Method:</b> <code>{method}</code>
     • <b>Mode:</b> <code>{mode}</code>
     • <b>Reason:</b> <i>{reason}</i></blockquote>
   mcub_status: <tg-emoji emoji-id="5253671358734281000">🛡</tg-emoji> <b>MCUB protection</b>

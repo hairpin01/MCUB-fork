@@ -32,10 +32,12 @@ from mcub_utils.utils.strings import Strings
 DEFAULT_CONFIG = {
     "time_sample": 30,
     "limit_profile": "normal",
+    "limit_action": "wait",
     "custom_threshold": 200,
     "local_floodwait": 30,
     "ignore_methods": ["GetMessagesRequest"],
     "enable_protection": True,
+    "join_channel_mode": "allow",
     # Telethon-MCUB native protection
     # mode: 'off' | 'safe' | 'strict' | 'custom'
     "mcub_mode": "safe",
@@ -439,6 +441,12 @@ def register(kernel):
             ),
         ),
         ConfigValue(
+            "limit_action",
+            "wait",
+            description="Action on API limit: wait, raise, or drop",
+            validator=Choice(choices=["wait", "raise", "drop"]),
+        ),
+        ConfigValue(
             "custom_threshold",
             200,
             description="Custom threshold (req/30s) - used when profile is 'custom'",
@@ -461,6 +469,12 @@ def register(kernel):
             True,
             description="Enable API protection",
             validator=Boolean(),
+        ),
+        ConfigValue(
+            "join_channel_mode",
+            "allow",
+            description="JoinChannelRequest behavior: allow, raise, or drop",
+            validator=Choice(choices=["allow", "raise", "drop"]),
         ),
         ConfigValue(
             "mcub_mode",
@@ -806,9 +820,9 @@ def register(kernel):
         Logs to kernel.log_chat_id and feeds the analyzer.
         """
         try:
-            method = getattr(violation, "method", None) or type(violation).__name__
-            reason = getattr(violation, "reason", str(violation))
-            mode = api_config.get("mcub_mode", "safe")
+            method = type(violation.dangerous_request).__name__
+            reason = violation.message
+            mode = violation.policy.mode
 
             kernel.logger.warning(f"MCUB violation [{mode}]: {method} - {reason}")
 
@@ -827,14 +841,14 @@ def register(kernel):
                 reason=reason,
             )
             try:
-                await kernel.client.send_message(
+                await kernel.bot_client.send_message(
                     kernel.log_chat_id, text, parse_mode="html"
                 )
             except Exception:
-                try:
-                    await kernel.client.send_message("me", text, parse_mode="html")
-                except Exception:
-                    pass
+                kernel.logger.exception(
+                    "Failed to send MCUB violation to log chat %r",
+                    kernel.log_chat_id,
+                )
         except Exception as e:
             kernel.logger.error(f"MCUB violation handler error: {e}")
 
@@ -846,16 +860,30 @@ def register(kernel):
     ):
         nonlocal blocked_until, protection_enabled
 
-        now = time.time()
         method = request.__class__.__name__
+        if method == "JoinChannelRequest":
+            join_channel_mode = api_config.get("join_channel_mode", "allow")
+            if join_channel_mode == "raise":
+                raise RuntimeError("JoinChannelRequest is disabled by api_protection")
+            if join_channel_mode == "drop":
+                return None
+
+        now = time.time()
 
         if not protection_enabled:
             return await original_call(sender, request, ordered, flood_sleep_threshold)  # type: ignore[operator]
 
-        # Wait out any active block
+        # Apply the configured action while an API protection block is active.
         if now < blocked_until:
+            limit_action = api_config.get("limit_action", "wait")
+            if limit_action == "raise":
+                raise RuntimeError("API protection is blocking requests")
+            if limit_action == "drop":
+                return None
             await asyncio.sleep(blocked_until - now)
-            now = time.time()
+            return await original_call(
+                sender, request, ordered, flood_sleep_threshold
+            )  # type: ignore[operator]
 
         # Record into both log and analyzer
         request_log.append((method, now))
@@ -896,6 +924,12 @@ def register(kernel):
                     analyzer.trigger_count,
                 )
             )
+            limit_action = api_config.get("limit_action", "wait")
+            if limit_action == "raise":
+                raise RuntimeError("API request limit exceeded")
+            if limit_action == "drop":
+                return None
+            await asyncio.sleep(block_dur)
             return await original_call(sender, request, ordered, flood_sleep_threshold)  # type: ignore[operator]
 
         if not api_config.get("enable_analytics", True):
@@ -1108,6 +1142,18 @@ def register(kernel):
                         api_config[param] = value.lower() in ("true", "yes", "1")
                     elif isinstance(api_config[param], (int, float)):
                         api_config[param] = type(api_config[param])(value)
+                    elif param == "join_channel_mode":
+                        if value not in {"allow", "raise", "drop"}:
+                            raise ValueError(
+                                "join_channel_mode must be allow, raise, or drop"
+                            )
+                        api_config[param] = value
+                    elif param == "limit_action":
+                        if value not in {"wait", "raise", "drop"}:
+                            raise ValueError(
+                                "limit_action must be wait, raise, or drop"
+                            )
+                        api_config[param] = value
                     else:
                         api_config[param] = value
 

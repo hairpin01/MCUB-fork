@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 from telethon import events
 
 from core.lib.loader.module_base import ModuleBase, command
-from core.lib.loader.module_config import Choice, ConfigValue, ModuleConfig
+from core.lib.loader.module_config import Boolean, Choice, ConfigValue, ModuleConfig
 from mcub_utils.utils.strings import Strings
 
 
@@ -53,20 +53,16 @@ class TrModule(ModuleBase):
                 ],
             ),
         ),
+        ConfigValue(
+            "use_telethon",
+            True,
+            description="Use telethon translater",
+            validator=Boolean(),
+        ),
     )
 
     async def on_load(self) -> None:
-        config_dict = await self.kernel.get_module_config(
-            self.name,
-            {"tr_lang": "ru"},
-        )
-        self.config.from_dict(config_dict)
-        config_dict_clean = {
-            k: v for k, v in self.config.to_dict().items() if v is not None
-        }
-        if config_dict_clean:
-            await self.kernel.save_module_config(self.name, config_dict_clean)
-        self.kernel.store_module_config_schema(self.name, self.config)
+        await super().on_load()
 
     async def _translate_text(self, text: str, dest: str = "ru") -> str:
         s = self.strings
@@ -132,6 +128,7 @@ class TrModule(ModuleBase):
         if event.reply_to and hasattr(event.reply_to, "quote_text"):
             quote_text = event.reply_to.quote_text
 
+        reply_message = await event.get_reply_message()
         args = self.args_raw(event).split()
 
         cfg = self.config
@@ -149,8 +146,7 @@ class TrModule(ModuleBase):
                         text_to_translate = " ".join(args[1:])
 
         elif not text_to_translate:
-            reply = await event.get_reply_message()
-            reply_text = reply.text if reply else None
+            reply_text = reply_message.text if reply_message else None
 
             if len(args) == 0:
                 if reply_text:
@@ -196,7 +192,13 @@ class TrModule(ModuleBase):
             event, f"{self.EMOJI_LOADING} <b>{s['loading']}</b>", parse_mode="html"
         )
 
-        translated = await self._translate_text(text_to_translate, target_lang)
+        use_telethon = bool(cfg and cfg.get("use_telethon", False))
+        if use_telethon and reply_message:
+            translated = await self.client.translate(
+                event.chat_id, reply_message, target_lang
+            )
+        else:
+            translated = await self._translate_text(text_to_translate, target_lang)
 
         await status_msg.edit(translated)
         return event

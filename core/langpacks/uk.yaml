@@ -245,9 +245,12 @@ api_protection:
   mcub_mode_set: <tg-emoji emoji-id="5253671358734281000">🛡</tg-emoji> <b>Режим захисту MCUB:</b> <code>{mode}</code><i>{dry}</i>
   mcub_mode_dry: "<i>(dry-run: порушення логуються, не блокуються)</i>"
   mcub_mode_usage: <tg-emoji emoji-id="5332654441508119011">⚙️</tg-emoji> <b>Використання:</b> <code>.api_mode [off|safe|strict|custom] [dry]</code>
-  mcub_violation: "<tg-emoji emoji-id=\"5767151002666929821\">🚫</tg-emoji> <b>MCUB заблокував запит</b>
-
-<blockquote>• <b>Метод:</b> <code>{method}</code> • <b>Режим:</b> <code>{mode}</code> • <b>Причина:</b> <i>{reason}</i></blockquote>"
+  mcub_violation: |-
+    <tg-emoji emoji-id="5767151002666929821">🚫</tg-emoji> <b>MCUB заблокував запит</b>
+    <blockquote>
+    • <b>Метод:</b> <code>{method}</code>
+    • <b>Режим:</b> <code>{mode}</code>
+    • <b>Причина:</b> <i>{reason}</i></blockquote>
   mcub_status: "<tg-emoji emoji-id=\"5253671358734281000\">🛡</tg-emoji> <b>MCUB захист</b>
 
 <blockquote>• <b>Режим:</b> <code>{mode}</code> • <b>Dry-run:</b> <i>{dry}</i> • <b>Allowlist:</b> <code>{allowlist}</code></blockquote>"

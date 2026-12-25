@@ -8,7 +8,7 @@
     },
     "api_protection": {
       "path": "core/modules/api_protection.py",
-      "sha256": "74793bd05bb97f44aafc517f33bd2ec06e1c336ee2e59840eb948d920e0f84c4"
+      "sha256": "2f8dc8af04e6729ab01359ee7129c6b87a4228df17f27912bd7820429dba9b13"
     },
     "command": {
       "path": "core/modules/command.py",
@@ -52,7 +52,7 @@
     },
     "tr": {
       "path": "core/modules/tr.py",
-      "sha256": "4b7ae11878f4c30dd84ad4802e0bc3d92a79db841047829abac09c9d8727f6e2"
+      "sha256": "3803a0bf8ec5fda552b45fe7ea56df5513d3710a10e563464758ef087ad6b02a"
     },
     "translations": {
       "path": "core/modules/translations.py",

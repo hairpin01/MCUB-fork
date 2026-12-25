@@ -231,9 +231,11 @@ class TestDefaultConfig:
         """Test all default config values are sensible"""
         assert DEFAULT_CONFIG["time_sample"] == 30
         assert DEFAULT_CONFIG["limit_profile"] == "normal"
+        assert DEFAULT_CONFIG["limit_action"] == "wait"
         assert DEFAULT_CONFIG["custom_threshold"] == 200
         assert DEFAULT_CONFIG["local_floodwait"] == 30
         assert DEFAULT_CONFIG["enable_protection"] is True
+        assert DEFAULT_CONFIG["join_channel_mode"] == "allow"
         assert DEFAULT_CONFIG["mcub_mode"] == "safe"
         assert DEFAULT_CONFIG["enable_analytics"] is True
         assert DEFAULT_CONFIG["zscore_threshold"] == 3.0

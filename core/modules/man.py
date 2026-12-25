@@ -1105,15 +1105,15 @@ class ManModule(ModuleBase):
                 if inline_commands:
                     cmd_text += f" {self._format_inline_cmds(inline_commands)}"
 
-                return f"<p>{emoji} {self.Button.rich.inline('Open', self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} <tg-button type='copy_text' text='{display_name}' style='danger'>{display_name}</tg-button>{hidden_mark}: {cmd_text}</p>\n"
+                return f"<p>{emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {hidden_mark}: {cmd_text}</p>\n"
             elif inline_commands:
                 inline_cmds = self._format_inline_cmds(inline_commands)
-                return f"<p>{emoji} {self.Button.rich.inline('Open', self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} <tg-button type='copy_text' text='{display_name}' style='danger'>{display_name}</tg-button>{hidden_mark}: {inline_cmds}</p>\n"
+                return f"<p>{emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {hidden_mark}: {inline_cmds}</p>\n"
             else:
                 no_cmd_emoji = (
                     cfg.get("man_emoji_no_command") or CUSTOM_EMOJI["snowflake"]
                 )
-                return f"<p>{no_cmd_emoji} {self.Button.rich.inline('Open', self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} <tg-button type='copy_text' text='{display_name}' style='danger'>{display_name}</tg-button>{hidden_mark}: <i>{s.get('no_commands', 'no commands')}</i></p>\n"
+                return f"<p>{no_cmd_emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {display_name} {hidden_mark}: <i>{s.get('no_commands', 'no commands')}</i></p>\n"
 
         def get_modules_per_page() -> int:
             try:
@@ -1150,7 +1150,7 @@ class ManModule(ModuleBase):
 
         else:
             current_chunk = usr_chunks[page] if page < len(usr_chunks) else []
-            msg = f"<p>{emoji_man}  {self.Button.rich.text(s['user_modules_page'].format(page=page + 1, count=len(usr_modules), style='success'), html_tag=True)} </p>"
+            msg = f"<p>{emoji_man} {self.Button.rich.text(s['user_modules_page'].format(page=page + 1, count=len(usr_modules), style='success'), html_tag=True)} </p>"
             msg += "<details><summary>User</summary>"
             for name in current_chunk:
                 msg += render_module_line(name)

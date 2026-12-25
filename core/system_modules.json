@@ -36,7 +36,7 @@
     },
     "man": {
       "path": "core/modules/man.py",
-      "sha256": "469f565dd8353a3c090c4b7606e99530c678e774fdc79fc28b4650beb45e6d26"
+      "sha256": "f64f8591da8ebc3eb9a4816e054e15a7edce1c06a877cd667aee795faeb6cafc"
     },
     "settings": {
       "path": "core/modules/settings.py",

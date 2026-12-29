@@ -218,7 +218,8 @@ class KernelPipelineMixin:
             captured: list[str] = []
             chat_id = getattr(event, "chat_id", None) if event else None
 
-            # Skip if parent event has no_owner (like pipeline does)
+            # Skip nested commands when the parent event is a forwarded,
+            # untrusted message proxy.
             if event and hasattr(event, "no_owner"):
                 return ""
 
@@ -303,7 +304,6 @@ class KernelPipelineMixin:
             parts.append("" if replacement is None else str(replacement))
             last = m.end()
         parts.append(text[last:])
-
         return "".join(parts)
 
     async def _execute_pipeline(self, event: Event, pipeline: Any, depth: int) -> bool:
@@ -346,24 +346,22 @@ class KernelPipelineMixin:
                     elif exit_code == 0:
                         continue
                 elif seg.operator == "&&":
-                    pipe_input = None
-                    if not chat_id:
+                    if exit_code != 0:
                         continue
+                    pipe_input = None
                     try:
-                        sent = await self.client.send_message(chat_id, seg.command)
-                        if not sent:
-                            exit_code = 1
-                            continue
-                        new_ev = self._make_simple_event(sent, seg.command, chat_id)
-                        new_ev.pipe_input = None
                         is_piped = next_seg is not None and next_seg.operator == "|"
-                        new_ev.piped = is_piped
+                        current_event.piped = is_piped
+                        current_event.pipe_input = None
+                        current_event.pipe_exit_code = 0
+                        self._set_event_text(current_event, seg.command)
                         if is_piped:
-                            pipe_input = await self._run_and_capture(new_ev, depth + 1)
+                            pipe_input = await self._run_and_capture(
+                                current_event, depth + 1
+                            )
                         else:
-                            await self.process_command(new_ev, depth=depth + 1)
-                        exit_code = getattr(new_ev, "pipe_exit_code", 0) or 0
-                        current_event = new_ev
+                            await self.process_command(current_event, depth=depth + 1)
+                        exit_code = getattr(current_event, "pipe_exit_code", 0) or 0
                     except Exception:
                         self.logger.exception("[pipe] Failed to run && segment %d", i + 1)
                         exit_code = 1
@@ -383,6 +381,7 @@ class KernelPipelineMixin:
 
                 current_event.piped = is_piped
                 current_event.pipe_input = pipe_input
+                current_event.pipe_exit_code = 0
 
                 self._set_event_text(current_event, cmd_text)
 

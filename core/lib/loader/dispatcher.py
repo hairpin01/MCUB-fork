@@ -600,15 +600,14 @@ class CommandDispatcher:
             if interpolated != text:
                 self.kernel._set_event_text(event, interpolated)
                 text = interpolated
-                self.logger.debug(
-                    "[process_command] interpolated %r -> %r",
-                    text,
-                    interpolated,
-                )
+                self.logger.debug("[process_command] applied variable interpolation")
         if "@(" in text:
             pipe_in = getattr(event, "pipe_input", None) or ""
             interpolated = await self.kernel.async_pipe_interpolate(
-                text, pipe_in, event, active_prefix
+                text,
+                pipe_in,
+                event,
+                active_prefix,
             )
             if interpolated != text:
                 self.kernel._set_event_text(event, interpolated)
@@ -723,7 +722,7 @@ class CommandDispatcher:
                 is_allowed = await self.kernel.is_allow(
                     "command", f"userbot:{cmd}", sender_id, context=event
                 )
-            elif not event.message.out:
+            elif not getattr(message, "out", False):
                 is_allowed = self.kernel.is_admin(sender_id)
 
             if not is_allowed:

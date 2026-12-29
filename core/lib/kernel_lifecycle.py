@@ -632,6 +632,19 @@ class KernelLifecycleMixin:
             or 8080
         )
 
+        if (
+            os.environ.get("MCUB_AUTO_GENERATE_TOKEN", "").strip().lower()
+            in {"1", "true", "yes", "on"}
+            and not self.config.get("web_panel_token")
+            and not self.config.get("web_panel_token_hash")
+        ):
+            from core.web.auth import generate_auth_config
+
+            token_config = await generate_auth_config()
+            self.config.update(token_config)
+            self.save_config()
+            print(f"Web panel token: {token_config['web_panel_token']}", flush=True)
+
         # Check if we need setup wizard
         needs_setup = not os.path.exists(self.CONFIG_FILE)
         if not needs_setup:

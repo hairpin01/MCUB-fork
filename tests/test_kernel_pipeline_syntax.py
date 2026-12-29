@@ -161,6 +161,31 @@ async def test_pipeline_pipe_forward_reuses_base_command():
 
 
 @pytest.mark.asyncio
+async def test_pipeline_and_runs_segments_through_dispatcher():
+    from mcub_utils.utils.arg_parser import PipelineParser
+
+    kernel = PipelineKernel()
+    event = make_event(".echo first && .echo second")
+
+    await kernel._execute_pipeline(event, PipelineParser(event.text), 0)
+
+    assert kernel.calls == [".echo first", ".echo second"]
+    assert event.text == ".echo first && .echo second"
+
+
+@pytest.mark.asyncio
+async def test_pipeline_and_skips_segment_after_failure():
+    from mcub_utils.utils.arg_parser import PipelineParser
+
+    kernel = PipelineKernel()
+    event = make_event(".fail && .echo skipped")
+
+    await kernel._execute_pipeline(event, PipelineParser(event.text), 0)
+
+    assert kernel.calls == [".fail"]
+
+
+@pytest.mark.asyncio
 async def test_pipeline_or_runs_after_failed_command():
     from mcub_utils.utils.arg_parser import PipelineParser
 

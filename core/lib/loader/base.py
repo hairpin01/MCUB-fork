@@ -339,7 +339,15 @@ class ModuleBase(ABC):
     def get_prefix(self, event: Event | None = None) -> str:
         from mcub_utils.utils.helpers import get_prefix
 
-        return get_prefix(self.kernel, event=event)
+        if event is not None:
+            sender_id = getattr(event, "sender_id", None)
+            resolver = getattr(self.kernel, "get_prefix_for_sender", None)
+            if callable(resolver):
+                prefix = resolver(sender_id)
+                if isinstance(prefix, str) and prefix:
+                    return prefix
+
+        return get_prefix(self.kernel)
 
     def get_lang(self) -> str:
         config = getattr(self.kernel, "config", {})
@@ -352,7 +360,8 @@ class ModuleBase(ABC):
         from mcub_utils.utils import parse_arguments
         from mcub_utils.utils.helpers import get_command_text
 
-        return parse_arguments(get_command_text(event), prefix=self.get_prefix(event))
+        prefix = self.get_prefix(event)
+        return parse_arguments(get_command_text(event), prefix=prefix)
 
     def args_raw(self, event: Event) -> str:
         import mcub_utils.utils as utils

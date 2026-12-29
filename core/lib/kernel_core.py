@@ -363,8 +363,9 @@ class KernelCoreMixin:
 
         # InlineManager
         try:
-            self._inline = InlineManager(self) if InlineManager else None
-            self.inline = InlineManager(self) if InlineManager else None
+            inline_mgr = InlineManager(self) if InlineManager else None
+            self._inline = inline_mgr
+            self.inline = inline_mgr
         except Exception as e:
             self._warn("InlineManager", e)
             self._inline = None

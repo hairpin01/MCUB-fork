@@ -61,21 +61,6 @@ class UserLoaderMixin:
         if callable(purge_stale_modules):
             cast(Callable[[], None], purge_stale_modules)()
 
-        # Hikka-compat can be disabled via config for faster startup
-        _hikka_compat = getattr(k, "config", {}).get("hikka_compat", True)
-        if _hikka_compat:
-            try:
-                from core.lib.loader.hikka_compat import (  # noqa: F401
-                    is_hikka_module,
-                    load_hikka_module,
-                )
-
-                _hikka_compat = True
-            except ImportError:
-                _hikka_compat = False
-        else:
-            _hikka_compat = False
-
         files = os.listdir(k.MODULES_LOADED_DIR)
         if "log_bot.py" in files:
             files.remove("log_bot.py")
@@ -98,9 +83,29 @@ class UserLoaderMixin:
             except OSError:
                 pass
 
+        # Hikka-compat can be disabled via config; also skip importing it when
+        # there are no .py user modules to inspect.
+        _hikka_compat = bool(code_cache) and getattr(k, "config", {}).get(
+            "hikka_compat", True
+        )
+        if _hikka_compat:
+            try:
+                from core.lib.loader.hikka_compat import (  # noqa: F401
+                    is_hikka_module,
+                    load_hikka_module,
+                )
+
+                _hikka_compat = True
+            except ImportError:
+                _hikka_compat = False
+        else:
+            _hikka_compat = False
+
         batch_install = getattr(self, "pre_install_requirements_batch", None)
+        deps_preinstalled = False
         if callable(batch_install):
             await batch_install(modules_code)
+            deps_preinstalled = True
 
         semaphore = asyncio.Semaphore(_LOAD_CONCURRENCY)
 
@@ -115,7 +120,11 @@ class UserLoaderMixin:
 
                 cached_code = code_cache.get(file_name)
                 await self._load_single_user_module(
-                    file_name, k, _hikka_compat, cached_code=cached_code
+                    file_name,
+                    k,
+                    _hikka_compat,
+                    cached_code=cached_code,
+                    deps_preinstalled=deps_preinstalled and cached_code is not None,
                 )
 
                 if not _memguard:
@@ -165,7 +174,7 @@ class UserLoaderMixin:
                                 except Exception as e:
                                     k.logger.error(f"Error loading package {fn}: {e}")
                                     k.error_load_modules += 1
-                                    k.error_load_modules_name.append(file_name)
+                                    k.error_load_modules_name.append(fn)
 
                         pkg_tasks.append(_load_pkg())
                 continue
@@ -198,6 +207,7 @@ class UserLoaderMixin:
         _hikka_compat: bool,
         *,
         cached_code: str | None = None,
+        deps_preinstalled: bool = False,
     ) -> None:
         """Load one user module file.  Called concurrently from load_user_modules.
 
@@ -254,10 +264,9 @@ class UserLoaderMixin:
                     k.error_load_modules_name.append(module_name)
                     return
 
-            # Deps were pre-installed in phase 1; this is now a fast no-op for
-            # most modules.  It still handles any dep that was missed (e.g. a
-            # module added after the initial scan).
-            await self.pre_install_requirements(code, module_name)
+            # Skip redundant per-module dep scan when phase 1 batch-install already ran.
+            if not deps_preinstalled:
+                await self.pre_install_requirements(code, module_name)
 
             inject_kernel = "def register(kernel):" in code
 

@@ -62,10 +62,19 @@ except ImportError:
         return e
 
 
-try:
-    from core_inline.handlers import InlineHandlers
-except ImportError:
-    InlineHandlers = None
+InlineHandlers = None
+
+
+def _get_inline_handlers_cls():
+    global InlineHandlers
+    if InlineHandlers is None:
+        try:
+            from core_inline.handlers import InlineHandlers as _InlineHandlers
+
+            InlineHandlers = _InlineHandlers
+        except ImportError:
+            return None
+    return InlineHandlers
 
 try:
     from mcub_utils.utils import Strings
@@ -1128,7 +1137,10 @@ class InlineManager:
             elif isinstance(fields, list):
                 lines += [f"Field {i}: {v}" for i, v in enumerate(fields, 1)]
 
-            handlers = InlineHandlers(k, k.bot_client)
+            handlers_cls = _get_inline_handlers_cls()
+            if handlers_cls is None:
+                raise RuntimeError("InlineHandlers unavailable")
+            handlers = handlers_cls(k, k.bot_client)
             form_id = handlers.create_inline_form(
                 "\n".join(lines),
                 buttons,

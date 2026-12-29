@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.metadata
 import importlib.util
 import re
 import sys
@@ -32,6 +33,12 @@ _IMPORT_TO_PIP: dict[str, str] = {
     "Image": "Pillow",
     "pkg_resources": "setuptools",
 }
+
+_PIP_TO_IMPORTS: dict[str, list[str]] = {}
+for _import_name, _pip_name in _IMPORT_TO_PIP.items():
+    _PIP_TO_IMPORTS.setdefault(_pip_name.lower().replace("-", "_"), []).append(
+        _import_name
+    )
 
 _NON_INSTALLABLE: set[str] = {
     "os",
@@ -174,13 +181,68 @@ class DependencyManagerMixin:
         return [d for d in deps if d not in _NON_INSTALLABLE]
 
     def _is_dep_installed(self, dep: str) -> bool:
-        """Check if a dependency is installed, using a cache to avoid repeated I/O."""
+        """Check if a dependency is installed, using a cache to avoid repeated I/O.
+
+        Checks ``importlib.util.find_spec`` first, then known pip-to-import aliases,
+        and finally resolves top-level import names from ``importlib.metadata``
+        so distribution names that differ from their import name (e.g. ``Pillow``,
+        ``beautifulsoup4``, ``PyYAML``, ``python-dateutil``) do not trigger
+        redundant ``pip install`` subprocesses on boot.
+        """
         if dep in self._find_spec_cache:
             return self._find_spec_cache[dep]
-        try:
-            result = importlib.util.find_spec(dep) is not None
-        except ImportError:
-            result = False
+
+        def _can_find(name: str) -> bool:
+            try:
+                return importlib.util.find_spec(name) is not None
+            except (ImportError, ValueError):
+                return False
+
+        result = _can_find(dep)
+
+        if not result:
+            normalized = dep.lower().replace("-", "_")
+            candidates: list[str] = [
+                name for name in _PIP_TO_IMPORTS.get(normalized, ()) if name != dep
+            ]
+            if normalized != dep and normalized not in candidates:
+                candidates.append(normalized)
+
+            for candidate in candidates:
+                if _can_find(candidate):
+                    result = True
+                    break
+
+        if not result:
+            for dist_name in {dep, self.resolve_pip_name(dep)}:
+                try:
+                    dist = importlib.metadata.distribution(dist_name)
+                except importlib.metadata.PackageNotFoundError:
+                    continue
+                except Exception:
+                    continue
+
+                top_levels: list[str] = []
+                raw_top = dist.read_text("top_level.txt")
+                if raw_top:
+                    top_levels.extend(
+                        line.strip() for line in raw_top.splitlines() if line.strip()
+                    )
+                if not top_levels and dist.files:
+                    seen: set[str] = set()
+                    for p in dist.files:
+                        part = p.parts[0] if p.parts else ""
+                        if not part or part.endswith((".dist-info", ".data")):
+                            continue
+                        mod = part[:-3] if part.endswith(".py") else part
+                        if mod.isidentifier() and mod not in seen:
+                            seen.add(mod)
+                            top_levels.append(mod)
+
+                if any(_can_find(mod) for mod in top_levels):
+                    result = True
+                    break
+
         self._find_spec_cache[dep] = result
         return result
 
@@ -243,15 +305,11 @@ class DependencyManagerMixin:
             if import_hint and import_hint in _NON_INSTALLABLE:
                 continue
 
-            if import_hint:
-                try:
-                    if importlib.util.find_spec(import_hint) is not None:
-                        k.logger.debug(
-                            f"[{module_name}] dependency already installed: {import_hint}"
-                        )
-                        continue
-                except Exception:
-                    pass
+            if import_hint and self._is_dep_installed(import_hint):
+                k.logger.debug(
+                    f"[{module_name}] dependency already installed: {import_hint}"
+                )
+                continue
 
             install_target = pip_spec
             if import_hint and not pip_spec.startswith(("git+", "http://", "https://")):
@@ -340,7 +398,7 @@ class DependencyManagerMixin:
         # Log individual failures but continue - a single failed dep should not
         # block *all* modules from loading.  The per-module loading phase will
         # catch missing deps again and skip affected modules gracefully.
-        for dep, result in zip(missing, results, strict=False):
+        for dep, result in zip(still_missing, results, strict=False):
             if isinstance(result, Exception):
                 k.logger.warning(
                     f"[batch-deps] failed to install '{dep}' "

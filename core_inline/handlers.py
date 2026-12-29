@@ -59,28 +59,63 @@ except Exception as e:
     print(f"\033[93mfrom strings import get_strings failed: {e}\033[0m")
     get_strings = None
 
-try:
-    from aiogram import Bot as AioBot
-    from aiogram.client.default import DefaultBotProperties
-    from aiogram.types import (
-        CopyTextButton,
-        InlineKeyboardButton,
-        InlineKeyboardMarkup,
-        InlineQueryResultArticle,
-        InputTextMessageContent,
-    )
-    from aiogram.types import (
-        InlineQuery as AioInlineQuery,
-    )
-except Exception:  # pragma: no cover - optional dependency at runtime
-    AioBot = None
-    DefaultBotProperties = None
-    AioInlineQuery = None
-    InlineQueryResultArticle = None
-    InputTextMessageContent = None
-    InlineKeyboardMarkup = None
-    InlineKeyboardButton = None
-    CopyTextButton = None
+_AIOGRAM_SYMBOLS = frozenset(
+    {
+        "AioBot",
+        "DefaultBotProperties",
+        "AioInlineQuery",
+        "InlineQueryResultArticle",
+        "InputTextMessageContent",
+        "InlineKeyboardMarkup",
+        "InlineKeyboardButton",
+        "CopyTextButton",
+    }
+)
+_aiogram_loaded = False
+
+
+def _load_aiogram() -> None:
+    """Import optional aiogram types on first use to avoid heavy startup cost."""
+    global _aiogram_loaded
+    if _aiogram_loaded:
+        return
+    _aiogram_loaded = True
+    loaded: dict[str, Any]
+    try:
+        from aiogram import Bot as _AioBot
+        from aiogram.client.default import DefaultBotProperties as _DefaultBotProperties
+        from aiogram.types import (
+            CopyTextButton as _CopyTextButton,
+            InlineKeyboardButton as _InlineKeyboardButton,
+            InlineKeyboardMarkup as _InlineKeyboardMarkup,
+            InlineQuery as _AioInlineQuery,
+            InlineQueryResultArticle as _InlineQueryResultArticle,
+            InputTextMessageContent as _InputTextMessageContent,
+        )
+
+        loaded = {
+            "AioBot": _AioBot,
+            "DefaultBotProperties": _DefaultBotProperties,
+            "AioInlineQuery": _AioInlineQuery,
+            "InlineQueryResultArticle": _InlineQueryResultArticle,
+            "InputTextMessageContent": _InputTextMessageContent,
+            "InlineKeyboardMarkup": _InlineKeyboardMarkup,
+            "InlineKeyboardButton": _InlineKeyboardButton,
+            "CopyTextButton": _CopyTextButton,
+        }
+    except Exception:  # pragma: no cover - optional dependency at runtime
+        loaded = dict.fromkeys(_AIOGRAM_SYMBOLS, None)
+
+    g = globals()
+    for sym, value in loaded.items():
+        g.setdefault(sym, value)
+
+
+def __getattr__(name: str) -> Any:
+    if name in _AIOGRAM_SYMBOLS:
+        _load_aiogram()
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _button_rows(buttons: Any) -> list[list[Any]]:
@@ -171,8 +206,10 @@ def _copy_text_payload(value: Any) -> Any:
     elif hasattr(value, "text"):
         value = value.text
 
-    if CopyTextButton is not None:
-        return CopyTextButton(text=str(value or ""))
+    _load_aiogram()
+    copy_btn_cls = globals().get("CopyTextButton")
+    if copy_btn_cls is not None:
+        return copy_btn_cls(text=str(value or ""))
     return {"text": str(value or "")}
 
 
@@ -208,7 +245,8 @@ def _aiogram_button_from_dict(button: dict[str, Any]) -> Any | None:
     else:
         return None
 
-    return InlineKeyboardButton(**payload)
+    _load_aiogram()
+    return globals()["InlineKeyboardButton"](**payload)
 
 
 def _aiogram_button_from_telethon(button: Any) -> Any | None:
@@ -231,9 +269,11 @@ def _aiogram_button_from_telethon(button: Any) -> Any | None:
 
 
 def _aiogram_inline_button(button: Any) -> Any | None:
-    if InlineKeyboardButton is None:
+    _load_aiogram()
+    btn_cls = globals().get("InlineKeyboardButton")
+    if btn_cls is None:
         return None
-    if isinstance(button, InlineKeyboardButton):
+    if isinstance(button, btn_cls):
         return button
     if isinstance(button, dict):
         return _aiogram_button_from_dict(button)
@@ -241,9 +281,11 @@ def _aiogram_inline_button(button: Any) -> Any | None:
 
 
 def _aiogram_inline_markup(buttons: Any) -> Any | None:
-    if InlineKeyboardMarkup is None:
+    _load_aiogram()
+    markup_cls = globals().get("InlineKeyboardMarkup")
+    if markup_cls is None:
         return None
-    if isinstance(buttons, InlineKeyboardMarkup):
+    if isinstance(buttons, markup_cls):
         return buttons
 
     rows = []
@@ -258,7 +300,7 @@ def _aiogram_inline_markup(buttons: Any) -> Any | None:
 
     if not rows:
         return None
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return markup_cls(inline_keyboard=rows)
 
 
 class _TelethonInlineQueryAdapter:
@@ -292,19 +334,19 @@ class _TelethonInlineQueryAdapter:
             buttons: Any = None,
             id: str | None = None,
         ) -> Any:
-            if (
-                InlineQueryResultArticle is not None
-                and InputTextMessageContent is not None
-            ):
+            _load_aiogram()
+            article_cls = globals().get("InlineQueryResultArticle")
+            content_cls = globals().get("InputTextMessageContent")
+            if article_cls is not None and content_cls is not None:
                 kb = _aiogram_inline_markup(buttons)
 
-                return InlineQueryResultArticle(
+                return article_cls(
                     # Keep an explicit id so UpdateBotInlineSend.id matches the
                     # cached form id and inline_message_id can be stored.
                     id=id or str(uuid.uuid4()),
                     title=title,
                     description=description or "",
-                    input_message_content=InputTextMessageContent(
+                    input_message_content=content_cls(
                         message_text=text,
                         parse_mode=parse_mode.upper(),
                     ),
@@ -650,7 +692,12 @@ class InlineHandlers:
             .builder (with .article()), and .answer() methods.
         """
 
-        if AioInlineQuery is None or not isinstance(query, AioInlineQuery):
+        if not _aiogram_loaded and "aiogram" not in sys.modules:
+            return query
+
+        _load_aiogram()
+        aio_query_cls = globals().get("AioInlineQuery")
+        if aio_query_cls is None or not isinstance(query, aio_query_cls):
             return query
 
         bot = self._get_api_bot()
@@ -705,15 +752,18 @@ class InlineHandlers:
         """
 
         if self._is_aiogram_event(event):
-            if InlineQueryResultArticle is None:
+            _load_aiogram()
+            article_cls = globals().get("InlineQueryResultArticle")
+            content_cls = globals().get("InputTextMessageContent")
+            if article_cls is None or content_cls is None:
                 return None
-            content = InputTextMessageContent(
+            content = content_cls(
                 message_text=text,
                 parse_mode=parse_mode,
             )
             kb = _aiogram_inline_markup(buttons)
 
-            return InlineQueryResultArticle(
+            return article_cls(
                 id=str(uuid.uuid4()),
                 title=title,
                 description=description or "",
@@ -1145,7 +1195,10 @@ class InlineHandlers:
     def _get_api_bot(self) -> Any | None:
         """Get cached aiogram bot instance for Bot API calls."""
 
-        if AioBot is None or DefaultBotProperties is None:
+        _load_aiogram()
+        aio_bot_cls = globals().get("AioBot")
+        default_props_cls = globals().get("DefaultBotProperties")
+        if aio_bot_cls is None or default_props_cls is None:
             return None
 
         if self._api_bot is not None:
@@ -1153,9 +1206,9 @@ class InlineHandlers:
 
         try:
             token = self._get_bot_token()
-            self._api_bot = AioBot(
+            self._api_bot = aio_bot_cls(
                 token=token,
-                default=DefaultBotProperties(parse_mode="HTML"),
+                default=default_props_cls(parse_mode="HTML"),
             )
             return self._api_bot
         except Exception as e:

@@ -732,7 +732,6 @@ class LogBot(ModuleBase):
         if not self.kernel.log_chat_id:
             return
         cfg = self.config
-        await self.get_git_commit()
         update_status = await self.get_update_status()
         image_url = (
             cfg.get("banner_url")
@@ -900,9 +899,29 @@ class LogBot(ModuleBase):
     # self.kernel.log_network = log_network
     # self.kernel.log_module = log_module
 
+    async def _run_startup_tasks(self) -> None:
+        try:
+            await self.setup_log_chat()
+            await self.send_startup_message()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self.log.warning("log_bot background startup failed: %s", e)
+
     async def on_load(self):
         await super().on_load()
 
         self.lang = self.strings
-        await self.setup_log_chat()
-        await self.send_startup_message()
+        if self.kernel.config.get("log_chat_id"):
+            self.kernel.log_chat_id = self.kernel.config["log_chat_id"]
+        self._startup_task = asyncio.create_task(self._run_startup_tasks())
+
+    async def on_unload(self):
+        startup_task = getattr(self, "_startup_task", None)
+        if startup_task and not startup_task.done():
+            startup_task.cancel()
+            try:
+                await startup_task
+            except (asyncio.CancelledError, Exception):
+                pass
+        await super().on_unload()

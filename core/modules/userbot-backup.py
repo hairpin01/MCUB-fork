@@ -262,7 +262,7 @@ class Backup(ModuleBase):
         config_dict = await self.kernel.get_module_config(self.name, defaults)
         self.config.from_dict(config_dict)
         clean = {k: v for k, v in self.config.to_dict().items() if v is not None}
-        if clean:
+        if clean and clean != config_dict:
             await self.kernel.save_module_config(self.name, clean)
         self.kernel.store_module_config_schema(self.name, self.config)
 

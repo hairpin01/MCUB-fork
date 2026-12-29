@@ -36,6 +36,7 @@ class ModuleDetectorMixin:
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self._module_type_cache: dict[str, str] = {}
+        self._persistent_type_cache: dict[str, dict[str, Any]] = {}
         self._load_persistent_type_cache()
 
     def _load_persistent_type_cache(self) -> None:
@@ -57,16 +58,19 @@ class ModuleDetectorMixin:
 
     def save_persistent_type_cache(self) -> None:
         """Persist the in-memory type cache to disk."""
-        data = {}
+        persistent = getattr(self, "_persistent_type_cache", None) or {}
+        data: dict[str, dict[str, Any]] = {}
         for module_name, type_str in self._module_type_cache.items():
-            data[module_name] = {"type": type_str, "mtime": 0}
+            existing = persistent.get(module_name)
+            mtime = existing.get("mtime", 0) if isinstance(existing, dict) else 0
+            data[module_name] = {"type": type_str, "mtime": mtime}
         if not data:
             return
         try:
             import pathlib
 
-            pathlib.Path(self._persistent_cache_path).parents.mkdir(
-                parent=True, exist_ok=True
+            pathlib.Path(self._persistent_cache_path).parent.mkdir(
+                parents=True, exist_ok=True
             )
             with open(self._persistent_cache_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)

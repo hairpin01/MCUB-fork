@@ -18,46 +18,89 @@ from typing import Any, Literal
 import aiohttp
 from telethon import TelegramClient, events
 
-try:
-    from aiogram import Bot as AioBot
-    from aiogram import Dispatcher
-    from aiogram.client.default import DefaultBotProperties
-    from aiogram.filters import Filter
-    from aiogram.methods import (
-        AnswerCallbackQuery,
-        AnswerInlineQuery,
-        EditMessageText,
-        SendMessage,
-    )
-    from aiogram.types import BotCommand, CallbackQuery, InlineQuery
-    from aiogram.utils import markdown as md
-except Exception:  # pragma: no cover - optional dependency at runtime
-    AioBot = None
-    Dispatcher = None
-    DefaultBotProperties = None
-    BotCommand = None
-    Filter = None
-    InlineQuery = None
-    CallbackQuery = None
-    AnswerInlineQuery = None
-    AnswerCallbackQuery = None
-    SendMessage = None
-    EditMessageText = None
-    md = None
+_AIOGRAM_SYMBOLS = frozenset(
+    {
+        "AioBot",
+        "Dispatcher",
+        "DefaultBotProperties",
+        "BotCommand",
+        "Filter",
+        "InlineQuery",
+        "CallbackQuery",
+        "AnswerInlineQuery",
+        "AnswerCallbackQuery",
+        "SendMessage",
+        "EditMessageText",
+        "md",
+    }
+)
+_aiogram_loaded = False
 
 
-class _InlineQueryFilter(Filter if Filter else object):
-    """Filter that passes all inline queries to the handler."""
+def _load_aiogram() -> None:
+    """Import optional aiogram types on first use to keep startup fast."""
+    global _aiogram_loaded
+    if _aiogram_loaded:
+        return
+    _aiogram_loaded = True
+    loaded: dict[str, Any]
+    try:
+        from aiogram import Bot as _AioBot
+        from aiogram import Dispatcher as _Dispatcher
+        from aiogram.client.default import DefaultBotProperties as _DefaultBotProperties
+        from aiogram.filters import Filter as _Filter
+        from aiogram.methods import (
+            AnswerCallbackQuery as _AnswerCallbackQuery,
+            AnswerInlineQuery as _AnswerInlineQuery,
+            EditMessageText as _EditMessageText,
+            SendMessage as _SendMessage,
+        )
+        from aiogram.types import (
+            BotCommand as _BotCommand,
+            CallbackQuery as _CallbackQuery,
+            InlineQuery as _InlineQuery,
+        )
+        from aiogram.utils import markdown as _md
 
-    async def __call__(self, query: Any) -> bool:
-        return True
+        loaded = {
+            "AioBot": _AioBot,
+            "Dispatcher": _Dispatcher,
+            "DefaultBotProperties": _DefaultBotProperties,
+            "BotCommand": _BotCommand,
+            "Filter": _Filter,
+            "InlineQuery": _InlineQuery,
+            "CallbackQuery": _CallbackQuery,
+            "AnswerInlineQuery": _AnswerInlineQuery,
+            "AnswerCallbackQuery": _AnswerCallbackQuery,
+            "SendMessage": _SendMessage,
+            "EditMessageText": _EditMessageText,
+            "md": _md,
+        }
+    except Exception:  # pragma: no cover - optional dependency at runtime
+        loaded = dict.fromkeys(_AIOGRAM_SYMBOLS, None)
+
+    g = globals()
+    for sym, value in loaded.items():
+        g.setdefault(sym, value)
 
 
-class _CallbackQueryFilter(Filter if Filter else object):
-    """Filter that passes all callback queries to the handler."""
+def __getattr__(name: str) -> Any:
+    if name in _AIOGRAM_SYMBOLS:
+        _load_aiogram()
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-    async def __call__(self, query: Any) -> bool:
-        return True
+
+def _make_pass_through_filter() -> Any:
+    """Build an aiogram Filter subclass on demand when starting the aiogram runtime."""
+    _load_aiogram()
+    base = globals().get("Filter") or object
+
+    class _PassThroughFilter(base):  # type: ignore[misc,valid-type]
+        async def __call__(self, query: Any) -> bool:
+            return True
+
+    return _PassThroughFilter()
 
 
 @dataclass(slots=True)
@@ -646,8 +689,13 @@ class InlineBot:
         """
 
         masked = self._mask_token(token)
-        if AioBot is not None and DefaultBotProperties is not None:
-            bot = AioBot(token=token, default=DefaultBotProperties(parse_mode="HTML"))
+        _load_aiogram()
+        aio_bot_cls = globals().get("AioBot")
+        default_props_cls = globals().get("DefaultBotProperties")
+        if aio_bot_cls is not None and default_props_cls is not None:
+            bot = aio_bot_cls(
+                token=token, default=default_props_cls(parse_mode="HTML")
+            )
             try:
                 me = await bot.get_me()
                 return BotProvisionResult(
@@ -722,14 +770,18 @@ class InlineBot:
             ("delete_mcub_bot", "remove bot from chat"),
         ]
 
+        _load_aiogram()
+        aio_bot_cls = globals().get("AioBot")
+        default_props_cls = globals().get("DefaultBotProperties")
+        bot_cmd_cls = globals().get("BotCommand")
         if (
-            AioBot is not None
-            and DefaultBotProperties is not None
-            and BotCommand is not None
+            aio_bot_cls is not None
+            and default_props_cls is not None
+            and bot_cmd_cls is not None
         ):
-            bot = AioBot(
+            bot = aio_bot_cls(
                 token=self.token,
-                default=DefaultBotProperties(parse_mode="HTML"),
+                default=default_props_cls(parse_mode="HTML"),
             )
             try:
                 await bot.set_my_description(
@@ -739,7 +791,7 @@ class InlineBot:
                     short_description="MCUB inline assistant",
                 )
                 commands = [
-                    BotCommand(command=c, description=d) for c, d in commands_payload
+                    bot_cmd_cls(command=c, description=d) for c, d in commands_payload
                 ]
                 await bot.set_my_commands(commands=commands, language_code="en")
                 await bot.set_my_commands(commands=commands, language_code="ru")
@@ -974,7 +1026,11 @@ class InlineBot:
             True if aiogram runtime started successfully.
         """
 
-        if AioBot is None or Dispatcher is None:
+        _load_aiogram()
+        aio_bot_cls = globals().get("AioBot")
+        dispatcher_cls = globals().get("Dispatcher")
+        default_props_cls = globals().get("DefaultBotProperties")
+        if aio_bot_cls is None or dispatcher_cls is None:
             self.logger.warning(
                 "[InlineBot] aiogram not available, skipping aiogram runtime"
             )
@@ -987,12 +1043,12 @@ class InlineBot:
         self.logger.info("[InlineBot] starting aiogram runtime")
 
         try:
-            self._aiogram_bot = AioBot(
+            self._aiogram_bot = aio_bot_cls(
                 token=self.token,
-                default=DefaultBotProperties(parse_mode="HTML"),
+                default=default_props_cls(parse_mode="HTML"),
             )
 
-            self._aiogram_dp = Dispatcher()
+            self._aiogram_dp = dispatcher_cls()
 
             from .handlers import InlineHandlers
 
@@ -1003,7 +1059,7 @@ class InlineBot:
             inline_router = self._aiogram_dp.inline_router
             callback_router = self._aiogram_dp.callback_query_router
 
-            @inline_router.inline_query(_InlineQueryFilter())
+            @inline_router.inline_query(_make_pass_through_filter())
             async def _aiogram_inline_handler(query: Any) -> None:
                 """Bridge aiogram InlineQuery to the adapter method.
 
@@ -1013,7 +1069,7 @@ class InlineBot:
                 """
                 await self._inline_handlers_instance.process_inline_query(query)
 
-            @callback_router.callback_query(_CallbackQueryFilter())
+            @callback_router.callback_query(_make_pass_through_filter())
             async def _aiogram_callback_handler(query: Any) -> None:
                 """Bridge aiogram CallbackQuery to the adapter method."""
                 await self._inline_handlers_instance.process_callback_query(query)

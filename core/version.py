@@ -266,6 +266,7 @@ class VersionManager:
         package: str, version: str, session: aiohttp.ClientSession | None = None
     ) -> tuple[bool, str | Exception]:
         url = f"https://pypi.org/pypi/{package}/json"
+        own_session = False
         if not session:
             session = aiohttp.ClientSession()
             own_session = True

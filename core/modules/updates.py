@@ -107,7 +107,7 @@ class UpdatesMod(loader.ModuleBase):
             ">_<",
             "0_o",
         ]
-        self.me = await self.kernel.client.get_me()
+        self.me = None
         self.PREMIUM_EMOJI = {
             "bar": (
                 self.strings("material_emoji")("process_bar_pr_1")
@@ -127,7 +127,17 @@ class UpdatesMod(loader.ModuleBase):
         self._tasks: set[asyncio.Task] = set()  # live worker tasks
         self._sem = asyncio.Semaphore(_MAX_CONCURRENT)
         self.session = aiohttp.ClientSession()
-        await self.update_telethon()
+        task = asyncio.create_task(self._run_startup_telethon_check())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _run_startup_telethon_check(self) -> None:
+        try:
+            await self.update_telethon()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.log.debug("updates: background Telethon check failed: %s", exc)
 
     async def on_unload(self) -> None:
         for task in list(self._tasks):
@@ -351,12 +361,17 @@ class UpdatesMod(loader.ModuleBase):
         )
 
     async def mcub_handler(self) -> str:
+        is_premium = getattr(self.kernel, "premium_user", None)
+        if is_premium is None:
+            if self.me is None:
+                self.me = await self.kernel.client.get_me()
+            is_premium = bool(getattr(self.me, "premium", False))
         return (
             '<tg-emoji emoji-id="5470015630302287916">🔮</tg-emoji>'
             '<tg-emoji emoji-id="5469945764069280010">🔮</tg-emoji>'
             '<tg-emoji emoji-id="5469943045354984820">🔮</tg-emoji>'
             '<tg-emoji emoji-id="5469879466954098867">🔮</tg-emoji>'
-            if self.me.premium
+            if is_premium
             else "MCUB"
         )
 

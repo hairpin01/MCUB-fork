@@ -180,6 +180,32 @@ class DependencyManagerMixin:
         """Filter out non-installable modules."""
         return [d for d in deps if d not in _NON_INSTALLABLE]
 
+    @staticmethod
+    def _distribution_top_levels(dist_name: str) -> list[str]:
+        """Return importable top-level module names for an installed distribution."""
+        try:
+            dist = importlib.metadata.distribution(dist_name)
+        except (importlib.metadata.PackageNotFoundError, OSError, ValueError):
+            return []
+
+        raw_top = dist.read_text("top_level.txt")
+        if raw_top:
+            top_levels = [line.strip() for line in raw_top.splitlines() if line.strip()]
+            if top_levels:
+                return top_levels
+
+        top_levels = []
+        seen: set[str] = set()
+        for p in dist.files or ():
+            part = p.parts[0] if p.parts else ""
+            if not part or part.endswith((".dist-info", ".data")):
+                continue
+            mod = part[:-3] if part.endswith(".py") else part
+            if mod.isidentifier() and mod not in seen:
+                seen.add(mod)
+                top_levels.append(mod)
+        return top_levels
+
     def _is_dep_installed(self, dep: str) -> bool:
         """Check if a dependency is installed, using a cache to avoid repeated I/O.
 
@@ -207,41 +233,15 @@ class DependencyManagerMixin:
             ]
             if normalized != dep and normalized not in candidates:
                 candidates.append(normalized)
-
-            for candidate in candidates:
-                if _can_find(candidate):
-                    result = True
-                    break
+            result = any(_can_find(candidate) for candidate in candidates)
 
         if not result:
-            for dist_name in {dep, self.resolve_pip_name(dep)}:
-                try:
-                    dist = importlib.metadata.distribution(dist_name)
-                except importlib.metadata.PackageNotFoundError:
-                    continue
-                except Exception:
-                    continue
-
-                top_levels: list[str] = []
-                raw_top = dist.read_text("top_level.txt")
-                if raw_top:
-                    top_levels.extend(
-                        line.strip() for line in raw_top.splitlines() if line.strip()
-                    )
-                if not top_levels and dist.files:
-                    seen: set[str] = set()
-                    for p in dist.files:
-                        part = p.parts[0] if p.parts else ""
-                        if not part or part.endswith((".dist-info", ".data")):
-                            continue
-                        mod = part[:-3] if part.endswith(".py") else part
-                        if mod.isidentifier() and mod not in seen:
-                            seen.add(mod)
-                            top_levels.append(mod)
-
-                if any(_can_find(mod) for mod in top_levels):
-                    result = True
-                    break
+            dist_names = {dep, self.resolve_pip_name(dep)}
+            result = any(
+                _can_find(mod)
+                for dist_name in dist_names
+                for mod in self._distribution_top_levels(dist_name)
+            )
 
         self._find_spec_cache[dep] = result
         return result

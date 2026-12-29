@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import importlib.metadata
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,26 +21,41 @@ from core.version import VersionManager
 
 
 def test_core_inline_and_kernel_imports_do_not_eagerly_load_aiogram():
-    """Importing core_inline and core.kernel.standard must not import aiogram."""
-    repo_root = Path(__file__).resolve().parent.parent
-    script = (
-        "import sys; "
-        "import core.kernel.standard; "
-        "import core_inline; "
-        "import core_inline.bot; "
-        "import core_inline.handlers; "
-        "assert 'aiogram' not in sys.modules, 'aiogram was eagerly imported!'"
-    )
-    env = dict(os.environ)
-    env["PYTHONPATH"] = f"{repo_root}:{env.get('PYTHONPATH', '')}"
-    result = subprocess.run(
-        [sys.executable, "-c", script],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=60,
-    )
-    assert result.returncode == 0, f"stderr={result.stderr}\nstdout={result.stdout}"
+    """Importing core_inline and core.lib.loader.inline must not import aiogram."""
+    prefixes = ("aiogram", "core_inline", "core.lib.loader.inline")
+    saved = {
+        name: mod
+        for name, mod in list(sys.modules.items())
+        if name == "aiogram"
+        or name.startswith("aiogram.")
+        or name == "core_inline"
+        or name.startswith("core_inline.")
+        or name == "core.lib.loader.inline"
+    }
+    for name in saved:
+        sys.modules.pop(name, None)
+
+    try:
+        for mod_name in (
+            "core.lib.loader.inline",
+            "core_inline",
+            "core_inline.bot",
+            "core_inline.handlers",
+        ):
+            importlib.import_module(mod_name)
+        assert "aiogram" not in sys.modules
+
+        # Also exercise _wrap_aiogram_inline_query with aiogram unloaded.
+        handlers_mod = sys.modules["core_inline.handlers"]
+        handler = object.__new__(handlers_mod.InlineHandlers)
+        sentinel = object()
+        assert handler._wrap_aiogram_inline_query(sentinel) is sentinel
+        assert "aiogram" not in sys.modules
+    finally:
+        for name in list(sys.modules):
+            if any(name == p or name.startswith(f"{p}.") for p in prefixes):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved)
 
 
 def test_is_dep_installed_recognizes_distribution_names():

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -187,7 +188,7 @@ class ModuleProtectionPolicy:
         expected_hash = entry.get("sha256")
         if expected_hash:
             actual_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-            if actual_hash.lower() != str(expected_hash).lower():
+            if not hmac.compare_digest(actual_hash.lower(), str(expected_hash).lower()):
                 raise ModuleProtectionError(
                     f"System module '{clean_name}' hash mismatch"
                 )

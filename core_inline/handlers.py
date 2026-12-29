@@ -191,7 +191,7 @@ async def wait_inline_id(
     fut = register_inline_id_waiter(kernel, form_id)
     try:
         await asyncio.wait_for(asyncio.shield(fut), timeout)
-    except (asyncio.TimeoutError, asyncio.CancelledError):
+    except (TimeoutError, asyncio.CancelledError):
         return _cached()
     finally:
         waiters = getattr(kernel, "_inline_id_waiters", None)

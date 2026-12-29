@@ -572,9 +572,19 @@ class KernelCoreMixin:
         if hasattr(self, "ADMIN_ID") and user_id == self.ADMIN_ID:
             return True
         sec = getattr(self, "security", None)
-        if sec and hasattr(sec, "_admin_cache") and sec._admin_cache and user_id in sec._admin_cache:
+        if (
+            sec
+            and hasattr(sec, "_admin_cache")
+            and sec._admin_cache
+            and user_id in sec._admin_cache
+        ):
             return True
-        if sec and hasattr(sec, "_sudo_cache") and sec._sudo_cache and user_id in sec._sudo_cache:
+        if (
+            sec
+            and hasattr(sec, "_sudo_cache")
+            and sec._sudo_cache
+            and user_id in sec._sudo_cache
+        ):
             return True
         return False
 
@@ -1258,6 +1268,7 @@ class KernelCoreMixin:
 
     async def _check_kernel_version_compatibility(self, code: str) -> tuple[bool, str]:
         return await self.version_manager.check_module_compatibility(code)
+
     async def init_scheduler(self) -> None:
         """Initialize and start the task scheduler."""
         self.scheduler = TaskScheduler(self)

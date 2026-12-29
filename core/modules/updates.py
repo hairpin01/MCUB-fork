@@ -15,11 +15,7 @@ import aiohttp
 from telethon.tl.types import InputMediaWebPage
 
 import core.lib.loader.module_base as loader
-from core.lib.loader.module_config import (
-    ModuleConfig,
-    ConfigValue,
-    Boolean
-)
+from core.lib.loader.module_config import ModuleConfig, ConfigValue, Boolean
 from mcub_utils.utils import git_verify, restart_kernel, Strings
 from core.lib.types import Event, InlineMessage
 
@@ -343,7 +339,9 @@ class UpdatesMod(loader.ModuleBase):
         )
 
     @loader.callback()
-    async def cb_update_telethon(self, call: InlineMessage, data: tuple[str, str]) -> None:
+    async def cb_update_telethon(
+        self, call: InlineMessage, data: tuple[str, str]
+    ) -> None:
         mod, args = data
         await call.edit_rich(
             f"<h1>updating... {mod}</h1>\n"
@@ -412,7 +410,9 @@ class UpdatesMod(loader.ModuleBase):
         thread_id: int | None,
     ) -> None:
         """Show the warning with [force] / [skip] instead of merging."""
-        text = self.strings("sig_mismatch", sha=result.short, branch=html.escape(branch))
+        text = self.strings(
+            "sig_mismatch", sha=result.short, branch=html.escape(branch)
+        )
         force_btn = self.Button.inline(
             self.strings("sig_btn_force"),
             self.cb_force_update,
@@ -458,7 +458,10 @@ class UpdatesMod(loader.ModuleBase):
             return
 
         await self.edit(
-            call, self.strings("sig_force_done", sha=sha[:12]), buttons=None, as_html=True
+            call,
+            self.strings("sig_force_done", sha=sha[:12]),
+            buttons=None,
+            as_html=True,
         )
         await asyncio.sleep(2)
         await self.invoke("restart", chat_id=chat_id, reply_to=thread_id)
@@ -527,7 +530,9 @@ class UpdatesMod(loader.ModuleBase):
             await asyncio.sleep(2)
 
             await msg.edit(
-                self.strings("update_success").format(emoji=secrets.choice(self.emojis)),
+                self.strings("update_success").format(
+                    emoji=secrets.choice(self.emojis)
+                ),
                 parse_mode="html",
                 file=InputMediaWebPage(
                     "https://raw.githubusercontent.com/hairpin01/MCUB-fork/refs/heads/main/img/update.png",

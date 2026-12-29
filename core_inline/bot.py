@@ -693,9 +693,7 @@ class InlineBot:
         aio_bot_cls = globals().get("AioBot")
         default_props_cls = globals().get("DefaultBotProperties")
         if aio_bot_cls is not None and default_props_cls is not None:
-            bot = aio_bot_cls(
-                token=token, default=default_props_cls(parse_mode="HTML")
-            )
+            bot = aio_bot_cls(token=token, default=default_props_cls(parse_mode="HTML"))
             try:
                 me = await bot.get_me()
                 return BotProvisionResult(

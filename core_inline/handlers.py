@@ -307,7 +307,16 @@ def _aiogram_inline_markup(buttons: Any) -> Any | None:
 class _TelethonInlineQueryAdapter:
     """Thin Telethon-compatible wrapper around aiogram InlineQuery."""
 
-    __slots__ = ("__dict__", "_api_bot", "_q", "chat_type", "is_group", "is_private", "sender_id", "text")
+    __slots__ = (
+        "__dict__",
+        "_api_bot",
+        "_q",
+        "chat_type",
+        "is_group",
+        "is_private",
+        "sender_id",
+        "text",
+    )
 
     def __init__(self, q: Any, api_bot: Any | None) -> None:
         self._q = q
@@ -1952,7 +1961,12 @@ class InlineHandlers:
         parts = query.split(maxsplit=1)
         handlers = getattr(self.kernel, "guest_handler", None)
         dispatcher = getattr(self.kernel, "dispatcher", None)
-        if not parts or not isinstance(handlers, dict) or not handlers or dispatcher is None:
+        if (
+            not parts
+            or not isinstance(handlers, dict)
+            or not handlers
+            or dispatcher is None
+        ):
             return None
 
         cmd = dispatcher.resolve_guest_command(parts[0])
@@ -2004,7 +2018,9 @@ class InlineHandlers:
             except (ValueError, binascii.Error):
                 return None
             if len(raw) == struct.calcsize("<iqiq"):
-                inline_id = types.InputBotInlineMessageID64(*struct.unpack("<iqiq", raw))
+                inline_id = types.InputBotInlineMessageID64(
+                    *struct.unpack("<iqiq", raw)
+                )
             elif len(raw) == struct.calcsize("<iqq"):
                 inline_id = types.InputBotInlineMessageID(*struct.unpack("<iqq", raw))
             else:
@@ -2113,7 +2129,9 @@ class InlineHandlers:
                 # A named command grant does not imply access to the inline menu.
                 parts = query.split(maxsplit=1)
                 cmd = parts[0].lower() if parts else ""
-                if cmd in self.kernel.inline_handlers and cmd not in (getattr(self.kernel, "_inline_temp_map", None) or {}):
+                if cmd in self.kernel.inline_handlers and cmd not in (
+                    getattr(self.kernel, "_inline_temp_map", None) or {}
+                ):
                     handled = await self._dispatch_inline_handler(cmd, query, event)
                     if not handled:
                         await self._answer_guest_inline(event, query, has_inline=True)
@@ -2541,8 +2559,9 @@ class InlineHandlers:
                 callback_permissions = getattr(
                     self.kernel, "callback_permissions", None
                 )
-                if callback_permissions is not None and callback_permissions.is_allowed(
-                    event.sender_id, data_str
+                if (
+                    callback_permissions is not None
+                    and callback_permissions.is_allowed(event.sender_id, data_str)
                 ):
                     callback_user_allowed = True
                 is_allowed = await self.kernel.is_allow(
@@ -2560,7 +2579,9 @@ class InlineHandlers:
                 if not is_allowed:
                     is_allowed = await self.check_admin(event)
                 if not is_allowed and callback_permissions is not None:
-                    is_allowed = callback_permissions.is_allowed(event.sender_id, data_str)
+                    is_allowed = callback_permissions.is_allowed(
+                        event.sender_id, data_str
+                    )
             if not is_allowed:
                 return await event.answer(self.lang["no_access"], alert=False)
             # 1. Built-in service callbacks
@@ -2763,7 +2784,9 @@ class InlineHandlers:
             self.kernel.logger.debug("[InlineHandlers] cmd not in inline_handlers")
             return False
 
-        guest_article = await self._guest_inline_article(event, raw_query, has_inline=True)
+        guest_article = await self._guest_inline_article(
+            event, raw_query, has_inline=True
+        )
 
         if not await self._inline_manager.is_allowed(
             event.sender_id,
@@ -2804,7 +2827,8 @@ class InlineHandlers:
                         no_access_text,
                         buttons=denial_buttons,
                     )
-                ] + ([guest_article] if guest_article is not None else []),
+                ]
+                + ([guest_article] if guest_article is not None else []),
                 cache_time=0,
                 is_personal=guest_article is not None,
             )
@@ -2841,7 +2865,8 @@ class InlineHandlers:
                         no_access_text,
                         buttons=denial_buttons,
                     )
-                ] + ([guest_article] if guest_article is not None else []),
+                ]
+                + ([guest_article] if guest_article is not None else []),
                 cache_time=0,
                 is_personal=guest_article is not None,
             )

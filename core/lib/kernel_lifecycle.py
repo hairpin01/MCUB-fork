@@ -128,7 +128,9 @@ class KernelLifecycleMixin:
             return
 
         try:
-            if not getattr(self, "test_backend", False) and not self.config.get("inline_bot_token"):
+            if not getattr(self, "test_backend", False) and not self.config.get(
+                "inline_bot_token"
+            ):
                 from core_inline.bot import InlineBot
 
                 self.inline_bot = InlineBot(self)
@@ -292,9 +294,7 @@ class KernelLifecycleMixin:
                             parse_mode="html",
                         )
                     except Exception as edit_err:
-                        self.logger.error(
-                            f"Could not edit error message: {edit_err}"
-                        )
+                        self.logger.error(f"Could not edit error message: {edit_err}")
 
         _logo_art = (
             " _    _  ____ _   _ ____\n"

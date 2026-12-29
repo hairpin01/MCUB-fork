@@ -224,7 +224,7 @@ class LogBot(ModuleBase):
 
         try:
             sender = None
-            if getattr(self.kernel, 'bot_client', False):
+            if getattr(self.kernel, "bot_client", False):
 
                 if (
                     self.kernel.bot_client

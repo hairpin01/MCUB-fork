@@ -76,6 +76,7 @@ def _get_inline_handlers_cls():
             return None
     return InlineHandlers
 
+
 try:
     from mcub_utils.utils import Strings
 except ImportError:
@@ -951,9 +952,7 @@ class InlineManager:
                 )
 
                 cache = getattr(k, "cache", None)
-                form_data = (
-                    (cache.get(query) if cache is not None else None) or {}
-                )
+                form_data = (cache.get(query) if cache is not None else None) or {}
                 inline_msg_id = getattr(message, "inline_message_id", None) or getattr(
                     message, "_inline_msg_id", None
                 )

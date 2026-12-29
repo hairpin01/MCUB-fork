@@ -190,7 +190,7 @@ class RepositoryManager:
     ) -> str | None:
         session = await self._get_session()
         try:
-            async with session.get(url) as resp:
+            async with session.get(url, allow_redirects=False) as resp:
                 if resp.status != 200:
                     return None
 

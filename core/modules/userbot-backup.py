@@ -232,14 +232,11 @@ class Backup(ModuleBase):
     async def on_load(self) -> None:
         await super().on_load()
         architecture = platform.machine().lower()
-        is_x86 = (
-            architecture in {"amd64", "x86", "x86_64"}
-            or bool(re.fullmatch(r"i[3-6]86", architecture))
+        is_x86 = architecture in {"amd64", "x86", "x86_64"} or bool(
+            re.fullmatch(r"i[3-6]86", architecture)
         )
         if is_x86:
-            await self.kernel.install_dependencies_batch(
-                ["cryptography"], self.name
-            )
+            await self.kernel.install_dependencies_batch(["cryptography"], self.name)
         self._backup_task: asyncio.Task | None = None
         self._delayed_tasks: list[asyncio.Task] = []
 
@@ -262,7 +259,7 @@ class Backup(ModuleBase):
         config_dict = await self.kernel.get_module_config(self.name, defaults)
         self.config.from_dict(config_dict)
         clean = {k: v for k, v in self.config.to_dict().items() if v is not None}
-        if clean:
+        if clean and clean != config_dict:
             await self.kernel.save_module_config(self.name, clean)
         self.kernel.store_module_config_schema(self.name, self.config)
 

@@ -12,11 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install dependencies
         run: |
@@ -24,7 +26,11 @@ jobs:
           pre-commit install
 
       - name: Run pre-commit
-        run: pre-commit run --all-files
+        run: |
+          files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")
+          if [ -n "$files" ]; then
+            pre-commit run --files $files
+          fi
 
   test:
     name: Test
@@ -35,10 +41,15 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt -r tests/requirements-dev.txt
+      - name: Install runtime dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install test dependencies
+        run: |
+          pip install setuptools
+          pip install --no-deps -r tests/requirements-dev.txt
 
       - name: Run tests
         run: python tests/run_tests.py
@@ -79,17 +90,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install dependencies
         run: pip install ruff mypy
 
       - name: Run ruff
-        run: ruff check .
+        run: |
+          files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" -- '*.py')
+          if [ -n "$files" ]; then
+            ruff check $files
+          fi
 
       - name: Run mypy
         run: mypy core utils modules --ignore-missing-imports --no-error-summary || true

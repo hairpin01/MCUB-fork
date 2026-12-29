@@ -45,24 +45,37 @@ def _inline_event(inline_message_id: str = "1:2:3"):
     )
 
 
+@pytest.fixture
+def mock_kernel():
+    """Model the legacy kernel without auto-created async permission hooks."""
+    return SimpleNamespace(
+        db_get=AsyncMock(return_value=None),
+        db_set=AsyncMock(return_value=True),
+        db_delete=AsyncMock(return_value=True),
+        logger=MagicMock(),
+        ADMIN_ID=1,
+    )
+
+
+@pytest.fixture
+def inline_manager(mock_kernel):
+    from core_inline.lib.manager import InlineManager
+
+    return InlineManager(mock_kernel)
+
+
 class TestInlineManager:
     """Test InlineManager functionality"""
 
-    @pytest.fixture
-    def mock_kernel(self):
-        kernel = MagicMock()
-        kernel.db_get = AsyncMock(return_value=None)
-        kernel.db_set = AsyncMock(return_value=True)
-        kernel.db_delete = AsyncMock(return_value=True)
-        kernel.logger = MagicMock()
-        kernel.ADMIN_ID = 1
-        return kernel
-
-    @pytest.fixture
-    def inline_manager(self, mock_kernel):
-        from core_inline.lib.manager import InlineManager
-
-        return InlineManager(mock_kernel)
+    @pytest.mark.asyncio
+    async def test_permission_hook_takes_precedence(self, inline_manager, mock_kernel):
+        mock_kernel.is_allow = AsyncMock(return_value=False)
+        context = object()
+        assert not await inline_manager.is_allowed(1, "demo", context)
+        mock_kernel.is_allow.assert_awaited_once_with(
+            "command", "inline:demo", 1, context=context
+        )
+        mock_kernel.db_get.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_admin_always_allowed(self, inline_manager, mock_kernel):
@@ -184,22 +197,6 @@ class TestInlineManager:
 
 class TestInlineManagerEdgeCases:
     """Test InlineManager edge cases"""
-
-    @pytest.fixture
-    def mock_kernel(self):
-        kernel = MagicMock()
-        kernel.db_get = AsyncMock(return_value=None)
-        kernel.db_set = AsyncMock(return_value=True)
-        kernel.db_delete = AsyncMock(return_value=True)
-        kernel.logger = MagicMock()
-        kernel.ADMIN_ID = 1
-        return kernel
-
-    @pytest.fixture
-    def inline_manager(self, mock_kernel):
-        from core_inline.lib.manager import InlineManager
-
-        return InlineManager(mock_kernel)
 
     @pytest.mark.asyncio
     async def test_allow_same_user_twice(self, inline_manager, mock_kernel):

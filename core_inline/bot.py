@@ -18,47 +18,6 @@ from typing import Any, Literal
 import aiohttp
 from telethon import TelegramClient, events
 
-try:
-    from aiogram import Bot as AioBot
-    from aiogram import Dispatcher
-    from aiogram.client.default import DefaultBotProperties
-    from aiogram.filters import Filter
-    from aiogram.methods import (
-        AnswerCallbackQuery,
-        AnswerInlineQuery,
-        EditMessageText,
-        SendMessage,
-    )
-    from aiogram.types import BotCommand, CallbackQuery, InlineQuery
-    from aiogram.utils import markdown as md
-except Exception:  # pragma: no cover - optional dependency at runtime
-    AioBot = None
-    Dispatcher = None
-    DefaultBotProperties = None
-    BotCommand = None
-    Filter = None
-    InlineQuery = None
-    CallbackQuery = None
-    AnswerInlineQuery = None
-    AnswerCallbackQuery = None
-    SendMessage = None
-    EditMessageText = None
-    md = None
-
-
-class _InlineQueryFilter(Filter if Filter else object):
-    """Filter that passes all inline queries to the handler."""
-
-    async def __call__(self, query: Any) -> bool:
-        return True
-
-
-class _CallbackQueryFilter(Filter if Filter else object):
-    """Filter that passes all callback queries to the handler."""
-
-    async def __call__(self, query: Any) -> bool:
-        return True
-
 
 @dataclass(slots=True)
 class BotProvisionResult:
@@ -88,8 +47,8 @@ class InlineBot:
 
     This class handles:
     - Bot provisioning (manual token or BotFather auto-creation).
-    - Bot API configuration via aiogram.
-    - Runtime Telethon bot client startup for existing inline handlers.
+    - Bot API profile/commands configuration via HTTP.
+    - Runtime Telethon bot client startup for inline handlers.
     """
 
     def __init__(self, kernel: Any | None) -> None:
@@ -103,11 +62,7 @@ class InlineBot:
         self.bot_client: TelegramClient | None = None
         self.token: str | None = None
         self.username: str | None = None
-        self._aiogram_bot = None
-        self._aiogram_dp: Dispatcher | None = None
-        self._aiogram_polling_task: asyncio.Task | None = None
         self._telethon_task: asyncio.Task | None = None
-        self._inline_handlers_instance = None
 
         if kernel and getattr(kernel, "logger", None):
             self.logger: logging.Logger = kernel.logger
@@ -140,9 +95,7 @@ class InlineBot:
         self.logger.debug("[InlineBot] setup complete")
 
     async def stop_bot(self) -> None:
-        """Disconnect runtime bot client and aiogram runtime if active."""
-
-        await self._stop_aiogram_runtime()
+        """Disconnect runtime Telethon bot client if active."""
 
         if self._telethon_task is not None:
             self._telethon_task.cancel()
@@ -636,7 +589,7 @@ class InlineBot:
         return None, None, None
 
     async def _get_bot_identity(self, token: str) -> BotProvisionResult:
-        """Validate token and extract bot username via aiogram or Bot API.
+        """Validate token and extract bot username via Bot API.
 
         Args:
             token: Bot token.
@@ -646,25 +599,6 @@ class InlineBot:
         """
 
         masked = self._mask_token(token)
-        if AioBot is not None and DefaultBotProperties is not None:
-            bot = AioBot(token=token, default=DefaultBotProperties(parse_mode="HTML"))
-            try:
-                me = await bot.get_me()
-                return BotProvisionResult(
-                    success=True,
-                    token=token,
-                    username=me.username,
-                    message=f"Token validated ({masked})",
-                )
-            except Exception as exc:
-                self.logger.warning(
-                    "[InlineBot] aiogram get_me failed token=%s error=%s",
-                    masked,
-                    type(exc).__name__,
-                )
-            finally:
-                await bot.session.close()
-
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(
@@ -691,9 +625,9 @@ class InlineBot:
     async def _configure_bot(self, botfather_client: Any | None = None) -> None:
         """Configure bot profile, commands, inline mode and inline feedback.
 
-        Uses aiogram/Bot API for description and commands, then always
-        runs BotFather config for /setinline and /setinlinefeedback -
-        the Bot API cannot set those, only BotFather can.
+        Uses Bot API for description and commands, then always runs BotFather
+        config for /setinline and /setinlinefeedback - the Bot API cannot set
+        those, only BotFather can.
         """
 
         api_ok = await self._configure_bot_via_api()
@@ -706,7 +640,7 @@ class InlineBot:
             await self._configure_bot_via_botfather(botfather_client)
 
     async def _configure_bot_via_api(self) -> bool:
-        """Configure description and commands via aiogram Bot API.
+        """Configure description and commands via Telegram Bot API.
 
         Returns:
             True when at least base configuration is sent successfully.
@@ -721,36 +655,6 @@ class InlineBot:
             ("ping", "ping"),
             ("delete_mcub_bot", "remove bot from chat"),
         ]
-
-        if (
-            AioBot is not None
-            and DefaultBotProperties is not None
-            and BotCommand is not None
-        ):
-            bot = AioBot(
-                token=self.token,
-                default=DefaultBotProperties(parse_mode="HTML"),
-            )
-            try:
-                await bot.set_my_description(
-                    description="MCUB inline bot for automation",
-                )
-                await bot.set_my_short_description(
-                    short_description="MCUB inline assistant",
-                )
-                commands = [
-                    BotCommand(command=c, description=d) for c, d in commands_payload
-                ]
-                await bot.set_my_commands(commands=commands, language_code="en")
-                await bot.set_my_commands(commands=commands, language_code="ru")
-                self.logger.info("[InlineBot] bot configured via aiogram Bot API")
-                return True
-            except Exception:
-                self.logger.warning(
-                    "[InlineBot] aiogram configure failed, trying HTTP fallback"
-                )
-            finally:
-                await bot.session.close()
 
         session = getattr(self.kernel, "session", None) if self.kernel else None
         external_session = True
@@ -946,12 +850,6 @@ class InlineBot:
             self._telethon_task = asyncio.create_task(
                 self.bot_client.run_until_disconnected()
             )
-
-            aiogram_started = await self.start_aiogram_runtime()
-            if not aiogram_started:
-                self.logger.warning(
-                    "[InlineBot] aiogram runtime unavailable, using Telethon-only mode"
-                )
             if not self.kernel.premium_user:
                 self.bot_client.convert_emoji = True
                 self.kernel.logger.debug(
@@ -959,107 +857,6 @@ class InlineBot:
                 )
         except Exception:
             self.logger.error("[InlineBot] runtime start failed", exc_info=True)
-
-    async def start_aiogram_runtime(self) -> bool:
-        """Start aiogram Bot + Dispatcher runtime alongside Telethon.
-
-        Registers aiogram handlers that delegate to InlineHandlers adapter
-        methods (process_inline_query / process_callback_query), so the
-        same business logic works under both transports.
-
-        Telethon stays active for UpdateBotInlineSend and module-level events.
-        Aiogram runs polling for Bot API calls (answerInlineQuery, etc).
-
-        Returns:
-            True if aiogram runtime started successfully.
-        """
-
-        if AioBot is None or Dispatcher is None:
-            self.logger.warning(
-                "[InlineBot] aiogram not available, skipping aiogram runtime"
-            )
-            return False
-
-        if not self.token:
-            self.logger.error("[InlineBot] cannot start aiogram runtime: token missing")
-            return False
-
-        self.logger.info("[InlineBot] starting aiogram runtime")
-
-        try:
-            self._aiogram_bot = AioBot(
-                token=self.token,
-                default=DefaultBotProperties(parse_mode="HTML"),
-            )
-
-            self._aiogram_dp = Dispatcher()
-
-            from .handlers import InlineHandlers
-
-            self._inline_handlers_instance = InlineHandlers(
-                self.kernel, self._aiogram_bot
-            )
-
-            inline_router = self._aiogram_dp.inline_router
-            callback_router = self._aiogram_dp.callback_query_router
-
-            @inline_router.inline_query(_InlineQueryFilter())
-            async def _aiogram_inline_handler(query: Any) -> None:
-                """Bridge aiogram InlineQuery to the adapter method.
-
-                The adapter (_wrap_aiogram_inline_query) converts aiogram's
-                InlineQuery into a Telethon-compatible interface so that
-                process_inline_query() logic runs unchanged.
-                """
-                await self._inline_handlers_instance.process_inline_query(query)
-
-            @callback_router.callback_query(_CallbackQueryFilter())
-            async def _aiogram_callback_handler(query: Any) -> None:
-                """Bridge aiogram CallbackQuery to the adapter method."""
-                await self._inline_handlers_instance.process_callback_query(query)
-
-            self._aiogram_polling_task = asyncio.create_task(
-                self._aiogram_dp.start_polling(self._aiogram_bot)
-            )
-
-            self.logger.info(
-                "[InlineBot] aiogram runtime started username=@%s",
-                self.username,
-            )
-            return True
-
-        except Exception:
-            self.logger.error("[InlineBot] aiogram runtime start failed", exc_info=True)
-            await self._stop_aiogram_runtime()
-            return False
-
-    async def _stop_aiogram_runtime(self) -> None:
-        """Stop aiogram polling and close sessions."""
-
-        if self._aiogram_polling_task is not None:
-            self._aiogram_polling_task.cancel()
-            try:
-                await self._aiogram_polling_task
-            except (asyncio.CancelledError, Exception):
-                pass
-            self._aiogram_polling_task = None
-
-        if self._inline_handlers_instance is not None:
-            try:
-                await self._inline_handlers_instance.close()
-            except Exception:
-                pass
-            self._inline_handlers_instance = None
-
-        if self._aiogram_bot is not None:
-            try:
-                await self._aiogram_bot.session.close()
-            except Exception:
-                pass
-            self._aiogram_bot = None
-
-        self._aiogram_dp = None
-        self.logger.debug("[InlineBot] aiogram runtime stopped")
 
     def _persist_credentials(self) -> None:
         """Persist bot token/username to kernel config when available."""

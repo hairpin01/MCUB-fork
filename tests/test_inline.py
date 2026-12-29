@@ -1602,13 +1602,9 @@ class TestInlineRichForm:
     async def test_answer_inline_query_retries_without_parse_mode_on_entity_error(self):
         from core_inline.handlers import InlineHandlers
 
-        class ApiBot:
-            async def answer_inline_query(self, **kwargs):
-                raise RuntimeError("Bad Request: can't parse InlineQueryResult")
-
         class Response:
-            def __init__(self, payloads):
-                self.payloads = payloads
+            def __init__(self, body):
+                self._body = body
 
             async def __aenter__(self):
                 return self
@@ -1617,21 +1613,26 @@ class TestInlineRichForm:
                 return False
 
             async def json(self):
-                return {"ok": True, "result": True}
+                return self._body
 
         class Session:
             def __init__(self):
                 self.payloads = []
 
             def post(self, url, json):
-                self.payloads.append(json)
-                return Response(self.payloads)
+                self.payloads.append(dict(json))
+                if len(self.payloads) == 1:
+                    return Response(
+                        {
+                            "ok": False,
+                            "description": "Bad Request: can't parse InlineQueryResult",
+                        }
+                    )
+                return Response({"ok": True, "result": True})
 
         session = Session()
         handlers = InlineHandlers.__new__(InlineHandlers)
         handlers.kernel = SimpleNamespace(session=session, logger=MagicMock())
-        handlers._api_bot = ApiBot()
-        handlers._get_api_bot = lambda: handlers._api_bot
         handlers._get_bot_token = lambda: "token"
 
         result = await InlineHandlers.answer_inline_query_custom(
@@ -1650,8 +1651,9 @@ class TestInlineRichForm:
         )
 
         assert result["ok"] is True
-        assert session.payloads[0]["results"][0]["caption"] == "<broken"
-        assert "parse_mode" not in session.payloads[0]["results"][0]
+        assert len(session.payloads) == 2
+        assert session.payloads[1]["results"][0]["caption"] == "<broken"
+        assert "parse_mode" not in session.payloads[1]["results"][0]
 
     def test_rich_form_normalizes_rich_media_mapping(self):
         from telethon.tl import types

@@ -59,29 +59,6 @@ except Exception as e:
     print(f"\033[93mfrom strings import get_strings failed: {e}\033[0m")
     get_strings = None
 
-try:
-    from aiogram import Bot as AioBot
-    from aiogram.client.default import DefaultBotProperties
-    from aiogram.types import (
-        CopyTextButton,
-        InlineKeyboardButton,
-        InlineKeyboardMarkup,
-        InlineQueryResultArticle,
-        InputTextMessageContent,
-    )
-    from aiogram.types import (
-        InlineQuery as AioInlineQuery,
-    )
-except Exception:  # pragma: no cover - optional dependency at runtime
-    AioBot = None
-    DefaultBotProperties = None
-    AioInlineQuery = None
-    InlineQueryResultArticle = None
-    InputTextMessageContent = None
-    InlineKeyboardMarkup = None
-    InlineKeyboardButton = None
-    CopyTextButton = None
-
 
 def _button_rows(buttons: Any) -> list[list[Any]]:
     if not buttons:
@@ -155,7 +132,7 @@ async def wait_inline_id(
     fut = register_inline_id_waiter(kernel, form_id)
     try:
         await asyncio.wait_for(asyncio.shield(fut), timeout)
-    except (asyncio.TimeoutError, asyncio.CancelledError):
+    except (TimeoutError, asyncio.CancelledError):
         return _cached()
     finally:
         waiters = getattr(kernel, "_inline_id_waiters", None)
@@ -163,271 +140,6 @@ async def wait_inline_id(
             waiters.pop(form_id, None)
 
     return _cached()
-
-
-def _copy_text_payload(value: Any) -> Any:
-    if isinstance(value, dict):
-        value = value.get("text", "")
-    elif hasattr(value, "text"):
-        value = value.text
-
-    if CopyTextButton is not None:
-        return CopyTextButton(text=str(value or ""))
-    return {"text": str(value or "")}
-
-
-def _aiogram_button_from_dict(button: dict[str, Any]) -> Any | None:
-    text = str(button.get("text", ""))
-    payload = {"text": text}
-
-    if style := button.get("style"):
-        payload["style"] = style
-    if emoji_id := button.get("emoji_id", button.get("icon_custom_emoji_id")):
-        payload["icon_custom_emoji_id"] = str(emoji_id)
-
-    b_type = str(button.get("type", "")).lower()
-    if "url" in button or b_type == "url":
-        payload["url"] = str(button.get("url", ""))
-    elif "copy" in button or "copy_text" in button or b_type == "copy":
-        copy_value = button.get("copy")
-        if copy_value is None:
-            copy_value = button.get("copy_text")
-        payload["copy_text"] = _copy_text_payload(copy_value)
-    elif "callback_data" in button:
-        payload["callback_data"] = str(button.get("callback_data", ""))
-    elif "data" in button or b_type == "callback":
-        payload["callback_data"] = str(button.get("data", ""))
-    elif "switch_inline_query_current_chat" in button:
-        payload["switch_inline_query_current_chat"] = str(
-            button.get("switch_inline_query_current_chat", "")
-        )
-    elif "switch_inline_query" in button:
-        payload["switch_inline_query"] = str(button.get("switch_inline_query", ""))
-    elif "web_app" in button:
-        payload["web_app"] = button.get("web_app")
-    else:
-        return None
-
-    return InlineKeyboardButton(**payload)
-
-
-def _aiogram_button_from_telethon(button: Any) -> Any | None:
-    payload = build_inline_button(button)
-    if payload is None:
-        return None
-    payload = dict(payload)
-
-    style = getattr(button, "style", None)
-    if style is not None:
-        if getattr(style, "icon", None):
-            payload["icon_custom_emoji_id"] = str(style.icon)
-        if getattr(style, "bg_primary", None):
-            payload["style"] = "primary"
-        elif getattr(style, "bg_success", None):
-            payload["style"] = "success"
-        elif getattr(style, "bg_danger", None):
-            payload["style"] = "danger"
-    return _aiogram_button_from_dict(payload)
-
-
-def _aiogram_inline_button(button: Any) -> Any | None:
-    if InlineKeyboardButton is None:
-        return None
-    if isinstance(button, InlineKeyboardButton):
-        return button
-    if isinstance(button, dict):
-        return _aiogram_button_from_dict(button)
-    return _aiogram_button_from_telethon(button)
-
-
-def _aiogram_inline_markup(buttons: Any) -> Any | None:
-    if InlineKeyboardMarkup is None:
-        return None
-    if isinstance(buttons, InlineKeyboardMarkup):
-        return buttons
-
-    rows = []
-    for row in _button_rows(buttons):
-        row_buttons = []
-        for button in row:
-            rendered = _aiogram_inline_button(button)
-            if rendered is not None:
-                row_buttons.append(rendered)
-        if row_buttons:
-            rows.append(row_buttons)
-
-    if not rows:
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-class _TelethonInlineQueryAdapter:
-    """Thin Telethon-compatible wrapper around aiogram InlineQuery."""
-
-    __slots__ = ("__dict__", "_api_bot", "_q", "chat_type", "is_group", "is_private", "sender_id", "text")
-
-    def __init__(self, q: Any, api_bot: Any | None) -> None:
-        self._q = q
-        self._api_bot = api_bot
-        self.text: str = getattr(q, "query", "") or ""
-        self.sender_id: int = getattr(getattr(q, "from_user", None), "id", 0) or 0
-        self.chat_type: str | None = getattr(q, "chat_type", None)
-        peer = getattr(q, "chat_type", None)
-        kind = getattr(peer, "value", peer)
-        self.is_private = kind in {"private", "sender"}
-        self.is_group = kind in {"group", "supergroup", "channel"}
-
-    @property
-    def query(self) -> Any:
-        return self._q
-
-    class _Builder:
-        @staticmethod
-        def article(
-            title: str,
-            text: str,
-            description: str = "",
-            parse_mode: str = "html",
-            thumb: Any = None,
-            buttons: Any = None,
-            id: str | None = None,
-        ) -> Any:
-            if (
-                InlineQueryResultArticle is not None
-                and InputTextMessageContent is not None
-            ):
-                kb = _aiogram_inline_markup(buttons)
-
-                return InlineQueryResultArticle(
-                    # Keep an explicit id so UpdateBotInlineSend.id matches the
-                    # cached form id and inline_message_id can be stored.
-                    id=id or str(uuid.uuid4()),
-                    title=title,
-                    description=description or "",
-                    input_message_content=InputTextMessageContent(
-                        message_text=text,
-                        parse_mode=parse_mode.upper(),
-                    ),
-                    thumbnail_url=(getattr(thumb, "url", None) if thumb else None),
-                    reply_markup=kb,
-                )
-            return {"title": title, "text": text}
-
-    builder = _Builder()
-
-    async def answer(
-        self,
-        results: list[Any],
-        cache_time: int = 300,
-        is_personal: bool = False,
-        next_offset: str | None = None,
-    ) -> None:
-        if self._api_bot is not None:
-            await self._api_bot.answer_inline_query(
-                inline_query_id=self._q.id,
-                results=results,
-                cache_time=cache_time,
-                is_personal=is_personal,
-                next_offset=next_offset,
-            )
-
-
-class _TelethonCallbackAdapter:
-    """Thin Telethon-compatible wrapper around aiogram CallbackQuery."""
-
-    __slots__ = (
-        "_api_bot",
-        "_kernel",
-        "_q",
-        "chat_instance",
-        "data",
-        "message",
-        "sender_id",
-    )
-
-    def __init__(self, q: Any, api_bot: Any | None, kernel: Any) -> None:
-        self._q = q
-        self._api_bot = api_bot
-        self._kernel = kernel
-        self.data: bytes | str = (
-            q.data.decode() if isinstance(q.data, bytes) else q.data or b""
-        )
-        self.sender_id: int = getattr(getattr(q, "from_user", None), "id", 0) or 0
-        self.message: Any = getattr(q, "message", None)
-        self.chat_instance: int = getattr(q, "chat_instance", 0) or 0
-
-    @property
-    def kernel(self) -> Any:
-        return self._kernel
-
-    async def answer(
-        self,
-        message: str = "",
-        alert: bool = False,
-        url: str = "",
-        *,
-        text: str | None = None,
-        show_alert: bool | None = None,
-        **_: Any,
-    ) -> None:
-        if text is not None:
-            message = text
-        if show_alert is not None:
-            alert = show_alert
-        try:
-            try:
-                await self._q.answer(
-                    text=message,
-                    show_alert=alert,
-                    url=url if url else None,
-                )
-            except TypeError:
-                await self._q.answer(
-                    message=message,
-                    alert=alert,
-                    url=url if url else None,
-                )
-        except Exception as e:
-            self._kernel.logger.warning(
-                "[InlineHandlers] answer_callback failed: %s", e
-            )
-
-    async def edit(
-        self,
-        text: str,
-        parse_mode: str = "html",
-        buttons: Any = None,
-    ) -> None:
-        msg = self.message
-        if msg is None:
-            inline_message_id = getattr(self._q, "inline_message_id", None)
-            if self._api_bot is None or not inline_message_id:
-                return
-            kb = _aiogram_inline_markup(buttons)
-            try:
-                await self._api_bot.edit_message_text(
-                    text=text,
-                    inline_message_id=inline_message_id,
-                    parse_mode=parse_mode,
-                    reply_markup=kb,
-                )
-            except Exception as e:
-                self._kernel.logger.warning(
-                    "[InlineHandlers] aiogram edit_inline_message failed: %s", e
-                )
-            return
-        kb = _aiogram_inline_markup(buttons)
-
-        try:
-            await msg.edit_text(
-                text=text,
-                parse_mode=parse_mode,
-                reply_markup=kb,
-            )
-        except Exception as e:
-            self._kernel.logger.warning(
-                "[InlineHandlers] aiogram edit_message_text failed: %s", e
-            )
 
 
 class _RawCallbackUpdateAdapter:
@@ -541,7 +253,6 @@ class InlineHandlers:
     def __init__(self, kernel: Any, bot_client: Any) -> None:
         self.kernel = kernel
         self.bot_client = bot_client
-        self._api_bot = None
         if (
             not hasattr(self.kernel, "session")
             or self.kernel.session is None
@@ -614,70 +325,11 @@ class InlineHandlers:
             return True
         return bool(checker(event, module=module, action=action))
 
-    def _is_aiogram_event(self, event: Any) -> bool:
-        """Detect whether event is from aiogram or Telethon.
-
-        Uses method signature inspection (most reliable):
-        - aiogram CallbackQuery.answer(text=..., show_alert=...)
-        - Telethon CallbackQuery.Event.answer(message=..., alert=...)
-
-        Args:
-            event: Event object.
-
-        Returns:
-            True for aiogram events, False for Telethon.
-        """
-        try:
-            import inspect
-
-            sig = inspect.signature(event.answer)
-            params = list(sig.parameters.keys())
-            return "text" in params
-        except (TypeError, ValueError):
-            return False
-
-    def _wrap_aiogram_inline_query(self, query: Any) -> Any:
-        """Wrap aiogram InlineQuery in a Telethon-compatible event interface.
-
-        This allows the existing Telethon handler logic to run unchanged
-        when the event comes from aiogram instead of Telethon.
-
-        Args:
-            query: Aiogram InlineQuery object.
-
-        Returns:
-            Object with Telethon-compatible .text, .sender_id,
-            .builder (with .article()), and .answer() methods.
-        """
-
-        if AioInlineQuery is None or not isinstance(query, AioInlineQuery):
-            return query
-
-        bot = self._get_api_bot()
-        return _TelethonInlineQueryAdapter(query, bot)
-
-    def _wrap_aiogram_callback_query(self, query: Any) -> Any:
-        """Wrap aiogram CallbackQuery in a Telethon-compatible event interface.
-
-        This allows the existing Telethon handler logic to run unchanged
-        when the event comes from aiogram instead of Telethon.
-
-        Args:
-            query: Aiogram CallbackQuery object.
-
-        Returns:
-            Object with Telethon-compatible .data, .sender_id,
-            .answer(), and .edit() methods.
-        """
-
-        if hasattr(query, "builder") or isinstance(query, events.CallbackQuery.Event):
-            return query
-
+    def _wrap_raw_callback_update(self, query: Any) -> Any:
+        """Wrap raw Telethon callback updates in a CallbackQuery-like adapter."""
         if isinstance(query, (UpdateInlineBotCallbackQuery, UpdateBotCallbackQuery)):
             return _RawCallbackUpdateAdapter(query, self.kernel)
-
-        bot = self._get_api_bot()
-        return _TelethonCallbackAdapter(query, bot, self.kernel)
+        return query
 
     def _build_article_result(
         self,
@@ -689,58 +341,26 @@ class InlineHandlers:
         buttons: Any = None,
         parse_mode: str = "HTML",
     ) -> Any:
-        """Build an inline query article result compatible with both frameworks.
-
-        Args:
-            event: Event object (aiogram or Telethon).
-            title: Article title.
-            text: Message text.
-            description: Optional description.
-            thumb_url: Optional thumbnail URL.
-            buttons: Optional buttons (Telethon Button or aiogram InlineKeyboardButton).
-            parse_mode: Parse mode for text.
-
-        Returns:
-            Telethon builder.article() result or InlineQueryResultArticle.
-        """
-
-        if self._is_aiogram_event(event):
-            if InlineQueryResultArticle is None:
-                return None
-            content = InputTextMessageContent(
-                message_text=text,
-                parse_mode=parse_mode,
-            )
-            kb = _aiogram_inline_markup(buttons)
-
-            return InlineQueryResultArticle(
-                id=str(uuid.uuid4()),
-                title=title,
-                description=description or "",
-                input_message_content=content,
-                thumb_url=thumb_url,
-                reply_markup=kb,
-            )
-        else:
-            thumb = None
-            if thumb_url:
-                try:
-                    thumb = InputWebDocument(
-                        url=thumb_url,
-                        size=0,
-                        mime_type="image/jpeg",
-                        attributes=[],
-                    )
-                except Exception:
-                    pass
-            return event.builder.article(
-                title,
-                text=text,
-                description=description or "",
-                parse_mode=parse_mode,
-                thumb=thumb,
-                buttons=buttons,
-            )
+        """Build a Telethon inline query article result."""
+        thumb = None
+        if thumb_url:
+            try:
+                thumb = InputWebDocument(
+                    url=thumb_url,
+                    size=0,
+                    mime_type="image/jpeg",
+                    attributes=[],
+                )
+            except Exception:
+                pass
+        return event.builder.article(
+            title,
+            text=text,
+            description=description or "",
+            parse_mode=parse_mode,
+            thumb=thumb,
+            buttons=buttons,
+        )
 
     @staticmethod
     def _media_mime_type(media_url: str, media_type: str) -> str:
@@ -793,55 +413,19 @@ class InlineHandlers:
         is_personal: bool = False,
         next_offset: str | None = None,
     ) -> None:
-        """Answer an inline query using the appropriate framework API.
-
-        Args:
-            event: Telethon InlineQuery event or aiogram InlineQuery.
-            results: List of built article results.
-            cache_time: Bot API cache time in seconds.
-            is_personal: Return results only for this user.
-            next_offset: Offset for pagination.
-        """
-
-        if isinstance(event, _TelethonInlineQueryAdapter):
-            try:
-                await event.answer(
-                    results,
-                    cache_time=cache_time,
-                    is_personal=is_personal,
-                    next_offset=next_offset,
-                )
-            except Exception as e:
-                self.kernel.logger.error(
-                    "[InlineHandlers] aiogram answer_inline_query failed: %s",
-                    e,
-                )
-        elif self._is_aiogram_event(event):
-            try:
-                await event.answer(
-                    results=results,
-                    cache_time=cache_time,
-                    is_personal=is_personal,
-                    next_offset=next_offset,
-                )
-            except Exception as e:
-                self.kernel.logger.error(
-                    "[InlineHandlers] aiogram answer_inline_query failed: %s",
-                    e,
-                )
-        else:
-            try:
-                await event.answer(
-                    results,
-                    cache_time=cache_time,
-                    private=is_personal,
-                    next_offset=next_offset,
-                )
-            except Exception as e:
-                self.kernel.logger.error(
-                    "[InlineHandlers] Telethon answer failed: %s",
-                    e,
-                )
+        """Answer a Telethon inline query event."""
+        try:
+            await event.answer(
+                results,
+                cache_time=cache_time,
+                private=is_personal,
+                next_offset=next_offset,
+            )
+        except Exception as e:
+            self.kernel.logger.error(
+                "[InlineHandlers] Telethon answer failed: %s",
+                e,
+            )
 
     def _get_bot_client_on(self):
         if type(self.bot_client).__name__ == "ClientProxy":
@@ -1112,15 +696,6 @@ class InlineHandlers:
                 pass
             self._cleanup_task = None
 
-        if self._api_bot is not None:
-            try:
-                await self._api_bot.session.close()
-            except Exception:
-                self.kernel.logger.debug(
-                    "[InlineHandlers] failed to close aiogram session"
-                )
-            self._api_bot = None
-
         if hasattr(self.kernel, "session") and self.kernel.session is not None:
             if not self.kernel.session.closed:
                 await self.kernel.session.close()
@@ -1141,29 +716,6 @@ class InlineHandlers:
         if not token:
             raise ValueError(f"{key} not configured")
         return token
-
-    def _get_api_bot(self) -> Any | None:
-        """Get cached aiogram bot instance for Bot API calls."""
-
-        if AioBot is None or DefaultBotProperties is None:
-            return None
-
-        if self._api_bot is not None:
-            return self._api_bot
-
-        try:
-            token = self._get_bot_token()
-            self._api_bot = AioBot(
-                token=token,
-                default=DefaultBotProperties(parse_mode="HTML"),
-            )
-            return self._api_bot
-        except Exception as e:
-            self.kernel.logger.warning(
-                "[InlineHandlers] aiogram bot init failed: %s",
-                e,
-            )
-            return None
 
     def create_inline_form(
         self,
@@ -1306,23 +858,6 @@ class InlineHandlers:
             "reply_markup": result_obj.get("reply_markup"),
         }
 
-        api_bot = self._get_api_bot()
-        if api_bot is not None:
-            try:
-                msg = await api_bot.send_message(**payload)
-                return {
-                    "ok": True,
-                    "result": {
-                        "message_id": getattr(msg, "message_id", None),
-                        "chat": {"id": chat_id},
-                    },
-                }
-            except Exception as e:
-                self.kernel.logger.warning(
-                    "[InlineHandlers] aiogram send_message failed: %s",
-                    e,
-                )
-
         async with self.kernel.session.post(
             f"{bot_api_base(self.kernel, _bot_token)}/sendMessage",
             json=payload,
@@ -1378,26 +913,6 @@ class InlineHandlers:
         }
         if next_offset:
             payload["next_offset"] = next_offset
-
-        api_bot = self._get_api_bot()
-        if api_bot is not None:
-            try:
-                await api_bot.answer_inline_query(
-                    inline_query_id=inline_query_id,
-                    results=results,
-                    cache_time=cache_time,
-                    is_personal=is_personal,
-                    next_offset=next_offset,
-                )
-                return {"ok": True, "result": True}
-            except Exception as e:
-                if _is_parse_error(e):
-                    request_results = _strip_parse_modes(results)
-                    payload["results"] = request_results
-                self.kernel.logger.warning(
-                    "[InlineHandlers] aiogram answer_inline_query failed: %s",
-                    e,
-                )
 
         async with self.kernel.session.post(
             f"{bot_api_base(self.kernel, _bot_token)}/answerInlineQuery",
@@ -2033,17 +1548,7 @@ class InlineHandlers:
         return True
 
     async def process_inline_query(self, event: Any) -> None:
-        """Process an inline query event.
-
-        Extracted into a separate method so it can be called from both
-        Telethon and aiogram event handlers without duplication.
-        Aiogram events are wrapped in a Telethon-compatible adapter.
-
-        Args:
-            event: Telethon InlineQuery event or aiogram InlineQuery.
-        """
-
-        event = self._wrap_aiogram_inline_query(event)
+        """Process a Telethon inline query event."""
 
         try:
             query = event.text or ""
@@ -2443,17 +1948,9 @@ class InlineHandlers:
                 )
 
     async def process_callback_query(self, event: Any) -> None:
-        """Process a callback query event.
+        """Process a Telethon callback query event."""
 
-        Extracted into a separate method so it can be called from both
-        Telethon and aiogram event handlers without duplication.
-        Aiogram events are wrapped in a Telethon-compatible adapter.
-
-        Args:
-            event: Telethon CallbackQuery event or aiogram CallbackQuery.
-        """
-
-        event = self._wrap_aiogram_callback_query(event)
+        event = self._wrap_raw_callback_update(event)
 
         try:
             if not event.data:
@@ -2810,14 +2307,7 @@ class InlineHandlers:
                     await _article_from_dict(item) if isinstance(item, dict) else item
                     for item in list(results or ())[:49]
                 ] + [guest_article]
-                if isinstance(event, _TelethonInlineQueryAdapter):
-                    if len(args) > 1:
-                        args = (args[0], True, *args[2:])
-                        kwargs.pop("is_personal", None)
-                    else:
-                        kwargs["is_personal"] = True
-                else:
-                    kwargs["private"] = True
+                kwargs["private"] = True
                 response = await original_answer(results, *args, **kwargs)
                 answered = True
                 return response
@@ -2947,9 +2437,6 @@ class InlineHandlers:
                     for item in result:
                         # Skip if already a Telethon-compatible object (has _bytes method)
                         if hasattr(item, "_bytes"):
-                            converted.append(item)
-                        # Check for aiogram types (they have 'id' and 'title' but no '_bytes')
-                        elif hasattr(item, "id") and hasattr(item, "title"):
                             converted.append(item)
                         elif isinstance(item, dict):
                             converted.append(await _article_from_dict(item))

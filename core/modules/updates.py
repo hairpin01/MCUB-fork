@@ -15,11 +15,7 @@ import aiohttp
 from telethon.tl.types import InputMediaWebPage
 
 import core.lib.loader.module_base as loader
-from core.lib.loader.module_config import (
-    ModuleConfig,
-    ConfigValue,
-    Boolean
-)
+from core.lib.loader.module_config import ModuleConfig, ConfigValue, Boolean
 from mcub_utils.utils import git_verify, restart_kernel, Strings
 from core.lib.types import Event, InlineMessage
 
@@ -107,7 +103,7 @@ class UpdatesMod(loader.ModuleBase):
             ">_<",
             "0_o",
         ]
-        self.me = await self.kernel.client.get_me()
+        self.me = None
         self.PREMIUM_EMOJI = {
             "bar": (
                 self.strings("material_emoji")("process_bar_pr_1")
@@ -127,7 +123,17 @@ class UpdatesMod(loader.ModuleBase):
         self._tasks: set[asyncio.Task] = set()  # live worker tasks
         self._sem = asyncio.Semaphore(_MAX_CONCURRENT)
         self.session = aiohttp.ClientSession()
-        await self.update_telethon()
+        task = asyncio.create_task(self._run_startup_telethon_check())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _run_startup_telethon_check(self) -> None:
+        try:
+            await self.update_telethon()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.log.debug("updates: background Telethon check failed: %s", exc)
 
     async def on_unload(self) -> None:
         for task in list(self._tasks):
@@ -333,7 +339,9 @@ class UpdatesMod(loader.ModuleBase):
         )
 
     @loader.callback()
-    async def cb_update_telethon(self, call: InlineMessage, data: tuple[str, str]) -> None:
+    async def cb_update_telethon(
+        self, call: InlineMessage, data: tuple[str, str]
+    ) -> None:
         mod, args = data
         await call.edit_rich(
             f"<h1>updating... {mod}</h1>\n"
@@ -351,12 +359,17 @@ class UpdatesMod(loader.ModuleBase):
         )
 
     async def mcub_handler(self) -> str:
+        is_premium = getattr(self.kernel, "premium_user", None)
+        if is_premium is None:
+            if self.me is None:
+                self.me = await self.kernel.client.get_me()
+            is_premium = bool(getattr(self.me, "premium", False))
         return (
             '<tg-emoji emoji-id="5470015630302287916">🔮</tg-emoji>'
             '<tg-emoji emoji-id="5469945764069280010">🔮</tg-emoji>'
             '<tg-emoji emoji-id="5469943045354984820">🔮</tg-emoji>'
             '<tg-emoji emoji-id="5469879466954098867">🔮</tg-emoji>'
-            if self.me.premium
+            if is_premium
             else "MCUB"
         )
 
@@ -397,7 +410,9 @@ class UpdatesMod(loader.ModuleBase):
         thread_id: int | None,
     ) -> None:
         """Show the warning with [force] / [skip] instead of merging."""
-        text = self.strings("sig_mismatch", sha=result.short, branch=html.escape(branch))
+        text = self.strings(
+            "sig_mismatch", sha=result.short, branch=html.escape(branch)
+        )
         force_btn = self.Button.inline(
             self.strings("sig_btn_force"),
             self.cb_force_update,
@@ -443,7 +458,10 @@ class UpdatesMod(loader.ModuleBase):
             return
 
         await self.edit(
-            call, self.strings("sig_force_done", sha=sha[:12]), buttons=None, as_html=True
+            call,
+            self.strings("sig_force_done", sha=sha[:12]),
+            buttons=None,
+            as_html=True,
         )
         await asyncio.sleep(2)
         await self.invoke("restart", chat_id=chat_id, reply_to=thread_id)
@@ -512,7 +530,9 @@ class UpdatesMod(loader.ModuleBase):
             await asyncio.sleep(2)
 
             await msg.edit(
-                self.strings("update_success").format(emoji=secrets.choice(self.emojis)),
+                self.strings("update_success").format(
+                    emoji=secrets.choice(self.emojis)
+                ),
                 parse_mode="html",
                 file=InputMediaWebPage(
                     "https://raw.githubusercontent.com/hairpin01/MCUB-fork/refs/heads/main/img/update.png",

@@ -2881,69 +2881,6 @@ class InlineProxy:
         prepared = self._prepare_markup(reply_markup)
         if not prepared:
             return None
-        try:
-            from aiogram.types import (
-                CopyTextButton,
-                InlineKeyboardButton,
-                InlineKeyboardMarkup,
-                WebAppInfo,
-            )
-
-            rows = []
-            for row in prepared:
-                aiogram_row = []
-                for button in row:
-                    if not isinstance(button, dict):
-                        continue
-                    payload = {"text": str(button.get("text", ""))}
-                    if style := button.get("style"):
-                        payload["style"] = style
-                    if emoji_id := button.get("emoji_id"):
-                        payload["icon_custom_emoji_id"] = str(emoji_id)
-                    if "url" in button:
-                        payload["url"] = str(button["url"])
-                    elif "callback_data" in button:
-                        payload["callback_data"] = str(button["callback_data"])
-                    elif "data" in button:
-                        payload["callback_data"] = str(button["data"])
-                    elif "input" in button:
-                        payload["switch_inline_query_current_chat"] = str(
-                            button.get("switch_inline_query_current_chat")
-                            or f"{button.get('_switch_query', '')} "
-                        )
-                    elif "switch_inline_query_current_chat" in button:
-                        payload["switch_inline_query_current_chat"] = str(
-                            button.get("switch_inline_query_current_chat", "")
-                        )
-                    elif "switch_inline_query" in button:
-                        payload["switch_inline_query"] = str(
-                            button.get("switch_inline_query", "")
-                        )
-                    elif "web_app" in button:
-                        web_app = button.get("web_app")
-                        if isinstance(web_app, str):
-                            payload["web_app"] = WebAppInfo(url=web_app)
-                        elif isinstance(web_app, dict):
-                            payload["web_app"] = WebAppInfo(**web_app)
-                    elif "copy" in button or "copy_text" in button:
-                        copy_value = button.get("copy")
-                        if copy_value is None:
-                            copy_value = button.get("copy_text")
-                        if isinstance(copy_value, dict):
-                            payload["copy_text"] = CopyTextButton(**copy_value)
-                        else:
-                            payload["copy_text"] = CopyTextButton(
-                                text=str(copy_value or "")
-                            )
-                    else:
-                        continue
-                    aiogram_row.append(InlineKeyboardButton(**payload))
-                if aiogram_row:
-                    rows.append(aiogram_row)
-            if rows:
-                return InlineKeyboardMarkup(inline_keyboard=rows)
-        except Exception:
-            pass
         return {"inline_keyboard": prepared}
 
     async def _edit_unit(

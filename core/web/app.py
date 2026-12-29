@@ -27,7 +27,17 @@ def create_app(kernel=None, setup_event=None) -> web.Application:
         setup_event: asyncio.Event that gets set when the wizard completes.
     """
     logger.debug("[Web] create_app start")
-    app = web.Application()
+    @web.middleware
+    async def security_headers_middleware(request: web.Request, handler):
+        response = await handler(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app = web.Application(middlewares=[security_headers_middleware])
     app[app_keys.KERNEL] = kernel
     app[app_keys.SETUP_EVENT] = setup_event
     app[app_keys.SETUP_MODE] = kernel is None

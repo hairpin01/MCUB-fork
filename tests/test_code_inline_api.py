@@ -1,6 +1,5 @@
 import time
 
-import pytest
 from telethon import Button
 from telethon.tl import types
 
@@ -14,7 +13,7 @@ from core_inline.api import (
     code_inline,
     register_inline_callback,
 )
-from core_inline.handlers import InlineHandlers, _aiogram_inline_markup, _button_rows
+from core_inline.handlers import InlineHandlers, _button_rows
 
 
 class FakeLogger:
@@ -267,25 +266,6 @@ def test_inline_handlers_normalize_buttons_accepts_single_level_objects():
 
     assert build_inline_button(normalized[0][0]) == {"text": "A", "callback_data": "a"}
     assert build_inline_button(normalized[1][0]) == {"text": "B", "url": "https://b"}
-
-
-def test_aiogram_inline_markup_accepts_copy_buttons():
-    from core_inline import handlers
-
-    if handlers.InlineKeyboardMarkup is None:
-        pytest.skip("aiogram is unavailable or incompatible in this environment")
-
-    markup = _aiogram_inline_markup(
-        [[Button.copy("Copy", "secret")], [{"text": "Dict", "copy": "value"}]]
-    )
-
-    assert markup is not None
-    assert markup.model_dump(exclude_none=True) == {
-        "inline_keyboard": [
-            [{"text": "Copy", "copy_text": {"text": "secret"}}],
-            [{"text": "Dict", "copy_text": {"text": "value"}}],
-        ]
-    }
 
 
 def test_button_rows_accepts_telethon_keyboard_rows():

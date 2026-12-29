@@ -128,7 +128,9 @@ class KernelLifecycleMixin:
             return
 
         try:
-            if not getattr(self, "test_backend", False) and not self.config.get("inline_bot_token"):
+            if not getattr(self, "test_backend", False) and not self.config.get(
+                "inline_bot_token"
+            ):
                 from core_inline.bot import InlineBot
 
                 self.inline_bot = InlineBot(self)
@@ -282,19 +284,17 @@ class KernelLifecycleMixin:
                             )
                         return
 
-                        tb = traceback.format_exc()
-                        if len(tb) > 1000:
-                            tb = tb[-1000:] + "\n...(truncated)"
-                        safe_cmd = html.escape(event.text or "")
-                        try:
-                            await event.edit(
-                                f"{_tele} {strings('call_failed_traceback', cmd=safe_cmd, traceback=tb)}",
-                                parse_mode="html",
-                            )
-                        except Exception as edit_err:
-                            self.logger.error(
-                                f"Could not edit error message: {edit_err}"
-                            )
+                    tb = traceback.format_exc()
+                    if len(tb) > 1000:
+                        tb = tb[-1000:] + "\n...(truncated)"
+                    safe_cmd = html.escape(event.text or "")
+                    try:
+                        await event.edit(
+                            f"{_tele} {strings('call_failed_traceback', cmd=safe_cmd, traceback=tb)}",
+                            parse_mode="html",
+                        )
+                    except Exception as edit_err:
+                        self.logger.error(f"Could not edit error message: {edit_err}")
 
         _logo_art = (
             " _    _  ____ _   _ ____\n"

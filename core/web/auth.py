@@ -93,7 +93,7 @@ class AuthMiddleware:
         """Check if path is public (setup wizard)."""
         if path in self.PUBLIC_PATHS:
             return True
-        if path.startswith("/static"):
+        if path == "/static" or path.startswith("/static/"):
             return True
         if path in self.PUBLIC_API_PATHS and self.app.get(app_keys.SETUP_MODE, False):
             return True

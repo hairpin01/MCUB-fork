@@ -157,9 +157,17 @@ class DatabaseManager:
         query_upper = stripped.upper()
 
         # Block access to sqlite schema tables
-        if re.search(r"\bSQLITE_(MASTER|TEMP_MASTER)\b", query_upper):
+        if re.search(
+            r"\bSQLITE_(MASTER|TEMP_MASTER|SCHEMA|TEMP_SCHEMA)\b", query_upper
+        ):
             self.logger.warning(
                 f"db_query: sqlite_master access blocked: {query[:80]}..."
+            )
+            return False
+
+        if re.search(r"\bLOAD_EXTENSION\b", query_upper):
+            self.logger.warning(
+                f"db_query: extension loading blocked: {query[:80]}..."
             )
             return False
 

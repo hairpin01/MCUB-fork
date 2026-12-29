@@ -59,8 +59,10 @@ class SystemLoaderMixin:
                 pass
 
         batch_install = getattr(self, "pre_install_requirements_batch", None)
+        deps_preinstalled = False
         if callable(batch_install):
             await batch_install(modules_code)
+            deps_preinstalled = True
 
         # Phase 2: load concurrently (pass code_cache so no re-read)
         semaphore = asyncio.Semaphore(_LOAD_CONCURRENCY)
@@ -69,7 +71,10 @@ class SystemLoaderMixin:
             async with semaphore:
                 cached_code = code_cache.get(file_name)
                 await self._load_single_system_module(
-                    file_name, k, cached_code=cached_code
+                    file_name,
+                    k,
+                    cached_code=cached_code,
+                    deps_preinstalled=deps_preinstalled and cached_code is not None,
                 )
 
         k._lock_loader_system = True
@@ -81,7 +86,12 @@ class SystemLoaderMixin:
             self._end_system_loading(token)
 
     async def _load_single_system_module(
-        self, file_name: str, k, *, cached_code: str | None = None
+        self,
+        file_name: str,
+        k,
+        *,
+        cached_code: str | None = None,
+        deps_preinstalled: bool = False,
     ) -> None:
         """Load one system module file.  Called concurrently from load_system_modules.
 
@@ -122,8 +132,9 @@ class SystemLoaderMixin:
                     k.error_load_modules_name.append(module_name)
                     return
 
-            # Deps pre-installed in phase 1; fast no-op for already-installed packages.
-            await self.pre_install_requirements(code, module_name)
+            # Skip redundant per-module dep scan when phase 1 batch-install already ran.
+            if not deps_preinstalled:
+                await self.pre_install_requirements(code, module_name)
 
             spec = importlib.util.spec_from_file_location(module_name, file_path)
             module = self._build_module(spec, file_path, module_name, is_system=True)

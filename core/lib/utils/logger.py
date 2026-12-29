@@ -474,8 +474,6 @@ def setup_logging() -> logging.Logger:
 
     logging.getLogger("aiosqlite").setLevel(logging.WARNING)
 
-    logging.getLogger("aiogram").setLevel(logging.INFO)
-
     return kernel_logger
 
 

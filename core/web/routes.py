@@ -175,6 +175,9 @@ async def index(request: web.Request) -> web.Response:
 
 
 async def status(request: web.Request) -> web.Response:
+    guard = _ensure_setup_or_auth(request)
+    if guard is not None:
+        return guard
     return web.json_response(_build_setup_status(request.app))
 
 

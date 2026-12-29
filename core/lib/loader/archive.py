@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import io
 import os
+import stat
 import tarfile
 import tomllib
 import zipfile
@@ -135,7 +136,22 @@ class ArchiveManager:
 
         try:
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
-                for member in zf.namelist():
+                infos = zf.infolist()
+                if len(infos) > 500:
+                    return ExtractionResult(
+                        success=False, error="Archive contains too many files"
+                    )
+                if sum(info.file_size for info in infos) > 64 * 1024 * 1024:
+                    return ExtractionResult(
+                        success=False, error="Unpacked archive is too large"
+                    )
+                for info in infos:
+                    member = info.filename
+                    mode = info.external_attr >> 16
+                    if stat.S_ISLNK(mode):
+                        return ExtractionResult(
+                            success=False, error=f"Symlink not allowed: {member}"
+                        )
                     if (
                         ".." in member
                         or member.startswith("/")
@@ -159,15 +175,31 @@ class ArchiveManager:
                         os.makedirs(safe_path, exist_ok=True)
                     else:
                         os.makedirs(os.path.dirname(safe_path), exist_ok=True)
-                        with zf.open(member) as src, open(safe_path, "wb") as dst:
-                            dst.write(src.read())
+                        with zf.open(info) as src, open(safe_path, "wb") as dst:
+                            copied = 0
+                            while chunk := src.read(64 * 1024):
+                                copied += len(chunk)
+                                if copied > 64 * 1024 * 1024:
+                                    return ExtractionResult(
+                                        success=False, error="Archive member too large"
+                                    )
+                                dst.write(chunk)
 
             return await self._process_extracted(target_dir)
 
         except zipfile.BadZipFile:
             try:
                 with tarfile.open(fileobj=io.BytesIO(archive_bytes)) as tf:
-                    for member in tf.getmembers():
+                    members = tf.getmembers()
+                    if len(members) > 500:
+                        return ExtractionResult(
+                            success=False, error="Archive contains too many files"
+                        )
+                    if sum(member.size for member in members if member.isfile()) > 64 * 1024 * 1024:
+                        return ExtractionResult(
+                            success=False, error="Unpacked archive is too large"
+                        )
+                    for member in members:
                         if (
                             ".." in member.name
                             or member.name.startswith("/")

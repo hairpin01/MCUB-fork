@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from utils import restart as restart_utils
+from mcub_utils.utils import restart as restart_utils
 
 
 class TestBuildSafeRestartArgs:

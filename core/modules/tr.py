@@ -12,8 +12,8 @@ from urllib.request import Request, urlopen
 from telethon import events
 
 from core.lib.loader.module_base import ModuleBase, command
-from core.lib.loader.module_config import Choice, ConfigValue, ModuleConfig
-from utils.strings import Strings
+from core.lib.loader.module_config import Boolean, Choice, ConfigValue, ModuleConfig
+from mcub_utils.utils.strings import Strings
 
 
 class TrModule(ModuleBase):
@@ -53,20 +53,16 @@ class TrModule(ModuleBase):
                 ],
             ),
         ),
+        ConfigValue(
+            "use_telethon",
+            True,
+            description="Use telethon translater",
+            validator=Boolean(),
+        ),
     )
 
     async def on_load(self) -> None:
-        config_dict = await self.kernel.get_module_config(
-            self.name,
-            {"tr_lang": "ru"},
-        )
-        self.config.from_dict(config_dict)
-        config_dict_clean = {
-            k: v for k, v in self.config.to_dict().items() if v is not None
-        }
-        if config_dict_clean:
-            await self.kernel.save_module_config(self.name, config_dict_clean)
-        self.kernel.store_module_config_schema(self.name, self.config)
+        await super().on_load()
 
     async def _translate_text(self, text: str, dest: str = "ru") -> str:
         s = self.strings
@@ -127,88 +123,82 @@ class TrModule(ModuleBase):
         doc_uk="перекласти текст через Google Translate",
     )
     async def cmd_tr(self, event: events.NewMessage.Event) -> None:
-        try:
-            s = self.strings
-            quote_text = None
-            if event.reply_to and hasattr(event.reply_to, "quote_text"):
-                quote_text = event.reply_to.quote_text
+        s = self.strings
+        quote_text = None
+        if event.reply_to and hasattr(event.reply_to, "quote_text"):
+            quote_text = event.reply_to.quote_text
 
-            args = self.args_raw(event).split()
+        reply_message = await event.get_reply_message()
+        args = self.args_raw(event).split()
 
-            cfg = self.config
-            target_lang = cfg.get("tr_lang", "ru") if cfg else "ru"
-            text_to_translate = None
+        cfg = self.config
+        target_lang = cfg.get("tr_lang", "ru") if cfg else "ru"
+        text_to_translate = None
 
-            if quote_text:
-                text_to_translate = quote_text
+        if quote_text:
+            text_to_translate = quote_text
 
-                if len(args) > 0:
-                    lang_arg = args[0]
-                    if len(lang_arg) == 2 and lang_arg.isalpha():
-                        target_lang = lang_arg
-                        if len(args) > 1:
-                            text_to_translate = " ".join(args[1:])
+            if len(args) > 0:
+                lang_arg = args[0]
+                if len(lang_arg) == 2 and lang_arg.isalpha():
+                    target_lang = lang_arg
+                    if len(args) > 1:
+                        text_to_translate = " ".join(args[1:])
 
-            elif not text_to_translate:
-                reply = await event.get_reply_message()
-                reply_text = reply.text if reply else None
+        elif not text_to_translate:
+            reply_text = reply_message.text if reply_message else None
 
-                if len(args) == 0:
+            if len(args) == 0:
+                if reply_text:
+                    text_to_translate = reply_text
+                else:
+                    await self.edit(event, s["no_args"])
+                    return
+
+            elif len(args) == 1:
+                arg1 = args[0]
+
+                if len(arg1) == 2 and arg1.isalpha():
                     if reply_text:
+                        target_lang = arg1
                         text_to_translate = reply_text
                     else:
-                        await self.edit(event, s["no_args"])
+                        await self.edit(
+                            event,
+                            f"{self.EMOJI_ERROR} <b>{s['specify_text']}</b>",
+                            parse_mode="html",
+                        )
                         return
+                else:
+                    text_to_translate = arg1
 
-                elif len(args) == 1:
-                    arg1 = args[0]
+            elif len(args) >= 2:
+                arg1 = args[0]
+                if len(arg1) == 2 and arg1.isalpha():
+                    target_lang = arg1
+                    text_to_translate = " ".join(args[1:])
+                else:
+                    text_to_translate = " ".join(args)
 
-                    if len(arg1) == 2 and arg1.isalpha():
-                        if reply_text:
-                            target_lang = arg1
-                            text_to_translate = reply_text
-                        else:
-                            await self.edit(
-                                event,
-                                f"{self.EMOJI_ERROR} <b>{s['specify_text']}</b>",
-                                parse_mode="html",
-                            )
-                            return
-                    else:
-                        text_to_translate = arg1
-
-                elif len(args) >= 2:
-                    arg1 = args[0]
-                    if len(arg1) == 2 and arg1.isalpha():
-                        target_lang = arg1
-                        text_to_translate = " ".join(args[1:])
-                    else:
-                        text_to_translate = " ".join(args)
-
-            if not text_to_translate:
-                await self.edit(
-                    event,
-                    f"{self.EMOJI_ERROR} <b>{s['no_text']}</b>",
-                    parse_mode="html",
-                )
-                return
-
-            status_msg = await self.edit(
-                event, f"{self.EMOJI_LOADING} <b>{s['loading']}</b>", parse_mode="html"
-            )
-
-            translated = await self._translate_text(text_to_translate, target_lang)
-
-            await status_msg.edit(translated)
-            return event
-
-        except Exception as e:
-            await self.kernel.handle_error(
-                e, message="Translate command error", event=event
-            )
-            s = self.strings
+        if not text_to_translate:
             await self.edit(
                 event,
-                f"{self.EMOJI_ERROR} <b>{s['translation_error']}</b>\n<code>{str(e)[:200]}</code>",
+                f"{self.EMOJI_ERROR} <b>{s['no_text']}</b>",
                 parse_mode="html",
             )
+            return
+
+        status_msg = await self.edit(
+            event, f"{self.EMOJI_LOADING} <b>{s['loading']}</b>", parse_mode="html"
+        )
+
+        use_telethon = bool(cfg and cfg.get("use_telethon", False))
+        if use_telethon and reply_message:
+            translated = await self.client.translate(
+                event.chat_id, reply_message, target_lang
+            )
+        else:
+            translated = await self._translate_text(text_to_translate, target_lang)
+
+        await status_msg.edit(translated)
+        return event

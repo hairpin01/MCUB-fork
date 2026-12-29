@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from core.modules import man
-from utils.tg_emoji import (
+from mcub_utils.utils.tg_emoji import (
     account_has_premium,
     downgrade_tg_emoji,
     has_tg_emoji,

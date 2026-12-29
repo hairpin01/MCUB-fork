@@ -303,3 +303,4 @@ def test_inline_handlers_callback_entry_allow_user_checks_sender():
     assert InlineHandlers._callback_entry_allows_user({"allow_user": "all"}, 456)
     assert InlineHandlers._callback_entry_allows_user({"allow_all": True}, 456)
     assert not InlineHandlers._callback_entry_allows_user({}, 456)
+    assert not InlineHandlers._callback_entry_allows_user(None, 456)

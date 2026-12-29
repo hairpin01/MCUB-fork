@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 
 try:
-    from utils.strings import Strings
+    from mcub_utils.utils.strings import Strings
 except ImportError:
     Strings = None
 
@@ -336,8 +336,18 @@ class ModuleBase(ABC):
             if reraise:
                 raise
 
-    def get_prefix(self) -> str:
-        return getattr(self.kernel, "custom_prefix", ".")
+    def get_prefix(self, event: Event | None = None) -> str:
+        from mcub_utils.utils.helpers import get_prefix
+
+        if event is not None:
+            sender_id = getattr(event, "sender_id", None)
+            resolver = getattr(self.kernel, "get_prefix_for_sender", None)
+            if callable(resolver):
+                prefix = resolver(sender_id)
+                if isinstance(prefix, str) and prefix:
+                    return prefix
+
+        return get_prefix(self.kernel)
 
     def get_lang(self) -> str:
         config = getattr(self.kernel, "config", {})
@@ -347,23 +357,24 @@ class ModuleBase(ABC):
         return "ru"
 
     def args(self, event: Event) -> Any:
-        import utils
+        from mcub_utils.utils import parse_arguments
+        from mcub_utils.utils.helpers import get_command_text
 
-        text = getattr(event, "raw_text", "") or ""
-        return utils.parse_arguments(text, prefix=self.get_prefix())
+        prefix = self.get_prefix(event)
+        return parse_arguments(get_command_text(event), prefix=prefix)
 
     def args_raw(self, event: Event) -> str:
-        import utils
+        import mcub_utils.utils as utils
 
         return utils.get_args_raw(event)
 
     def args_html(self, event: Event) -> str:
-        import utils
+        import mcub_utils.utils as utils
 
         return utils.get_args_html(event)
 
     async def answer(self, event: Event, text: str, **kwargs: Any) -> Any:
-        import utils
+        import mcub_utils.utils as utils
 
         return await utils.answer(event, text, **kwargs)
 

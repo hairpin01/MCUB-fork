@@ -5,7 +5,7 @@
 MCUB provides a comprehensive utils package for common operations. Import utilities as needed:
 
 ```python
-from utils import (
+from mcub_utils.utils import (
     get_args,
     answer,
     escape_html,
@@ -39,7 +39,7 @@ Decorator for module methods that provide placeholder values at render time.
 **Returns:** Decorated callable that can be auto-registered for module scope.
 
 ```python
-import utils
+import mcub_utils.utils as utils
 
 @utils.placeholders("now_iso", description="Current UTC datetime")
 async def _placeholder_now_iso(self, data):
@@ -194,7 +194,7 @@ Powerful argument parser supporting flags, named arguments, and positional argum
 - Quote handling for complex arguments
 
 ```python
-from utils import ArgumentParser
+from mcub_utils.utils import ArgumentParser
 
 @kernel.register.command('deploy')
 async def deploy_handler(event):
@@ -259,7 +259,7 @@ parser.kwargs     # {'items': ['one', 'two', 'three']}
 ### Validation Helpers
 
 ```python
-from utils import ArgumentValidator
+from mcub_utils.utils import ArgumentValidator
 
 validator = ArgumentValidator()
 
@@ -332,7 +332,7 @@ Parse HTML markup to Telegram text and entities.
 3. Returns clean text + entity list for Telegram API
 
 ```python
-from utils import parse_html
+from mcub_utils.utils import parse_html
 
 html = '<b>Bold</b> and <i>italic</i>'
 text, entities = parse_html(html)
@@ -363,7 +363,7 @@ await event.client.send_message(chat_id, text, formatting_entities=entities)
 Convert Telegram text and entities back to HTML markup.
 
 ```python
-from utils import telegram_to_html
+from mcub_utils.utils import telegram_to_html
 
 message = await event.get_reply_message()
 html = telegram_to_html(message.text, message.entities)
@@ -372,7 +372,7 @@ html = telegram_to_html(message.text, message.entities)
 ### HTML Message Helpers
 
 ```python
-from utils import edit_with_html, reply_with_html, send_with_html
+from mcub_utils.utils import edit_with_html, reply_with_html, send_with_html
 
 # Edit with HTML
 await edit_with_html(kernel, event, "<b>Updated</b> content")
@@ -531,7 +531,7 @@ adjusted = relocate_entities(event.message.entities, -command_end, substring)
 Create a single button.
 
 ```python
-from utils import make_button
+from mcub_utils.utils import make_button
 
 # Callback button
 btn1 = make_button("Click me", data="click")
@@ -548,7 +548,7 @@ btn3 = make_button("Search", switch="query", same_peer=True)
 Create buttons from dict list.
 
 ```python
-from utils import make_buttons
+from mcub_utils.utils import make_buttons
 
 # Flat list (auto-split into rows)
 buttons = [
@@ -579,7 +579,7 @@ Returns platform name: `termux`, `wsl`, `docker`, `vds`, `linux`, `macos`, `wind
 ### Platform Check Functions
 
 ```python
-from utils import (
+from mcub_utils.utils import (
     get_platform,
     get_platform_name,
     get_platform_info,
@@ -623,7 +623,7 @@ info = get_platform_info()
 ### `PlatformDetector` Class
 
 ```python
-from utils import PlatformDetector
+from mcub_utils.utils import PlatformDetector
 
 detector = PlatformDetector()
 platform = detector.detect()           # 'docker'
@@ -640,7 +640,7 @@ details = detector.get_detailed_info() # Full info dict
 Restart userbot with optional notification.
 
 ```python
-from utils import restart_kernel
+from mcub_utils.utils import restart_kernel
 
 @kernel.register.command('restart')
 async def restart_handler(event):
@@ -655,7 +655,7 @@ async def restart_handler(event):
 Check if optional modules are available:
 
 ```python
-from utils import (
+from mcub_utils.utils import (
     HTML_PARSER_AVAILABLE,
     EMOJI_PARSER_AVAILABLE,
     MESSAGE_HELPERS_AVAILABLE,
@@ -664,7 +664,7 @@ from utils import (
 )
 
 if HTML_PARSER_AVAILABLE:
-    from utils import parse_html
+    from mcub_utils.utils import parse_html
 ```
 
 ---
@@ -681,7 +681,7 @@ Return the active command prefix from an event, kernel, or module.
 **Returns:** Command prefix string (e.g., "." or "!")
 
 ```python
-from utils import get_prefix
+from mcub_utils.utils import get_prefix
 
 # Get from event
 prefix = get_prefix(event)
@@ -707,7 +707,7 @@ Return the active language from an event, kernel, or module.
 **Returns:** Language code (e.g., "ru" or "en")
 
 ```python
-from utils import get_lang
+from mcub_utils.utils import get_lang
 
 # Get from event
 lang = get_lang(event)
@@ -728,28 +728,32 @@ lang = get_lang(module_instance, default="en")
 
 ```python
 # Core imports
-from utils import get_args, get_args_raw, answer, answer_file
+from mcub_utils.utils import get_args, get_args_raw, answer, answer_file
 
 # HTML & formatting
-from utils import escape_html, parse_html, telegram_to_html
-from utils import edit_with_html, reply_with_html, send_with_html
+from mcub_utils.utils import escape_html, parse_html, telegram_to_html
+from mcub_utils.utils import edit_with_html, reply_with_html, send_with_html
 
 # Time
-from utils import format_time, format_date, format_relative_time
+from mcub_utils.utils import format_time, format_date, format_relative_time
 
 # Chat
-from utils import get_chat_id, get_sender_info, get_thread_id
-from utils import get_admins, resolve_peer
+from mcub_utils.utils import get_chat_id, get_sender_info, get_thread_id
+from mcub_utils.utils import get_admins, resolve_peer
 
 # Buttons
-from utils import make_button, make_buttons
+from mcub_utils.utils import make_button, make_buttons
 
 # Platform
-from utils import get_platform, is_docker, is_termux
+from mcub_utils.utils import get_platform, is_docker, is_termux
 
 # Advanced parsing
-from utils import ArgumentParser, parse_arguments, extract_command
+from mcub_utils.utils import ArgumentParser, parse_arguments, extract_command
 
 # Prefix and Language
-from utils import get_prefix, get_lang
+from mcub_utils.utils import get_prefix, get_lang
 ```
+
+## Source code of mcub_utils
+
+[rich-beluga/mcub-utils](https://github.com/rich-beluga/mcub-utils) (MIT License - see the [LICENSE](https://github.com/rich-beluga/mcub-utils/blob/stable/LICENSE) file for details)

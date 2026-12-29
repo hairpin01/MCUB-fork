@@ -33,7 +33,6 @@ The `Kernel` class exposes the following core variables that can be accessed in 
 | `kernel.catalog_cache` | `dict` | Cache for module catalogs. |
 | `kernel.pending_confirmations` | `dict` | Dictionary for pending confirmation dialogs. |
 | `kernel.shutdown_flag` | `bool` | Flag indicating if kernel is shutting down. |
-| `kernel.power_save_mode` | `bool` | Power saving mode flag. |
 | `kernel.repositories` | `list` | List of configured module repositories. |
 | `kernel.scheduler` | `TaskScheduler` or `None` | The task scheduler instance. |
 

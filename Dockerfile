@@ -26,7 +26,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MCUB_NO_WEB=0 \
     MCUB_PORT=8081 \
-    MCUB_HOST=0.0.0.0
+    MCUB_HOST=0.0.0.0 \
+    MCUB_AUTO_GENERATE_TOKEN=1
 
 # Create non-root user for safer execution
 RUN addgroup --system mcub && adduser --system --ingroup mcub mcub

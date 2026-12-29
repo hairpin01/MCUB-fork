@@ -17,7 +17,7 @@ from telethon import events
 
 from core.langpacks import CUSTOM_LANGPACKS_DIR
 from core.lib.loader.module_base import ModuleBase, callback, command
-from utils.strings import Strings, get_available_locales, reload_packs
+from mcub_utils.utils.strings import Strings, get_available_locales, reload_packs
 
 _MAX_LANGPACK_SIZE = 2 * 1024 * 1024
 _LOCALE_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}", re.IGNORECASE)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 def get_strings(kernel) -> Strings:

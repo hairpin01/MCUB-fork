@@ -1,5 +1,7 @@
+--find-links https://github.com/hairpin01/MCUB-fork/releases/expanded_assets/wheels
+
 telethon-MCUB
-psutil
+psutil; sys_platform != "android"
 aiohttp
 pysocks
 python-socks[asyncio]
@@ -9,3 +11,4 @@ socks
 jinja2
 aiohttp-jinja2
 PyYAML
+mcub-utils @ git+https://github.com/rich-beluga/mcub-utils.git

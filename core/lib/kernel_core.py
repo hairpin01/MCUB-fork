@@ -17,26 +17,19 @@ from urllib.parse import urlparse
 
 from core.lib.types.event import Event
 
-# McubTelethonError (graceful fallback)
-try:
-    from core.lib.utils.exceptions import McubTelethonError
-except Exception:
+from core.lib.utils.exceptions import McubTelethonError
+from core.lib.utils.logger import KernelLogger, setup_logging
 
-    class McubTelethonError(Exception):
-        pass
-
-
-# Telethon installation check (KEEP CRASH)────
 try:
     from telethon import _check_mcub_installation
 
     _check_mcub_installation()
-except Exception:
+except Exception as exc:
     raise McubTelethonError(
         "YOU is not install telethon-mcub, please run: "
         "'pip install -U telethon-mcub' and 'pip uninstall telethon -y'! "
         "(or update telethon-mcub)"
-    ) from None
+    ) from exc
 
 # Core lib imports (graceful - each can fail independently)
 try:
@@ -46,7 +39,7 @@ except Exception:
     CaseInsensitiveDict = dict  # type: ignore
 
 try:
-    from utils.strings import Strings
+    from mcub_utils.utils.strings import Strings
 except Exception as e:
     print(f"\033[93m⚠  Degraded: Strings not loaded: {e}\033[0m")
     Strings = None
@@ -81,13 +74,7 @@ except Exception as e:
     print(f"\033[93m⚠  Degraded: InlineManager not loaded: {e}\033[0m")
     InlineManager = None
 
-try:
-    from ..lib.loader.loader import ModuleLoader as _ModuleLoader
-except Exception as e:
-    print(f"\033[93m⚠  Degraded: ModuleLoader not loaded: {e}\033[0m")
-    _ModuleLoader = None
-
-ModuleLoader = _ModuleLoader  # public alias
+from ..lib.loader.loader import ModuleLoader
 
 try:
     from ..lib.loader.register import Register
@@ -126,13 +113,6 @@ except Exception as e:
     Colors = None
 
 try:
-    from ..lib.utils.logger import KernelLogger, setup_logging
-except Exception as e:
-    print(f"\033[93m⚠  Degraded: KernelLogger / setup_logging not loaded: {e}\033[0m")
-    KernelLogger = None
-    setup_logging = None
-
-try:
     from ..version import VERSION, VersionManager
 except Exception as e:
     print(f"\033[93m⚠  Degraded: VersionManager not loaded: {e}\033[0m")
@@ -140,8 +120,8 @@ except Exception as e:
     VersionManager = None
 
 try:
-    from utils.html_parser import parse_html
-    from utils.message_helpers import (
+    from mcub_utils.utils.html_parser import parse_html
+    from mcub_utils.utils.message_helpers import (
         edit_with_html,
         reply_with_html,
         send_file_with_html,
@@ -154,7 +134,7 @@ except ImportError as e:
     HTML_PARSER_AVAILABLE = False
 
 try:
-    from utils.restart import restart_kernel
+    from mcub_utils.utils.restart import restart_kernel
 except ImportError:
     restart_kernel = None
 
@@ -192,13 +172,12 @@ class _DictCache:
 class KernelCoreMixin:
     """Kernel core mixin - initialization, config, registries, utilities."""
 
-    MAX_PATTERN_LENGTH = 256
-    PATTERN_TIMEOUT = 0.1
     COMMAND_EVENT_DEDUPE_TTL = 300.0
     COMMAND_EVENT_DEDUPE_MAX = 2048
 
-    def __init__(self) -> None:
+    def __init__(self, *, test_backend: bool = False) -> None:
         """Initialize kernel core with registries, runtime state, and subsystems."""
+        self.test_backend = test_backend
         self.VERSION = VERSION
         self.DB_VERSION = 2
         self.start_time = time.time()
@@ -231,7 +210,7 @@ class KernelCoreMixin:
         self._pipe_macros = {}
         self._processed_command_events: dict[tuple[Any, Any], float] = {}
 
-        import utils
+        import mcub_utils.utils as utils
 
         self.utils = utils
 
@@ -247,7 +226,6 @@ class KernelCoreMixin:
         self.catalog_cache = {}
         self.pending_confirmations = {}
         self.shutdown_flag = False
-        self.power_save_mode = False
         self._memory_guard_enabled = False  # skip /proc/self/statm reads per module; enable via config "memory_guard": true
         self.error_load_modules = 0
         self.error_load_modules_name = []
@@ -324,12 +302,7 @@ class KernelCoreMixin:
             self._warn("CallbackPermissionManager", e)
             self.callback_permissions = None
 
-        # Logger
-        try:
-            self.logger = setup_logging() if setup_logging else None
-        except Exception as e:
-            self._warn("setup_logging", e)
-            self.logger = None
+        self.logger = setup_logging()
 
         # Chat / user delivery security
         try:
@@ -365,12 +338,7 @@ class KernelCoreMixin:
         if self.config.get("memory_guard"):
             self._memory_guard_enabled = True
 
-        # ModuleLoader
-        try:
-            self._loader = ModuleLoader(self) if ModuleLoader else None
-        except Exception as e:
-            self._warn("ModuleLoader", e)
-            self._loader = None
+        self._loader = ModuleLoader(self)
 
         # RepositoryManager
         try:
@@ -425,7 +393,7 @@ class KernelCoreMixin:
 
         # Emoji parser
         try:
-            from utils.emoji_parser import emoji_parser
+            from mcub_utils.utils.emoji_parser import emoji_parser
 
             self.emoji_parser = emoji_parser
         except Exception:
@@ -599,10 +567,43 @@ class KernelCoreMixin:
         print(f"{color}{text}{Colors.RESET}")
 
     def is_admin(self, user_id: int) -> bool:
-        """Return True if user_id matches the authorized admin."""
-        result = hasattr(self, "ADMIN_ID") and user_id == self.ADMIN_ID
-        self.logger.debug(f"[Kernel] is_admin user_id={user_id} result={result}")
-        return result
+        """Return True if user_id matches the authorized admin or belongs to sudo/admin groups."""
+        if hasattr(self, "ADMIN_ID") and user_id == self.ADMIN_ID:
+            return True
+        sec = getattr(self, "security", None)
+        if sec and hasattr(sec, "_admin_cache") and sec._admin_cache and user_id in sec._admin_cache:
+            return True
+        if sec and hasattr(sec, "_sudo_cache") and sec._sudo_cache and user_id in sec._sudo_cache:
+            return True
+        return False
+
+    async def is_admin_async(self, user_id: int) -> bool:
+        sec = getattr(self, "security", None)
+        if sec and hasattr(sec, "is_admin"):
+            return await sec.is_admin(user_id)
+        return self.is_admin(user_id)
+
+    async def is_sudo(self, user_id: int) -> bool:
+        sec = getattr(self, "security", None)
+        if sec and hasattr(sec, "is_sudo"):
+            return await sec.is_sudo(user_id)
+        return hasattr(self, "ADMIN_ID") and user_id == self.ADMIN_ID
+
+    async def is_allow(
+        self,
+        call_type: str,
+        call_target: str,
+        user_id: int | None,
+        context: Any = None,
+        *,
+        allow_user: Any = None,
+    ) -> bool:
+        sec = getattr(self, "security", None)
+        if sec and hasattr(sec, "is_allow"):
+            return await sec.is_allow(
+                call_type, call_target, user_id, context=context, allow_user=allow_user
+            )
+        return self.is_admin(user_id)
 
     def should_process_command_event(self, event: Event) -> bool:
         """Accept own command messages even when Telethon loses the out flag."""
@@ -1186,7 +1187,7 @@ class KernelCoreMixin:
             return ""
         if not HTML_PARSER_AVAILABLE:
             return html.escape(text, quote=False)
-        from utils.html_parser import telegram_to_html
+        from mcub_utils.utils.html_parser import telegram_to_html
 
         return telegram_to_html(text, entities)
 
@@ -1256,7 +1257,6 @@ class KernelCoreMixin:
 
     async def _check_kernel_version_compatibility(self, code: str) -> tuple[bool, str]:
         return await self.version_manager.check_module_compatibility(code)
-
     async def init_scheduler(self) -> None:
         """Initialize and start the task scheduler."""
         self.scheduler = TaskScheduler(self)

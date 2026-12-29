@@ -24,8 +24,8 @@ from telethon.tl.types import (
     InputWebDocument,
 )
 
-import utils
-from core.lib.loader.module_base import ModuleBase, command, guest_command, inline
+import mcub_utils.utils as utils
+from core.lib.loader.module_base import ModuleBase, command, guest_command
 from core.lib.loader.module_config import (
     Boolean,
     ConfigValue,
@@ -34,8 +34,8 @@ from core.lib.loader.module_config import (
     String,
 )
 from core.lib.types import InlineMessage
-from utils.strings import Strings
-from utils.tg_emoji import downgrade_tg_emoji
+from mcub_utils.utils.strings import Strings
+from mcub_utils.utils.tg_emoji import downgrade_tg_emoji
 
 CUSTOM_EMOJI = {
     "crystal": '<tg-emoji emoji-id="5332762073388578651">🎮</tg-emoji>',
@@ -1105,15 +1105,15 @@ class ManModule(ModuleBase):
                 if inline_commands:
                     cmd_text += f" {self._format_inline_cmds(inline_commands)}"
 
-                return f"<p>{emoji} {self.Button.rich.inline('Open', self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} <tg-button type='copy_text' text='{display_name}' style='danger'>{display_name}</tg-button>{hidden_mark}: {cmd_text}</p>\n"
+                return f"<p>{emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {hidden_mark}: {cmd_text}</p>\n"
             elif inline_commands:
                 inline_cmds = self._format_inline_cmds(inline_commands)
-                return f"<p>{emoji} {self.Button.rich.inline('Open', self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} <tg-button type='copy_text' text='{display_name}' style='danger'>{display_name}</tg-button>{hidden_mark}: {inline_cmds}</p>\n"
+                return f"<p>{emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {hidden_mark}: {inline_cmds}</p>\n"
             else:
                 no_cmd_emoji = (
                     cfg.get("man_emoji_no_command") or CUSTOM_EMOJI["snowflake"]
                 )
-                return f"<p>{no_cmd_emoji} {self.Button.rich.inline('Open', self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} <tg-button type='copy_text' text='{display_name}' style='danger'>{display_name}</tg-button>{hidden_mark}: <i>{s.get('no_commands', 'no commands')}</i></p>\n"
+                return f"<p>{no_cmd_emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {display_name} {hidden_mark}: <i>{s.get('no_commands', 'no commands')}</i></p>\n"
 
         def get_modules_per_page() -> int:
             try:
@@ -1150,7 +1150,7 @@ class ManModule(ModuleBase):
 
         else:
             current_chunk = usr_chunks[page] if page < len(usr_chunks) else []
-            msg = f"<p>{emoji_man}  {self.Button.rich.text(s['user_modules_page'].format(page=page + 1, count=len(usr_modules), style='success'), html_tag=True)} </p>"
+            msg = f"<p>{emoji_man} {self.Button.rich.text(s['user_modules_page'].format(page=page + 1, count=len(usr_modules), style='success'), html_tag=True)} </p>"
             msg += "<details><summary>User</summary>"
             for name in current_chunk:
                 msg += render_module_line(name)
@@ -1364,11 +1364,7 @@ class ManModule(ModuleBase):
                 # Accounts without Premium cannot render <tg-emoji> tags -
                 # rewrite them as tg://emoji links.
                 msg = await downgrade_tg_emoji(msg, client)
-                rich = await self._banner_message(msg, banner)
-                if rich is None:
-                    await event.reply(msg, parse_mode="html")
-                else:
-                    await event.rich_reply(rich_message=rich)
+                await event.rich_reply(msg)
                 return
 
             hidden = await self._get_hidden_modules()
@@ -1391,12 +1387,7 @@ class ManModule(ModuleBase):
             )
             msg = await downgrade_tg_emoji(msg, client)
             kwargs = {"buttons": buttons} if paginate else {}
-            rich = await self._banner_message(msg)
-            if rich is not None:
-                await event.rich_reply(rich_message=rich, **kwargs)
-            else:
-                reply = getattr(event, "rich_reply", None) or event.reply
-                await reply(msg, parse_mode="html", **kwargs)
+            await event.reply(msg, **kwargs)
         except Exception as e:
             await self.kernel.handle_error(e, message="Man guest error", event=event)
 

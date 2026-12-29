@@ -6,11 +6,11 @@ from __future__ import annotations
 import html
 import re
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.types import Event
 from core_inline.bot import InlineBot
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 CUSTOM_EMOJI = {
     "success": '<tg-emoji emoji-id="5435933711893797296">🎉</tg-emoji>',
@@ -36,16 +36,13 @@ class SwitchInline(ModuleBase):
     _USERNAME_RE = re.compile(r"^@?[A-Za-z0-9_]{5,32}$")
     _TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{20,}$")
 
-    def _emoji(self, name: str) -> str:
-        return CUSTOM_EMOJI[name]
-
     def _s(self, key: str, **kwargs) -> str:
         return self.strings(
             key,
-            success=self._emoji("success"),
-            no_args=self._emoji("no_args"),
-            error=self._emoji("error"),
-            creating=self._emoji("creating"),
+            success=CUSTOM_EMOJI["success"],
+            no_args=CUSTOM_EMOJI["no_args"],
+            error=CUSTOM_EMOJI["error"],
+            creating=CUSTOM_EMOJI["creating"],
             **kwargs,
         )
 

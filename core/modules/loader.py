@@ -26,12 +26,12 @@ from telethon import Button, events
 from telethon.errors.rpcerrorlist import MessageNotModifiedError
 from telethon.types import InputMediaWebPage
 
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 if TYPE_CHECKING:
     pass
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.loader.module_config import (
     Boolean,
@@ -3068,7 +3068,7 @@ class Loader(ModuleBase):
         module_name = actual_name
         file_path = self.kernel._loader.get_module_path(module_name)
         from core.lib.mixin.module_utils import has_scop_flag
-        
+
         try:
             with open(file_path, encoding="utf-8") as f:
                 code = f.read()

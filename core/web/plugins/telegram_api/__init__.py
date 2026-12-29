@@ -446,7 +446,7 @@ async def get_unread_messages(request: web.Request) -> web.Response:
                 if dialog.id == entity_id:
                     unread_count = dialog.unread_count
                     break
-            
+
             fetch_limit = min(max(unread_count, 1), 20)
             messages = await client.get_messages(target_entity, limit=fetch_limit)
             results.append({

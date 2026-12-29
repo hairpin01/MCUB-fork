@@ -2,10 +2,10 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 """
-Tests for utils.platform.
+Tests for mcub_utils.utils.platform.
 """
 
-import utils.platform as platform_utils
+import mcub_utils.utils.platform as platform_utils
 
 
 class TestPlatformDetector:

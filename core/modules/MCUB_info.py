@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 from __future__ import annotations
-from logging.config import valid_ident
 
 import asyncio
 import getpass
@@ -18,7 +17,7 @@ from typing import Any
 import psutil
 from telethon.tl.types import InputMediaWebPage, MessageEntityTextUrl
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, command
 from core.lib.loader.module_config import (
     Boolean,
@@ -28,7 +27,7 @@ from core.lib.loader.module_config import (
     String,
     DictType,
 )
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 def _detect_branch_sync():
@@ -84,7 +83,7 @@ class MCUBInfoMod(ModuleBase):
 
     async def on_load(self) -> None:
         await super().on_load()
-        
+
         self.user_emojis = None
 
     async def on_unload(self) -> None:
@@ -334,7 +333,7 @@ class MCUBInfoMod(ModuleBase):
         if cached is not None and isinstance(cached, str):
             return cached
 
-        from utils.platform import get_platform, is_termux, is_wsl
+        from mcub_utils.utils.platform import get_platform, is_termux, is_wsl
 
         get_platform()
         platform_type = f"VDS {CUSTOM_EMOJI['vds']}"
@@ -373,7 +372,7 @@ class MCUBInfoMod(ModuleBase):
             banner_url = self.config.get("info_banner_url") or ""
             quote_media = bool(self.config.get("info_quote_media"))
             invert_media = bool(self.config.get("info_invert_media"))
-            
+
             rich_files = dict(self.config.get("info_rich_files"))
             me = self.cache.get("info:me")
             if me is None:
@@ -420,7 +419,7 @@ class MCUBInfoMod(ModuleBase):
                     except Exception:
                         pass
 
-                
+
             if has_banner and banner_url:
                 try:
                     if is_url:

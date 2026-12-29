@@ -175,7 +175,7 @@ class TestModule(ModuleBase):
             parser = self.args(MockEvent())
             return parser.command == "test" and parser.get(0) == "arg1"
         except ValueError:
-            from utils.arg_parser import parse_arguments
+            from mcub_utils.utils.arg_parser import parse_arguments
 
             parser = parse_arguments(MockEvent().raw_text, prefix)
             return parser.command == "test" and parser.get(0) == "arg1"

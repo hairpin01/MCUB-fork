@@ -1888,3 +1888,31 @@ class TestInlineRichForm:
 
         with pytest.raises(TypeError):
             InlineManager._normalize_rich_media({"bad": object()})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direct", [False, True])
+async def test_guest_article_is_appended_to_inline_answer(direct):
+    from core_inline.handlers import InlineHandlers
+
+    article = SimpleNamespace(title="Also guest")
+    regular = SimpleNamespace(id="regular", title="Inline")
+    answer = AsyncMock()
+    event = SimpleNamespace(text="agent", sender_id=1, answer=answer)
+
+    async def inline_handler(query):
+        if direct:
+            await query.answer([regular])
+            return None
+        return [regular]
+
+    handlers = InlineHandlers.__new__(InlineHandlers)
+    handlers.kernel = SimpleNamespace(
+        logger=MagicMock(), inline_handlers={"agent": inline_handler}
+    )
+    handlers._inline_manager = SimpleNamespace(is_allowed=AsyncMock(return_value=True))
+    handlers._guest_inline_article = AsyncMock(return_value=article)
+
+    assert await handlers._dispatch_inline_handler("agent", event.text, event)
+    answer.assert_awaited_once_with([regular, article], private=True)
+    assert event.answer is answer

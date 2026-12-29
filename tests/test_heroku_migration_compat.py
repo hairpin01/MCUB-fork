@@ -12,7 +12,7 @@ def _source(relative: str) -> str:
 
 
 def test_loader_exposes_documented_heroku_aliases():
-    source = _source("modules/loader.py")
+    source = _source("core/modules/loader.py")
 
     _ASSERT.assertIn('alias=["im", "loadmod", "lm"]', source)
     _ASSERT.assertIn('alias="dlmod"', source)
@@ -20,14 +20,14 @@ def test_loader_exposes_documented_heroku_aliases():
 
 
 def test_settings_exposes_heroku_alias_import_export_names():
-    source = _source("modules/settings.py")
+    source = _source("core/modules/settings.py")
 
     _ASSERT.assertIn('alias=["ila", "loadaliases", "la"]', source)
     _ASSERT.assertIn('alias=["aliasload", "al"]', source)
 
 
 def test_config_exposes_heroku_wrappers():
-    source = _source("modules/config.py")
+    source = _source("core/modules/config.py")
 
     _ASSERT.assertIn('@kernel.register.command(\n        "config"', source)
     _ASSERT.assertIn('@kernel.register.command(\n        "fconfig"', source)
@@ -36,7 +36,7 @@ def test_config_exposes_heroku_wrappers():
 
 
 def test_tester_supports_heroku_ping_placeholders():
-    source = _source("modules/tester.py")
+    source = _source("core/modules/tester.py")
 
     for key in (
         '"ping"',
@@ -55,7 +55,7 @@ def test_tester_supports_heroku_ping_placeholders():
 
 
 def test_mcub_info_supports_heroku_info_placeholders():
-    source = _source("modules/MCUB_info.py")
+    source = _source("core/modules/MCUB_info.py")
 
     for key in (
         '"ping"',

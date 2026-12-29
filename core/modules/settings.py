@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import html
 import json
 import os
 import shutil
@@ -21,7 +23,7 @@ from telethon.tl.types import InputMediaWebPage
 
 from core.lib.loader.module_base import ModuleBase, callback, command
 from core.lib.loader.module_config import Boolean, ConfigValue, ModuleConfig
-from utils import Strings, answer
+from mcub_utils.utils import Strings, answer
 
 
 class SettingsModule(ModuleBase):
@@ -120,11 +122,12 @@ class SettingsModule(ModuleBase):
         new_prefix = args[0]
         target_raw = args[1] if len(args) > 1 else None
         cfg = self.config
-        any_prefix = cfg.get("settings_any_prefix", False) if cfg else False
+        any_prefix = cfg.get("settings_any_prefix", False)
 
-        if not any_prefix and len(new_prefix) != 1:
-            await self.edit(event, self._s("prefix_one_char"), parse_mode="html")
-            return
+        if len(new_prefix) != 1:
+            if not any_prefix:
+                await self.edit(event, self._s("prefix_one_char"), parse_mode="html")
+                return
 
         target_id = await self._resolve_prefix_target_id(event, target_raw)
         if target_id is None:
@@ -170,27 +173,17 @@ class SettingsModule(ModuleBase):
         if "=" not in args:
             await self.edit(
                 event,
-                self._s("alias_usage", prefix=self.kernel.custom_prefix),
+                self._s("alias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
 
-        parts = args.split("=", 1)
-        if len(parts) < 2:
-            await self.edit(
-                event,
-                self._s("alias_usage", prefix=self.kernel.custom_prefix),
-                parse_mode="html",
-            )
-            return
-
-        alias = parts[0].strip()
-        command = parts[1].strip()
+        alias, command = (part.strip() for part in args.split("=", 1))
 
         if not alias or not command:
             await self.edit(
                 event,
-                self._s("alias_usage", prefix=self.kernel.custom_prefix),
+                self._s("alias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -207,14 +200,13 @@ class SettingsModule(ModuleBase):
         self.kernel.aliases[alias] = command
         self.kernel.config["aliases"] = self.kernel.aliases
 
-        with open(self.kernel.CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.kernel.config, f, ensure_ascii=False, indent=2)
+        self.kernel.save_config()
 
         await self.edit(
             event,
             self._s(
                 "alias_created",
-                prefix=self.kernel.custom_prefix,
+                prefix=self.get_prefix(event),
                 alias=alias,
                 command=command,
             ),
@@ -228,11 +220,11 @@ class SettingsModule(ModuleBase):
         doc_uk="[аліас] - видалити аліас команди",
     )
     async def cmd_delalias(self, event: events.NewMessage.Event) -> None:
-        args = event.text[len(self.kernel.custom_prefix) + 8 :].strip()
+        args = self.args_raw(event).strip()
         if not args:
             await self.edit(
                 event,
-                self._s("delalias_usage", prefix=self.kernel.custom_prefix),
+                self._s("delalias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
@@ -248,14 +240,13 @@ class SettingsModule(ModuleBase):
         del self.kernel.aliases[args]
         self.kernel.config["aliases"] = self.kernel.aliases
 
-        with open(self.kernel.CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.kernel.config, f, ensure_ascii=False, indent=2)
+        self.kernel.save_config()
 
         await self.edit(
             event,
             self._s(
                 "delalias_done",
-                prefix=self.kernel.custom_prefix,
+                prefix=self.get_prefix(event),
                 alias=args,
             ),
             parse_mode="html",
@@ -287,11 +278,10 @@ class SettingsModule(ModuleBase):
             await self.edit(event, text)
             return
 
+        prefix = self.get_prefix(event)
         lines_html = []
         for alias, target in sorted(self.kernel.aliases.items()):
-            lines_html.append(
-                f"<code>{self.kernel.custom_prefix}{alias} </code>-><code> {self.kernel.custom_prefix}{target}</code>"
-            )
+            lines_html.append(f"<code>{prefix}{alias} </code>-><code> {prefix}{target}</code>")
 
         text_html = "\n".join(lines_html)
         await answer(
@@ -310,44 +300,44 @@ class SettingsModule(ModuleBase):
     )
     async def cmd_iloadalias(self, event: events.NewMessage.Event) -> None:
         args = self.args_raw(event).strip()
-        data: str | None = None
+        data: str | bytes | None = None
 
         if event.is_reply:
             reply = await event.get_reply_message()
             if reply and reply.file:
                 data = await reply.download_media(bytes)
-                if isinstance(data, bytes):
-                    data = data.decode("utf-8")
             elif reply and reply.text:
                 data = reply.text
 
         if not data and args:
-            try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(args, timeout=10) as resp:
-                        if resp.status == 200:
+            if args.lower().startswith(("http://", "https://")):
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        async with session.get(args, timeout=10) as resp:
+                            resp.raise_for_status()
                             data = await resp.text()
-                        else:
-                            await self.edit(
-                                event,
-                                self._s("iloadalias_fetch_error", url=args),
-                                parse_mode="html",
-                            )
-                            return
-            except Exception:
+                except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeError) as exc:
+                    self.log.debug("Alias import fetch failed: %s", exc)
+                    await self.edit(
+                        event,
+                        self._s("iloadalias_fetch_error", url=html.escape(args)),
+                        parse_mode="html",
+                    )
+                    return
+            else:
                 data = args
 
-        if not data:
+        if data is None or (not data and not args):
             await self.edit(
                 event,
-                self._s("iloadalias_usage", prefix=self.kernel.custom_prefix),
+                self._s("iloadalias_usage", prefix=self.get_prefix(event)),
                 parse_mode="html",
             )
             return
 
         try:
             parsed = json.loads(data)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             await self.edit(
                 event,
                 self._s("iloadalias_invalid_json"),
@@ -355,15 +345,13 @@ class SettingsModule(ModuleBase):
             )
             return
 
-        aliases_dict = parsed.get("aliases", parsed)
-
-        # Support array format [{"alias": "foo", "command": "bar"}, ...]
+        aliases_dict = parsed.get("aliases", parsed) if isinstance(parsed, dict) else parsed
         if isinstance(aliases_dict, list):
-            converted = {}
-            for item in aliases_dict:
-                if isinstance(item, dict) and "alias" in item and "command" in item:
-                    converted[str(item["alias"])] = str(item["command"])
-            aliases_dict = converted
+            aliases_dict = {
+                str(item["alias"]): str(item["command"])
+                for item in aliases_dict
+                if isinstance(item, dict) and "alias" in item and "command" in item
+            }
 
         if not isinstance(aliases_dict, dict):
             await self.edit(
@@ -381,8 +369,7 @@ class SettingsModule(ModuleBase):
             loaded += 1
 
         self.kernel.config["aliases"] = self.kernel.aliases
-        with open(self.kernel.CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.kernel.config, f, ensure_ascii=False, indent=2)
+        self.kernel.save_config()
 
         await self.edit(
             event,
@@ -430,7 +417,7 @@ class SettingsModule(ModuleBase):
             await event.edit(
                 self._s(
                     "unla_file_caption",
-                    prefix=self.kernel.custom_prefix,
+                    prefix=self.get_prefix(event),
                 ),
                 file=tmp_path,
                 parse_mode="html",
@@ -575,19 +562,12 @@ class SettingsModule(ModuleBase):
         doc_uk="що таке юзербот",
     )
     async def cmd_mcubinfo(self, event: events.NewMessage.Event) -> None:
-        try:
-            await self.edit(
-                event,
-                '<tg-emoji emoji-id="5893368370530621889">🔜</tg-emoji>',
-                parse_mode="html",
-            )
-            info_text = self._s("mcubinfo_html")
-            await self.edit(event, info_text, parse_mode="html")
-        except Exception as e:
-            await self.kernel.handle_error(
-                e, message="MCUB info command error", event=event
-            )
-            await self.edit(event, self._s("mcubinfo_error"), parse_mode="html")
+        await self.edit(
+            event,
+            '<tg-emoji emoji-id="5893368370530621889">🔜</tg-emoji>',
+            parse_mode="html",
+        )
+        await self.edit(event, self._s("mcubinfo_html"), parse_mode="html")
 
     @command(
         "piped",

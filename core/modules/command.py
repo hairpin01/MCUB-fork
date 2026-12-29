@@ -9,7 +9,7 @@ import asyncio
 
 from core.lib.loader.module_base import ModuleBase, bot_command, callback
 from core.lib.types import Event, InlineMessage
-from utils.strings import Strings
+from mcub_utils.utils.strings import Strings
 
 
 class CommandModule(ModuleBase):

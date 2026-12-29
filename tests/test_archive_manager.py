@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from core.lib.loader.archive import ArchiveManager, ModuleInfo, PyProjectMeta
-from utils.security import safe_extract_archive
+from mcub_utils.utils.security import safe_extract_archive
 
 
 def _make_manager() -> ArchiveManager:

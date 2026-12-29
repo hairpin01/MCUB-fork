@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import utils
+import mcub_utils.utils as utils
 from core.lib.loader.module_base import ModuleBase, callback, command
 from core.lib.loader.module_config import ConfigValue, ModuleConfig, String
 from core.lib.types import Event, InlineMessage
@@ -26,22 +26,19 @@ class Installation(ModuleBase):
     config = ModuleConfig(
         ConfigValue(
             "emoji_arch",
-            '<tg-emoji emoji-id="5301033874367717956">👩💻</tg-emoji>',
+            '<tg-emoji emoji-id="5301033874367717956">👩‍💻</tg-emoji>',
             'Эмoдзи paздeлa "Arch Linux"',
             validator=String(),
         ),
         ConfigValue(
             "emoji_debian",
-            (
-                '<tg-emoji emoji-id="5300838891442413975">👩💻</tg-emoji>'
-                '<tg-emoji emoji-id="5300985968302498775">👩💻</tg-emoji>'
-            ),
+            '<tg-emoji emoji-id="5300838891442413975">👩‍💻</tg-emoji>',
             'Эмoдзи paздeлa "Debian/Ubuntu"',
             validator=String(),
         ),
         ConfigValue(
             "emoji_termux",
-            '<tg-emoji emoji-id="5300999883996536855">👩💻</tg-emoji>',
+            '<tg-emoji emoji-id="5300999883996536855">👩‍💻</tg-emoji>',
             'Эмoдзи paздeлa "Termux"',
             validator=String(),
         ),
@@ -53,7 +50,7 @@ class Installation(ModuleBase):
         ),
         ConfigValue(
             "emoji_elif",
-            '<tg-emoji emoji-id="5300792557335225091">👩💻</tg-emoji>',
+            '<tg-emoji emoji-id="5300792557335225091">👩‍💻</tg-emoji>',
             "эмoдзи elif",
             validator=String(),
         ),
@@ -69,15 +66,12 @@ class Installation(ModuleBase):
         await super().on_load()
         self._me = None
         defaults = {
-            "emoji_arch": '<tg-emoji emoji-id="5301033874367717956">👩💻</tg-emoji>',
-            "emoji_debian": (
-                '<tg-emoji emoji-id="5300838891442413975">👩💻</tg-emoji>'
-                '<tg-emoji emoji-id="5300985968302498775">👩💻</tg-emoji>'
-            ),
-            "emoji_termux": '<tg-emoji emoji-id="5300999883996536855">👩💻</tg-emoji>',
+            "emoji_arch": '<tg-emoji emoji-id="5301033874367717956">👩‍💻</tg-emoji>',
+            "emoji_debian": '<tg-emoji emoji-id="5300838891442413975">👩‍💻</tg-emoji>',
+            "emoji_termux": '<tg-emoji emoji-id="5300999883996536855">👩‍💻</tg-emoji>',
             "emoji_tip": '<tg-emoji emoji-id="6010326080961910759">❕</tg-emoji>',
             "emoji_venv": '<tg-emoji emoji-id="6010053926064232198">🐱</tg-emoji>',
-            "emoji_elif": '<tg-emoji emoji-id="5300792557335225091">👩💻</tg-emoji>',
+            "emoji_elif": '<tg-emoji emoji-id="5300792557335225091">👩‍💻</tg-emoji>',
         }
         config_dict = await self.kernel.get_module_config(self.name, defaults)
         self.config.from_dict(config_dict)
@@ -95,9 +89,6 @@ class Installation(ModuleBase):
             "termux": "emoji_termux",
         }
         return self.config[cfg_key[key]]
-
-    def _message(self, key: str, **kwargs: Any) -> str:
-        return self.strings(key, **kwargs)
 
     async def _get_mcub_emoji(self) -> str:
         if self._me is None:
@@ -233,7 +224,7 @@ class Installation(ModuleBase):
     async def on_click_loading(self, call: InlineMessage, data=None) -> None:
         mcub_emoji = await self._get_mcub_emoji()
         await call.edit(
-            self._message("choose_category", mcub_emoji=mcub_emoji),
+            self.strings("choose_category", mcub_emoji=mcub_emoji),
             buttons=self._build_buttons_choose_category(),
         )
 
@@ -246,7 +237,7 @@ class Installation(ModuleBase):
             return
 
         await call.edit(
-            self._message(
+            self.strings(
                 data,
                 emoji=self._get_platform_emoji(data),
                 emoji_elif=self.config["emoji_elif"],
@@ -271,17 +262,17 @@ class Installation(ModuleBase):
 
         if data == "phone":
             await call.edit(
-                self._message("choose", mcub_emoji=mcub_emoji),
+                self.strings("choose", mcub_emoji=mcub_emoji),
                 buttons=self._build_buttons(phone_only=True),
             )
         elif data == "vds":
             await call.edit(
-                self._message("choose", mcub_emoji=mcub_emoji),
+                self.strings("choose", mcub_emoji=mcub_emoji),
                 buttons=self._build_buttons(vds_only=True),
             )
         elif data == "back":
             await call.edit(
-                self._message("choose_category", mcub_emoji=mcub_emoji),
+                self.strings("choose_category", mcub_emoji=mcub_emoji),
                 buttons=self._build_buttons_choose_category(),
             )
         else:

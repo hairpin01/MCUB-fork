@@ -289,7 +289,7 @@ class InlineMessage:
 
         # Resolve {placeholders} in the message text via the native system.
         try:
-            from utils.custom_placeholders import resolve_placeholders as _res
+            from mcub_utils.utils.custom_placeholders import resolve_placeholders as _res
 
             if args:
                 resolved = await _res("any", str(args[0]))

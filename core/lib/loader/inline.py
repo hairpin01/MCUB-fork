@@ -68,7 +68,7 @@ except ImportError:
     InlineHandlers = None
 
 try:
-    from utils import Strings
+    from mcub_utils.utils import Strings
 except ImportError:
     Strings = None
 

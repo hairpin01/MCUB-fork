@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from core.lib.types.message import Message
 
 try:
-    from utils.html_parser import HTML_PARSER_AVAILABLE
+    from mcub_utils.utils.html_parser import HTML_PARSER_AVAILABLE
 except ImportError:
     HTML_PARSER_AVAILABLE = False
 from telethon import events, install_uvloop
@@ -31,7 +31,7 @@ from core.lib.utils import purge_caches
 from core.lib.utils.colors import Colors
 from core.lib.utils.event_helpers import make_simple_event, run_and_capture
 from core.lib.utils.logger import KernelLogger, setup_telegram_logging
-from utils.restart import read_restart_context
+from mcub_utils.utils.restart import read_restart_context
 
 
 class KernelLifecycleMixin:
@@ -68,7 +68,7 @@ class KernelLifecycleMixin:
             try:
                 web_via_env = os.environ.get("MCUB_WEB", "0") == "1"
                 web_via_config = self.config.get("web_panel_enabled", False)
-                from utils.security import session_exists
+                from mcub_utils.utils.security import session_exists
 
                 api_id = getattr(self, "API_ID", None)
                 api_hash = getattr(self, "API_HASH", None)
@@ -128,7 +128,7 @@ class KernelLifecycleMixin:
             return
 
         try:
-            if not self.config.get("inline_bot_token"):
+            if not getattr(self, "test_backend", False) and not self.config.get("inline_bot_token"):
                 from core_inline.bot import InlineBot
 
                 self.inline_bot = InlineBot(self)
@@ -443,8 +443,6 @@ class KernelLifecycleMixin:
                         self.reconnect_delay * min(self.reconnect_attempts, 10)
                     )
                 except Exception as e:
-                    if "failed 5 time" in str(e) or "Task exception" in str(e):
-                        continue
                     self.reconnect_attempts += 1
                     self.logger.warning(
                         f"Connection issue ({type(e).__name__}), attempt {self.reconnect_attempts}"
@@ -452,8 +450,6 @@ class KernelLifecycleMixin:
                     await asyncio.sleep(
                         self.reconnect_delay * min(self.reconnect_attempts, 10)
                     )
-
-        asyncio.get_event_loop().set_exception_handler(lambda loop, ctx: None)
 
         try:
             await _run_with_reconnect()
@@ -618,6 +614,10 @@ class KernelLifecycleMixin:
 
     async def run_panel(self) -> None:
         """Start web panel. If config.json is missing, run setup wizard first."""
+        if getattr(self, "test_backend", False) is True:
+            self.logger.warning("The web panel is unavailable with --test-backend")
+            return
+
         host = (
             getattr(self, "web_host", None)
             or os.environ.get("MCUB_HOST")
@@ -632,10 +632,23 @@ class KernelLifecycleMixin:
             or 8080
         )
 
+        if (
+            os.environ.get("MCUB_AUTO_GENERATE_TOKEN", "").strip().lower()
+            in {"1", "true", "yes", "on"}
+            and not self.config.get("web_panel_token")
+            and not self.config.get("web_panel_token_hash")
+        ):
+            from core.web.auth import generate_auth_config
+
+            token_config = await generate_auth_config()
+            self.config.update(token_config)
+            self.save_config()
+            print(f"Web panel token: {token_config['web_panel_token']}", flush=True)
+
         # Check if we need setup wizard
         needs_setup = not os.path.exists(self.CONFIG_FILE)
         if not needs_setup:
-            from utils.security import session_exists
+            from mcub_utils.utils.security import session_exists
 
             api_id = getattr(self, "API_ID", None)
             api_hash = getattr(self, "API_HASH", None)

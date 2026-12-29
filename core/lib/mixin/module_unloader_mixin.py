@@ -206,6 +206,10 @@ class ModuleUnloaderMixin:
                 del k.command_owners[cmd]
             k.logger.debug(f"Unregistered command: {cmd}")
 
+        module_commands_index = getattr(k, "_module_commands_index", None)
+        if isinstance(module_commands_index, dict):
+            module_commands_index.pop(module_name, None)
+
         # Unregister bot commands
         if hasattr(k, "bot_command_handlers"):
             bot_to_remove = [

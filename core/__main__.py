@@ -316,6 +316,11 @@ def _parse_args():
         default=False,
         help="Remove the saved default core, then exit.",
     )
+    p.add_argument(
+        "--test-backend",
+        action="store_true",
+        help="Use Telegram test DCs and separate sessions (disables the web panel).",
+    )
     return p.parse_args()
 
 
@@ -435,10 +440,21 @@ async def _main() -> None:
         sys.exit(1)
 
     kernel = KernelClass()
+    kernel.test_backend = args.test_backend
+    if args.test_backend:
+        from core.lib.base.telegram_backend import config_value
+
+        required = "test_bot_token" if selected == "bot" else "test_phone"
+        if not config_value(kernel.config, required):
+            _log(f"Error: set {required} in config.json to use --test-backend.", boot=True)
+            sys.exit(1)
+        if not kernel._config_loaded:
+            _log("Error: --test-backend needs a valid config with api_id and api_hash.", boot=True)
+            sys.exit(1)
     _log(f"Kernel: {kernel}", boot=True)
 
     kernel.CORE_NAME = selected
-    kernel.web_enabled = web_enabled
+    kernel.web_enabled = web_enabled and not args.test_backend
     kernel.web_host = args.host
     kernel.web_port = args.port
     kernel.proxy_web = args.proxy_web

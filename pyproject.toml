@@ -1,6 +1,6 @@
 [tool.black]
 line-length = 88
-target-version = ['py311']
+target-version = ['py312']
 include = '\.pyi?$'
 exclude = '''
 /(
@@ -18,11 +18,11 @@ exclude = '''
 profile = "black"
 line_length = 88
 skip_gitignore = true
-known_first_party = ["core", "utils", "modules", "core_inline"]
+known_first_party = ["mcub_fork", "core", "utils", "modules", "core_inline"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
+target-version = "py312"
 exclude = [
     ".git",
     "__pycache__",
@@ -70,6 +70,10 @@ ignore = [
     "UP007",  # non-pep604-annotation-union
     "E402",   # module-import-not-at-top-of-file
     "F821",   # undefined-name (pre-existing)
+    "W291",   # trailing whitespace
+    "W292",   # missing newline at end of file
+    "W293",   # blank line contains whitespace
+    "I001",   # import block is un-sorted or un-formatted
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -77,7 +81,7 @@ ignore = [
 "tests/*" = ["E501", "B011"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 ignore_missing_imports = true
 no_error_summary = true
 show_error_codes = false
@@ -124,16 +128,17 @@ exclude = [
     "core/lib/kernel_pipeline.py",
     "core/lib/loader/hikka_compat/",
 ]
+
 [build-system]
 requires = ["setuptools>=65", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcub-fork"
-version = "1.4.7.1"
+version = "2.4.8"
 description = "MCUB (Telegram userbot) fork with improved API and structure"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "telethon_mcub",
     "aiogram>=3.13,<4",
@@ -149,24 +154,10 @@ dependencies = [
 ]
 
 [project.scripts]
-mcub = "core.__main__:main"
+mcub = "mcub_fork.core.__main__:main"
 
 [tool.setuptools]
 include-package-data = true
 
-[tool.setuptools.packages.find]
-include = ["core*", "core_inline*", "utils*", "modules*"]
-exclude = [
-    "tests*",
-    "downloads*",
-    "logs*",
-    "img*",
-    "data*",
-    "debugger*",
-    "gemini_data*",
-    "modules_loaded*",
-    "tmp*",
-]
-
 [tool.setuptools.package-data]
-"core.web" = ["templates/**/*", "static/**/*", "img/*"]
+"mcub_fork.core.web" = ["templates/**/*", "static/**/*", "img/*"]

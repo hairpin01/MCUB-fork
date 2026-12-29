@@ -1,0 +1,175 @@
+name: Build Termux wheels (arm64-v8a)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pydantic_core_version:
+        description: "pydantic-core version (leave empty to use the latest version from PyPI)"
+        required: false
+        default: ""
+      cryptg_version:
+        description: "cryptg version (leave empty to use the latest version from PyPI)"
+        required: false
+        default: ""
+      psutil_version:
+        description: "psutil version (leave empty to use the latest version from PyPI)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - ".github/workflows/build-wheels.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-arm64-py314:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+
+      - name: Install Rust Android target & build tools
+        run: |
+          rustup target add aarch64-linux-android
+          pip install --upgrade pip maturin wheel setuptools setuptools-rust
+
+
+      - name: Download & extract Termux Python 3.14 headers
+        run: |
+          mkdir -p /tmp/termux-deb /tmp/termux-sysroot
+          cd /tmp/termux-deb
+          REPO="https://packages.termux.dev/apt/termux-main"
+          curl -fsSL "$REPO/dists/stable/main/binary-aarch64/Packages" -o Packages
+          DEB_PATH=$(awk '$0 == "Package: python" {f=1} f && /^Filename:/ {print $2; exit}' Packages)
+          curl -fsSL "$REPO/$DEB_PATH" -o python.deb
+          dpkg-deb -x python.deb /tmp/termux-sysroot
+
+
+      - name: Download sources and aiogram wheel
+        run: |
+          mkdir -p /tmp/src /tmp/dist
+
+          VER="${{ github.event.inputs.pydantic_core_version }}"
+          if [ -n "$VER" ]; then
+            pip download --no-deps --no-binary=:all: "pydantic-core==$VER" -d /tmp/src
+          else
+            pip download --no-deps --no-binary=:all: pydantic-core -d /tmp/src
+          fi
+          tar -xzf /tmp/src/pydantic_core-*.tar.gz -C /tmp/src
+
+          CRYPTG_VER="${{ github.event.inputs.cryptg_version }}"
+          if [ -n "$CRYPTG_VER" ]; then
+            pip download --no-deps --no-binary=:all: "cryptg==$CRYPTG_VER" -d /tmp/src
+          else
+            pip download --no-deps --no-binary=:all: cryptg -d /tmp/src
+          fi
+          tar -xzf /tmp/src/cryptg-*.tar.gz -C /tmp/src
+
+          PSUTIL_VER="${{ github.event.inputs.psutil_version }}"
+          if [ -n "$PSUTIL_VER" ]; then
+            pip download --no-deps --no-binary=:all: "psutil==$PSUTIL_VER" -d /tmp/src
+          else
+            pip download --no-deps --no-binary=:all: psutil -d /tmp/src
+          fi
+          tar -xzf /tmp/src/psutil-*.tar.gz -C /tmp/src
+
+          pip download --no-deps --only-binary=:all: aiogram -d /tmp/dist
+
+
+      - name: Cross-compile pydantic-core, cryptg & psutil with Android NDK
+        run: |
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* | sort -V | tail -n 1)}"
+          TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          PREFIX="/tmp/termux-sysroot/data/data/com.termux/files/usr"
+
+          printf '%s\n' \
+            "implementation=CPython" \
+            "version=3.14" \
+            "shared=true" \
+            "abi3=false" \
+            "lib_name=python3.14" \
+            "lib_dir=$PREFIX/lib" \
+            "include_dir=$PREFIX/include/python3.14" \
+            "ext_suffix=.cpython-314-aarch64-linux-android.so" \
+            "pointer_width=64" \
+            "build_flags=" \
+            "suppress_build_script_link_lines=false" > /tmp/pyo3-config.txt
+
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export PYO3_CONFIG_FILE="/tmp/pyo3-config.txt"
+          export RUSTFLAGS="-C link-arg=-Wl,-rpath-link,$PREFIX/lib -C link-arg=-Wl,--allow-shlib-undefined"
+
+          # pydantic-core (maturin)
+          cd /tmp/src/pydantic_core-*/
+          maturin build --release --target aarch64-linux-android --out /tmp/dist
+
+          # cryptg (setuptools-rust)
+          cd /tmp/src/cryptg-*/
+          CARGO_BUILD_TARGET=aarch64-linux-android \
+          PYO3_BUILD_EXTENSION_MODULE=1 \
+          pip wheel --no-deps --no-build-isolation . -w /tmp/cryptg-raw
+
+          wheel unpack /tmp/cryptg-raw/cryptg-*.whl -d /tmp/cryptg-unpacked
+          PKG_DIR=$(ls -d /tmp/cryptg-unpacked/cryptg-*)
+          SO_FILE=$(ls "$PKG_DIR"/cryptg/cryptg*.so)
+          TARGET_SO="$PKG_DIR/cryptg/cryptg.cpython-314-aarch64-linux-android.so"
+          [ "$SO_FILE" != "$TARGET_SO" ] && mv "$SO_FILE" "$TARGET_SO"
+          wheel pack "$PKG_DIR" -d /tmp/dist
+
+          wheel tags \
+            --python-tag=cp314 \
+            --abi-tag=cp314 \
+            --platform-tag=android_24_arm64_v8a \
+            --remove /tmp/dist/cryptg-*.whl
+
+          # psutil (C-extension)
+          cd /tmp/src/psutil-*/
+          CC="$TOOLCHAIN/aarch64-linux-android24-clang" \
+          LDSHARED="$TOOLCHAIN/aarch64-linux-android24-clang -shared" \
+          CFLAGS="-I$PREFIX/include/python3.14 -O2 -fPIC" \
+          LDFLAGS="-L$PREFIX/lib -lpython3.14" \
+          pip wheel --no-deps --no-build-isolation . -w /tmp/psutil-raw
+
+          wheel unpack /tmp/psutil-raw/psutil-*.whl -d /tmp/psutil-unpacked
+          PSUTIL_PKG_DIR=$(ls -d /tmp/psutil-unpacked/psutil-*)
+          for so in "$PSUTIL_PKG_DIR"/psutil/*.so; do
+            base=$(basename "$so" | cut -d. -f1)
+            target="$PSUTIL_PKG_DIR/psutil/${base}.cpython-314-aarch64-linux-android.so"
+            [ "$so" != "$target" ] && mv "$so" "$target"
+          done
+          wheel pack "$PSUTIL_PKG_DIR" -d /tmp/dist
+
+          wheel tags \
+            --python-tag=cp314 \
+            --abi-tag=cp314 \
+            --platform-tag=android_24_arm64_v8a \
+            --remove /tmp/dist/psutil-*.whl
+
+          unzip -l /tmp/dist/pydantic_core-*.whl | grep "_pydantic_core.cpython-314-aarch64-linux-android.so"
+          unzip -l /tmp/dist/cryptg-*.whl | grep "cryptg.cpython-314-aarch64-linux-android.so"
+          unzip -l /tmp/dist/psutil-*.whl | grep "cpython-314-aarch64-linux-android.so"
+
+
+      - name: Publish wheels to GitHub Release (tag wheels)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view wheels >/dev/null 2>&1; then
+            gh release create wheels \
+              --target "${{ github.ref_name }}" \
+              --latest=false \
+              --title "Termux wheels (arm64-v8a)" \
+              --notes "Prebuilt wheels for Termux (Python 3.14, arm64-v8a)"
+          fi
+          gh release upload wheels /tmp/dist/*.whl --clobber

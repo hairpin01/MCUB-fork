@@ -482,6 +482,49 @@ class InlineBot:
             if confirm == "y":
                 return username
 
+    @staticmethod
+    def _botfather_error(text: str) -> str | None:
+        """Classify a rejection without logging potentially sensitive replies."""
+        lowered = text.casefold().replace("’", "'")
+        if (
+            "can't add more than" in lowered
+            or "cannot add more than" in lowered
+            or "delete one of your bots" in lowered
+            or "too many bots" in lowered
+            or "лимит ботов" in lowered
+        ):
+            return "BOT_LIMIT"
+        if re.search(
+            r"\b(sorry|invalid|error|already taken|too many attempts)\b", lowered
+        ):
+            return "BotFather rejected the request"
+        return None
+
+    async def _send_botfather_step(
+        self, client: Any, botfather: Any, message: str, *, prompt: str | None = None
+    ) -> str | None:
+        """Wait for a fresh incoming reply before advancing the dialog."""
+        sent = await client.send_message(botfather, message)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            await asyncio.sleep(1)
+            replies = await client.get_messages(botfather, limit=8)
+            texts = [
+                reply.text
+                for reply in replies
+                if reply.id > sent.id and not reply.out and reply.text
+            ]
+            if not texts:
+                continue
+            response = "\n".join(texts)
+            error = self._botfather_error(response)
+            if error:
+                return error
+            if prompt and not re.search(prompt, response, re.IGNORECASE):
+                return "Unexpected BotFather prompt"
+            return None
+        return "Timed out waiting for BotFather response"
+
     async def _create_via_botfather(
         self,
         client: Any,
@@ -505,22 +548,27 @@ class InlineBot:
                     interactive=interactive_username
                 )
 
-            newbot_msg = await client.send_message(botfather, "/newbot")
-            await asyncio.sleep(1)
-            await client.send_message(botfather, "MCUB Inline Bot")
-            await asyncio.sleep(1)
+            for message, prompt in (
+                (
+                    "/newbot",
+                    r"\b(name for|call (?:it|your bot)|choose (?:a )?name|назов[её]м|имя для)\b",
+                ),
+                ("MCUB Inline Bot", r"\b(user\s*name|имя пользователя|юзернейм)\b"),
+            ):
+                error = await self._send_botfather_step(
+                    client, botfather, message, prompt=prompt
+                )
+                if error:
+                    return BotProvisionResult(
+                        success=False, error=error, manual_required=error != "BOT_LIMIT"
+                    )
+
             username_msg = await client.send_message(botfather, requested_username)
-
-            # Only consider messages that arrived *after* we sent the username,
-            # so old BotFather "Done!" replies from previous bot creations are
-            # not accidentally picked up.
-            since_id = max(username_msg.id, newbot_msg.id)
-
             token, actual_username, err_kind = await self._wait_for_bot_token(
                 botfather=botfather,
                 expected_username=requested_username,
                 client=client,
-                since_msg_id=since_id,
+                since_msg_id=username_msg.id,
             )
             if not token or not actual_username:
                 return BotProvisionResult(
@@ -580,7 +628,7 @@ class InlineBot:
         Returns:
             Tuple of (token, username, error_kind).
             error_kind is ``"BOT_LIMIT"`` when BotFather returned a
-            too-many-bots error, ``None`` for other failures/timeouts.
+            too-many-bots error, a reason for rejection, or ``None`` on timeout.
         """
 
         start = time.monotonic()
@@ -590,7 +638,9 @@ class InlineBot:
 
         while time.monotonic() - start < timeout:
             messages = await client.get_messages(botfather, limit=8)
-            fresh_messages = [msg for msg in messages if msg.id > last_msg_id]
+            fresh_messages = [
+                msg for msg in messages if msg.id > last_msg_id and not msg.out
+            ]
 
             for msg in fresh_messages:
                 last_msg_id = max(last_msg_id, msg.id)
@@ -608,23 +658,16 @@ class InlineBot:
                     if uname_match_at:
                         actual_username = uname_match_at.group(1)
 
-                lowered = text.lower()
-
-                # Detect bot creation limit BEFORE generic "sorry" check so we
-                # can give the user a specific, actionable error.
-                if "can't add more than" in lowered or (
-                    "sorry" in lowered and "delete one of your bots" in lowered
-                ):
-                    self.logger.error(
-                        "[InlineBot] BotFather bot limit reached: %s", text[:240]
-                    )
-                    return None, None, "BOT_LIMIT"
-
-                if "sorry" in lowered or "invalid" in lowered or "error" in lowered:
-                    self.logger.error("[InlineBot] BotFather response: %s", text[:240])
-                    return None, None, None
+                error = self._botfather_error(text)
+                if error:
+                    return None, None, error
 
                 if token and actual_username:
+                    if (
+                        actual_username.casefold()
+                        != expected_username.lstrip("@").casefold()
+                    ):
+                        return None, None, "BotFather returned a different bot username"
                     return token, actual_username, None
 
             await asyncio.sleep(2)
@@ -834,32 +877,13 @@ class InlineBot:
                 "Enabled",
             ]
 
-            last_msg_id = 0
-
             for msg_text in steps:
-                await client.send_message(botfather, msg_text)
-
-                # Wait for BotFather's response before sending next message
-                start_wait = time.monotonic()
-                timeout = 15
-                responded = False
-
-                while time.monotonic() - start_wait < timeout:
-                    await asyncio.sleep(1.5)
-                    messages = await client.get_messages(botfather, limit=5)
-                    new_msgs = [m for m in messages if m.id > last_msg_id]
-
-                    if new_msgs:
-                        last_msg_id = max(last_msg_id, max(m.id for m in new_msgs))
-                        responded = True
-                        break
-
-                if not responded:
+                error = await self._send_botfather_step(client, botfather, msg_text)
+                if error:
                     self.logger.warning(
-                        "[InlineBot] BotFather did not respond within %ds to: %s",
-                        timeout,
-                        msg_text[:40],
+                        "[InlineBot] BotFather configuration stopped: %s", error
                     )
+                    return
 
             self.logger.info("[InlineBot] fallback BotFather configuration complete")
         except Exception:

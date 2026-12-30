@@ -318,7 +318,16 @@ class UpdatesMod(loader.ModuleBase):
                 await message.click(0)
         else:
             if result is not None:
-                self.log.error(f"Error in update_telethon: {result}")
+                detail = str(result).strip()
+                err_text = (
+                    f"{type(result).__name__}: {detail}"
+                    if detail
+                    else type(result).__name__
+                )
+                if isinstance(result, (TimeoutError, aiohttp.ClientError)):
+                    self.log.warning("Telethon update check failed: %s", err_text)
+                else:
+                    self.log.error("Error in update_telethon: %s", err_text)
 
     @loader.callback()
     async def cb_update(self, call: InlineMessage, data: tuple[str, str]) -> None:

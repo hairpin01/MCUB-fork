@@ -24,6 +24,42 @@ _MEM_SPIKE_MB = 300  # skip module if RSS jumps more than this
 _MEM_TOTAL_MAX_MB = 1500  # stop loading if total RSS exceeds this
 
 
+# Substring hints for Hikka/Heroku/Geek/legacy modules so native MCUB modules
+# do not pay the cost of importing the entire hikka_compat package on startup.
+_HIKKA_HINTS = (
+    "from .. import",
+    "from ..",
+    "hikka",
+    "heroku",
+    "hikkatl",
+    "ftg",
+    "geek",
+    "@loader.tds",
+    "loader.Module",
+    "Module):",
+    "register(client",
+)
+
+
+def _might_be_hikka_module(code: str) -> bool:
+    """Fast heuristic check before importing the heavy hikka_compat package."""
+    if "core.lib.loader.module_base" in code and not any(
+        marker in code
+        for marker in (
+            "from .. import",
+            "hikka",
+            "heroku",
+            "hikkatl",
+            "@loader.tds",
+            "loader.Module)",
+            "loader.Module,",
+        )
+    ):
+        return False
+    lowered = code.lower()
+    return any(hint.lower() in lowered for hint in _HIKKA_HINTS)
+
+
 def _get_rss_mb() -> int | None:
     """Return current RSS in megabytes, or None on non-Linux / error."""
     try:
@@ -84,9 +120,11 @@ class UserLoaderMixin:
                 pass
 
         # Hikka-compat can be disabled via config; also skip importing it when
-        # there are no .py user modules to inspect.
-        _hikka_compat = bool(code_cache) and getattr(k, "config", {}).get(
-            "hikka_compat", True
+        # no user .py module looks like a Hikka/Heroku/legacy module.
+        _hikka_compat = (
+            bool(code_cache)
+            and getattr(k, "config", {}).get("hikka_compat", True)
+            and any(_might_be_hikka_module(code) for code in code_cache.values())
         )
         if _hikka_compat:
             try:

@@ -188,3 +188,22 @@ async def test_log_bot_on_load_does_not_block_on_network_or_git():
     gate.set()
     await inst._startup_task
     inst.send_startup_message.assert_awaited_once()
+
+
+def test_might_be_hikka_module_skips_native_and_detects_hikka():
+    """Native MCUB modules should skip importing hikka_compat, Hikka modules should not."""
+    from core.lib.mixin.user_loader_mixin import _might_be_hikka_module
+
+    native_code = (
+        "import core.lib.loader.module_base as loader\n"
+        "class MyMod(loader.ModuleBase):\n"
+        "    name = 'MyMod'\n"
+    )
+    hikka_code = (
+        "from .. import loader, utils\n"
+        "@loader.tds\n"
+        "class HikkaMod(loader.Module):\n"
+        "    pass\n"
+    )
+    assert _might_be_hikka_module(native_code) is False
+    assert _might_be_hikka_module(hikka_code) is True

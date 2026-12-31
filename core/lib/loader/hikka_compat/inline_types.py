@@ -237,6 +237,20 @@ def _resolve_inline_manager(inline_proxy):
     return inline_proxy
 
 
+def _form_snapshot(units: dict, unit_id: str, message_id: int | None) -> dict:
+    """Expose the same form metadata on messages and button callbacks."""
+    if not unit_id or unit_id not in units:
+        return {}
+    form = dict(units[unit_id])
+    form.setdefault("uid", unit_id)
+    form.setdefault("id", unit_id)
+    if message_id is None:
+        message_id = form.get("message_id")
+    form.setdefault("message", message_id)
+    form.setdefault("top_msg_id", message_id)
+    return form
+
+
 class InlineMessage:
     """Inline message adapter for Heroku-compatible modules."""
 
@@ -258,15 +272,8 @@ class InlineMessage:
         self.message_id = message_id
         self.inline_manager = _resolve_inline_manager(inline_proxy)
         self._units = getattr(self.inline_manager, "_units", {})
-        self.form = {}
+        self.form = _form_snapshot(self._units, unit_id, message_id)
         self._default_parse_mode: str | None = "html"
-        if unit_id and unit_id in self._units:
-            unit = dict(self._units[unit_id])
-            unit.setdefault("uid", unit_id)
-            unit.setdefault("id", unit_id)
-            unit.setdefault("message", message_id)
-            unit.setdefault("top_msg_id", message_id)
-            self.form = unit
 
     @property
     def default_parse_mode(self) -> str | None:
@@ -423,15 +430,8 @@ class BotMessage:
         self._inline_proxy = inline_proxy
         self.inline_manager = _resolve_inline_manager(inline_proxy)
         self._units = getattr(self.inline_manager, "_units", {})
-        self.form = {}
+        self.form = _form_snapshot(self._units, unit_id, message_id)
         self._default_parse_mode: str | None = "html"
-        if unit_id and unit_id in self._units:
-            unit = dict(self._units[unit_id])
-            unit.setdefault("uid", unit_id)
-            unit.setdefault("id", unit_id)
-            unit.setdefault("message", message_id)
-            unit.setdefault("top_msg_id", message_id)
-            self.form = unit
 
     @property
     def default_parse_mode(self) -> str | None:
@@ -526,6 +526,8 @@ class InlineCall:
             event_chat_id, event_message_id = _event_message_ids(original_call)
             chat_id = chat_id if chat_id is not None else event_chat_id
             message_id = message_id if message_id is not None else event_message_id
+        self._units = getattr(self.inline_manager, "_units", {})
+        self.form = _form_snapshot(self._units, unit_id, message_id)
         self.message = (
             BotMessage(chat_id, message_id, inline_proxy=inline_proxy, unit_id=unit_id)
             if chat_id is not None and message_id is not None

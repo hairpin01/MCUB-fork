@@ -1643,6 +1643,7 @@ class TestInlineProxyFormGalleryList:
 
             async def handler(call):
                 seen["data"] = call.data
+                seen["uid"] = call.form["uid"]
                 await call.answer("OK")
                 await call.edit("Edited")
 
@@ -1653,6 +1654,8 @@ class TestInlineProxyFormGalleryList:
                 is_allowed=lambda *_: False
             )
             kernel.handler_error = False
+            kernel.is_allow = AsyncMock(return_value=True)
+            proxy._register_unit("unit-1", {"text": "Play"})
 
             proxy._current_form_ttl = 60
             proxy._prepare_markup(
@@ -1688,6 +1691,8 @@ class TestInlineProxyFormGalleryList:
 
             await inline_handlers.process_callback_query(event)
             assert seen["data"] == token
+            assert seen["uid"] == "unit-1"
+            assert kernel.is_allow.await_args.kwargs["allow_user"] == 12345
             assert requests == [
                 "SetBotCallbackAnswerRequest",
                 "EditInlineBotMessageRequest",

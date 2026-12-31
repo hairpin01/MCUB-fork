@@ -903,38 +903,41 @@ class InlineHandlers:
 
         _bot_token = self._get_bot_token()
 
-        request_results = results
-
         payload = {
             "inline_query_id": inline_query_id,
-            "results": request_results,
+            "results": results,
             "cache_time": cache_time,
             "is_personal": is_personal,
         }
         if next_offset:
             payload["next_offset"] = next_offset
 
-        async with self.kernel.session.post(
-            f"{bot_api_base(self.kernel, _bot_token)}/answerInlineQuery",
-            json=payload,
-        ) as resp:
-            data = await resp.json()
+        url = f"{bot_api_base(self.kernel, _bot_token)}/answerInlineQuery"
+        retried_connection = False
+        while True:
+            try:
+                async with self.kernel.session.post(url, json=payload) as resp:
+                    data = await resp.json()
+            except aiohttp.ClientSSLError:
+                raise
+            except aiohttp.ClientConnectorError:
+                # The connection failed before a request could be sent.
+                # Never replay a POST after an ambiguous response/read error.
+                if retried_connection:
+                    return {"ok": False, "description": "Telegram Bot API unavailable"}
+                retried_connection = True
+                await asyncio.sleep(0.3)
+                continue
 
-        description = str(data.get("description", "")) if isinstance(data, dict) else ""
-        if (
-            isinstance(data, dict)
-            and not data.get("ok")
-            and _is_parse_error(description)
-            and request_results is results
-        ):
-            payload["results"] = _strip_parse_modes(results)
-            async with self.kernel.session.post(
-                f"{bot_api_base(self.kernel, _bot_token)}/answerInlineQuery",
-                json=payload,
-            ) as resp:
-                return await resp.json()
-
-        return data
+            if (
+                isinstance(data, dict)
+                and not data.get("ok")
+                and _is_parse_error(data.get("description", ""))
+                and payload["results"] is results
+            ):
+                payload = {**payload, "results": _strip_parse_modes(results)}
+                continue
+            return data
 
     def create_form_with_validation(
         self,

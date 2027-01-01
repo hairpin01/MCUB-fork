@@ -526,6 +526,7 @@ class SecurityModule(ModuleBase):
         title = escape(self.strings[title_key])
         if page == "custom" and custom_groups:
             title += " · " + escape(
+                # pylint: disable-next=not-callable
                 self.strings(
                     "view_page_number", current=index + 1, total=len(custom_groups)
                 )
@@ -804,6 +805,7 @@ class SecurityModule(ModuleBase):
         access: dict[str, bool],
         group_access: dict[str, Any] | None = None,
     ) -> str:
+        # pylint: disable-next=not-callable
         lines = [self.strings("sec_access_title", user=escape(name))]
         body = []
         language = self.get_lang()
@@ -1658,6 +1660,7 @@ class SecurityModule(ModuleBase):
             ]
         )
         await call.edit(
+            # pylint: disable-next=not-callable
             self.strings("role_group_prompt", user=user_id),
             buttons=buttons,
             parse_mode="html",
@@ -1683,8 +1686,10 @@ class SecurityModule(ModuleBase):
 
         text_key = "sudo_added" if role == "sudo" else "admin_added"
         await call.edit(
+            # pylint: disable-next=not-callable
             self.strings(text_key, user=user_id)
             + "\n"
+            # pylint: disable-next=not-callable
             + self.strings("role_group_added", group=group_name),
             parse_mode="html",
         )
@@ -2201,6 +2206,7 @@ class SecurityModule(ModuleBase):
             if name in groups:
                 await self.answer(
                     event,
+                    # pylint: disable-next=not-callable
                     self.strings("sgroup_already_exists", name=name),
                     as_html=True,
                 )
@@ -2208,6 +2214,7 @@ class SecurityModule(ModuleBase):
             groups[name] = {"users": [], "permissions": []}
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(
+                # pylint: disable-next=not-callable
                 event, self.strings("sgroup_created", name=name), as_html=True
             )
 
@@ -2215,6 +2222,7 @@ class SecurityModule(ModuleBase):
             name = raw_args[1].lower()
             if name not in groups:
                 await self.answer(
+                    # pylint: disable-next=not-callable
                     event, self.strings("sgroup_not_found", name=name), as_html=True
                 )
                 return
@@ -2264,6 +2272,7 @@ class SecurityModule(ModuleBase):
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(
                 event,
+                # pylint: disable-next=not-callable
                 self.strings("sgroup_user_added", user=uid, group=name),
                 as_html=True,
             )
@@ -2296,6 +2305,7 @@ class SecurityModule(ModuleBase):
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(
                 event,
+                # pylint: disable-next=not-callable
                 self.strings("sgroup_user_removed", user=uid, group=name),
                 as_html=True,
             )

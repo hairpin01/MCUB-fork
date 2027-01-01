@@ -810,6 +810,7 @@ class ManModule(ModuleBase):
         module_emoji = self.config.get("man_emoji") or CUSTOM_EMOJI["dna"]
         author_emoji = self.config.get("man_emoji_author") or CUSTOM_EMOJI["alembic"]
         msg = f"<p>{module_emoji} <tg-pill style='success'>{display_name}</tg-pill> <tg-pill style='danger'>v{metadata.get('version', '1.0.0')}</tg-pill></p>\n"
+        # pylint: disable-next=not-callable
         msg += f"<blockquote expandable>{author_emoji} <i>{description}</i><cite>{self.strings('description')}</cite></blockquote>\n"
         module_type_text = self._build_module_type_text(name, typ, _module)
         if module_type_text:
@@ -863,6 +864,7 @@ class ManModule(ModuleBase):
                     )
                 bot_lines.append(line)
             msg += (
+                # pylint: disable-next=not-callable
                 f"<details><summary>{self.strings('bot_commands')}</summary>"
                 + "<br>".join(bot_lines)
                 + "\n</details>"

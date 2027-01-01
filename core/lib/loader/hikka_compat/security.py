@@ -35,6 +35,15 @@ GROUP_ADMIN_ANY = (
     | GROUP_ADMIN
 )
 
+_ADMIN_RIGHTS = {
+    "add_admins": GROUP_ADMIN_ADD_ADMINS,
+    "change_info": GROUP_ADMIN_CHANGE_INFO,
+    "ban_users": GROUP_ADMIN_BAN_USERS,
+    "delete_messages": GROUP_ADMIN_DELETE_MESSAGES,
+    "pin_messages": GROUP_ADMIN_PIN_MESSAGES,
+    "invite_users": GROUP_ADMIN_INVITE_USERS,
+}
+
 DEFAULT_PERMISSIONS = OWNER
 PUBLIC_PERMISSIONS = GROUP_OWNER | GROUP_ADMIN_ANY | GROUP_MEMBER | PM
 ALL = (1 << 13) - 1
@@ -225,71 +234,43 @@ class SecurityChecker:
         user_id = kwargs.get("user_id")
         return func, event, user_id
 
+    @staticmethod
+    def _chat_id(event) -> int | None:
+        chat_id = getattr(event, "chat_id", None)
+        if chat_id is None:
+            message = getattr(event, "message", None) or getattr(event, "_event", None)
+            chat_id = getattr(message, "chat_id", None)
+        return chat_id
+
     async def check(self, *args, **kwargs) -> bool:
-        func, event, explicit_user_id = self._resolve_check_args(args, kwargs)
-        if isinstance(func, int):
-            security = func
-        else:
-            security = getattr(func, "security", 0)
-        if not security:
+        func, event, user_id = self._resolve_check_args(args, kwargs)
+        security = func if isinstance(func, int) else getattr(func, "security", 0)
+        if not security or security & EVERYONE:
             return True
 
-        if security & EVERYONE:
-            return True
-
-        user_id = explicit_user_id
-        if user_id is None and event is not None:
+        if user_id is None:
             user_id = getattr(getattr(event, "from_user", None), "id", None)
-            if user_id is None:
-                user_id = getattr(event, "sender_id", None)
+        if user_id is None:
+            user_id = getattr(event, "sender_id", None)
         if user_id is None:
             return False
 
-        user_flags = self.get_flags(user_id)
-
-        if security & OWNER and (user_flags & OWNER):
-            return True
-        if security & (SUDO | SUPPORT) and (user_flags & (SUDO | SUPPORT)):
+        if security & self.get_flags(user_id) & (OWNER | SUDO | SUPPORT):
             return True
 
-        chat_id = getattr(event, "chat_id", None) if event is not None else None
-        if chat_id is None and event is not None:
-            msg = getattr(event, "message", None) or getattr(event, "_event", None)
-            chat_id = getattr(msg, "chat_id", None) if msg else None
-
-        if security & PM and chat_id is not None and chat_id == user_id:
+        chat_id = self._chat_id(event)
+        if not isinstance(chat_id, int) or chat_id == 0:
+            return False
+        if chat_id > 0:
+            return bool(security & PM)
+        if security & GROUP_MEMBER:
             return True
 
-        if (
-            chat_id is not None
-            and isinstance(chat_id, int)
-            and chat_id > 0
-            and security & PM
-        ):
-            return True
-
-        if (
-            chat_id is not None
-            and isinstance(chat_id, int)
-            and chat_id < 0
-            and security & GROUP_MEMBER
-        ):
-            return True
-
-        if (
-            chat_id is not None
-            and isinstance(chat_id, int)
-            and chat_id < 0
-            and (security & (GROUP_ADMIN_ANY | GROUP_OWNER))
-        ):
-            admin_flags = await self._get_admin_flags(chat_id, user_id)
-            if admin_flags is not None:
-                if security & admin_flags & GROUP_ADMIN_ANY:
-                    return True
-                if security & admin_flags & GROUP_OWNER:
-                    return True
-
-        return False
+        required = security & (GROUP_ADMIN_ANY | GROUP_OWNER)
+        if not required:
+            return False
+        flags = await self._get_admin_flags(chat_id, user_id)
+        return flags is not None and bool(required & flags)
 
     def _evict_cache(self, now: float) -> None:
         expired = [k for k, (exp, _) in self._cache.items() if exp <= now]
@@ -311,17 +292,19 @@ class SecurityChecker:
         if self._client is None:
             return None
 
-        inflight = self._inflight.get(cache_key)
-        if inflight is not None and not inflight.done():
-            return await inflight
+        task = self._inflight.get(cache_key)
+        if task is None:
+            task = asyncio.create_task(self._resolve_admin_flags(chat_id, user_id))
+            self._inflight[cache_key] = task
 
-        task = asyncio.create_task(self._resolve_admin_flags(chat_id, user_id))
-        self._inflight[cache_key] = task
-        try:
-            return await task
-        finally:
-            if self._inflight.get(cache_key) is task:
-                self._inflight.pop(cache_key, None)
+            def discard(completed: asyncio.Task[int]) -> None:
+                if self._inflight.get(cache_key) is completed:
+                    self._inflight.pop(cache_key)
+
+            task.add_done_callback(discard)
+
+        # A cancelled command must not cancel another command's permission check.
+        return await asyncio.shield(task)
 
     async def _resolve_admin_flags(self, chat_id: int, user_id: int) -> int:
         cache_key = f"{chat_id}:{user_id}"
@@ -342,45 +325,26 @@ class SecurityChecker:
                 flags |= GROUP_OWNER | GROUP_ADMIN_ANY | GROUP_MEMBER
             elif is_admin or rights:
                 flags |= GROUP_ADMIN | GROUP_MEMBER
-                source = rights if rights is not None else participant
-                if getattr(source, "add_admins", False) or getattr(
-                    participant, "add_admins", False
-                ):
-                    flags |= GROUP_ADMIN_ADD_ADMINS
-                if getattr(source, "change_info", False) or getattr(
-                    participant, "change_info", False
-                ):
-                    flags |= GROUP_ADMIN_CHANGE_INFO
-                if getattr(source, "ban_users", False) or getattr(
-                    participant, "ban_users", False
-                ):
-                    flags |= GROUP_ADMIN_BAN_USERS
-                if getattr(source, "delete_messages", False) or getattr(
-                    participant, "delete_messages", False
-                ):
-                    flags |= GROUP_ADMIN_DELETE_MESSAGES
-                if getattr(source, "pin_messages", False) or getattr(
-                    participant, "pin_messages", False
-                ):
-                    flags |= GROUP_ADMIN_PIN_MESSAGES
-                if getattr(source, "invite_users", False) or getattr(
-                    participant, "invite_users", False
-                ):
-                    flags |= GROUP_ADMIN_INVITE_USERS
+                for name, flag in _ADMIN_RIGHTS.items():
+                    if getattr(rights, name, False) or getattr(participant, name, False):
+                        flags |= flag
             else:
                 flags |= GROUP_MEMBER
 
+            # A cache reset invalidates lookups started before the reset.
+            if self._inflight.get(cache_key) is not asyncio.current_task():
+                return 0
             now = time.monotonic()
             self._evict_cache(now)
             self._cache[cache_key] = (now + self.CACHE_TTL, flags)
             return flags
         except Exception as e:
             logger.debug("Failed to resolve admin flags: %s", e)
-            self._cache.pop(cache_key, None)
             return 0
 
     def clear_cache(self):
         self._cache.clear()
+        self._inflight.clear()
 
 
 SecurityManager = SecurityChecker

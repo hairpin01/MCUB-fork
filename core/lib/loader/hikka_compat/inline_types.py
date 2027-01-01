@@ -327,7 +327,9 @@ class InlineMessage:
 
         # Resolve {placeholders} in the message text via the native system.
         try:
-            from mcub_utils.utils.custom_placeholders import resolve_placeholders as _res
+            from mcub_utils.utils.custom_placeholders import (
+                resolve_placeholders as _res,
+            )
 
             if args:
                 resolved = await _res("any", str(args[0]))
@@ -816,44 +818,42 @@ class InlineQuery:
         markdown: str | None = None,
         rich_message=None,
         description: str | None = None,
-        id: str | None = None,
         buttons=None,
+        **options: str | None,
     ) -> dict:
-        if rich_message is None and html is None and markdown is None:
-            raise ValueError("One of html, markdown or rich_message is required")
-
+        article_id = options.pop("id", None)
+        if options:
+            raise TypeError(f"Unexpected article option: {next(iter(options))}")
         if rich_message is not None:
-            text = str(getattr(rich_message, "html", None) or getattr(rich_message, "markdown", None) or rich_message)
-            parse_mode = "markdown" if hasattr(rich_message, "markdown") and not hasattr(rich_message, "html") else "html"
-        elif html is not None:
-            text = str(html)
-            parse_mode = "html"
-        else:
-            text = str(markdown)
-            parse_mode = "markdown"
+            html = getattr(rich_message, "html", None)
+            markdown = getattr(rich_message, "markdown", None)
+            if html is None and markdown is None:
+                html = str(rich_message)
+        if html is None and markdown is None:
+            raise ValueError("One of html, markdown or rich_message is required")
 
         result: dict[str, typing.Any] = {
             "title": title,
-            "message": text,
-            "parse_mode": parse_mode,
+            "message": str(html if html is not None else markdown),
+            "parse_mode": "html" if html is not None else "markdown",
         }
-        if id is not None:
-            result["id"] = id
+        if article_id is not None:
+            result["id"] = article_id
         if description is not None:
             result["description"] = description
         if buttons is not None:
-            proxy = self._inline_proxy
-            if proxy is not None and hasattr(proxy, "_prepare_markup"):
-                prepared = proxy._prepare_markup(buttons)
-                converted = (
-                    proxy._to_telethon_buttons(prepared)
-                    if hasattr(proxy, "_to_telethon_buttons")
-                    else prepared
-                )
-                result["buttons"] = converted if converted is not None else prepared
-            else:
-                result["buttons"] = buttons
+            result["buttons"] = self._article_buttons(buttons)
         return result
+
+    def _article_buttons(self, buttons):
+        proxy = self._inline_proxy
+        if proxy is None or not hasattr(proxy, "_prepare_markup"):
+            return buttons
+        prepared = proxy._prepare_markup(buttons)
+        if not hasattr(proxy, "_to_telethon_buttons"):
+            return prepared
+        converted = proxy._to_telethon_buttons(prepared)
+        return prepared if converted is None else converted
 
     async def answer(
         self,

@@ -7,9 +7,66 @@ from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urlparse
 
+ConfigAllowedTypes = tuple | list | str | int | float | bool | None
+
+try:
+    import emoji as _emoji_pkg
+
+    ALLOWED_EMOJIS: set[str] = set(getattr(_emoji_pkg, "EMOJI_DATA", {}).keys())
+except ImportError:
+    ALLOWED_EMOJIS = set()
+
+try:
+    import grapheme as _grapheme_pkg
+except ImportError:
+    _grapheme_pkg = None
+
+
+def _split_graphemes(text: str) -> list[str]:
+    if _grapheme_pkg is not None:
+        return list(_grapheme_pkg.graphemes(text))
+    # Fallback cluster splitter handling regional flags, skin-tone modifiers, VS16, and ZWJ.
+    clusters: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        end = i + 1
+        if 0x1F1E6 <= ord(ch) <= 0x1F1FF and end < n and 0x1F1E6 <= ord(text[end]) <= 0x1F1FF:
+            end += 1
+        while end < n:
+            nxt = ord(text[end])
+            if nxt in (0xFE0E, 0xFE0F, 0x20E3) or 0x1F3FB <= nxt <= 0x1F3FF:
+                end += 1
+            elif nxt == 0x200D and end + 1 < n:
+                end += 2
+            else:
+                break
+        clusters.append(text[i:end])
+        i = end
+    return clusters
+
+
+def _is_emoji_cluster(cluster: str) -> bool:
+    if ALLOWED_EMOJIS:
+        return cluster in ALLOWED_EMOJIS
+    if not cluster:
+        return False
+    first = ord(cluster[0])
+    return (
+        first >= 0x2600
+        and not (0x2800 <= first <= 0x28FF)
+    ) or ("\ufe0f" in cluster) or ("\u200d" in cluster)
+
 
 class ValidationError(Exception):
     pass
+
+
+class LocalizedText(str):
+    """English text that can also carry localized translations."""
+
+    translations: dict[str, str]
 
 
 class Validator:
@@ -65,14 +122,14 @@ class Integer(Validator):
 
 
 class Float(Validator):
-    def __init__(self, *, minimum=None, maximum=None):
+    def __init__(self, minimum: float | None = None, maximum: float | None = None):
         super().__init__({"en": "float value"}, "Float")
         self.minimum = minimum
         self.maximum = maximum
 
     def validate(self, value: Any) -> float:
         try:
-            value = float(str(value).strip())
+            value = float(str(value).strip().replace(",", "."))
         except (TypeError, ValueError):
             raise ValidationError(f"Passed value ({value}) must be a float")
 
@@ -85,18 +142,29 @@ class Float(Validator):
 
 
 class String(Validator):
-    def __init__(self, *, min_len=None, max_len=None):
+    def __init__(
+        self,
+        length: int | None = None,
+        min_len: int | None = None,
+        max_len: int | None = None,
+    ):
         super().__init__({"en": "string value"}, "String")
+        self.length = length
         self.min_len = min_len
         self.max_len = max_len
 
     def validate(self, value: Any) -> str:
         value = "" if value is None else str(value)
-        if self.min_len is not None and len(value) < self.min_len:
+        cluster_len = len(_split_graphemes(value))
+        if self.length is not None and cluster_len != self.length:
+            raise ValidationError(
+                f"Passed value length must be exactly {self.length}"
+            )
+        if self.min_len is not None and cluster_len < self.min_len:
             raise ValidationError(
                 f"Passed value is shorter than minimum length {self.min_len}"
             )
-        if self.max_len is not None and len(value) > self.max_len:
+        if self.max_len is not None and cluster_len > self.max_len:
             raise ValidationError(
                 f"Passed value is longer than maximum length {self.max_len}"
             )
@@ -111,6 +179,9 @@ class Choice(Validator):
 
         def _choice_validator(value: Any) -> Any:
             if value not in self.possible_values:
+                for possible in self.possible_values:
+                    if str(possible) == str(value):
+                        return possible
                 raise ValidationError(
                     f"Passed value ({value}) is not one of the following: "
                     f"{' / '.join(map(str, self.possible_values))}"
@@ -131,13 +202,23 @@ class MultiChoice(Validator):
             if not isinstance(value, (list, tuple, set)):
                 value = [value]
 
-            result = list(value)
-            for item in result:
+            result = []
+            for item in value:
+                matched = item
                 if item not in self.possible_values:
-                    raise ValidationError(
-                        f"One of passed values ({item}) is not one of the following: "
-                        f"{' / '.join(map(str, self.possible_values))}"
-                    )
+                    matches = [
+                        possible
+                        for possible in self.possible_values
+                        if str(possible) == str(item)
+                    ]
+                    if not matches:
+                        raise ValidationError(
+                            f"One of passed values ({item}) is not one of the following: "
+                            f"{' / '.join(map(str, self.possible_values))}"
+                        )
+                    matched = matches[0]
+                if matched not in result:
+                    result.append(matched)
             return result
 
         _multichoice_validator.keywords = {"possible_values": self.possible_values}
@@ -147,16 +228,25 @@ class MultiChoice(Validator):
 class Series(Validator):
     def __init__(
         self,
-        separator: str = ",",
-        *,
+        first: Validator | str | None = None,
         min_len: int | None = None,
         max_len: int | None = None,
+        fixed_len: int | None = None,
+        *,
+        separator: str = ",",
         validator: Validator | None = None,
     ):
         super().__init__({"en": "series value"}, "Series")
+        # Support Heroku's positional ``Series(validator, min_len, max_len, fixed_len)``
+        # as well as legacy ``Series(";", validator=...)`` and ``Series(separator=";")``.
+        if isinstance(first, str):
+            separator = first
+        elif first is not None:
+            validator = first
         self.separator = separator
         self.min_len = min_len
         self.max_len = max_len
+        self.fixed_len = fixed_len
         self.validator = validator
 
     def validate(self, value: Any) -> list:
@@ -172,6 +262,10 @@ class Series(Validator):
             raise ValidationError("Passed value contains less items than required")
         if self.max_len is not None and len(result) > self.max_len:
             raise ValidationError("Passed value contains more items than allowed")
+        if self.fixed_len is not None and len(result) != self.fixed_len:
+            raise ValidationError(
+                f"Passed value must contain exactly {self.fixed_len} items"
+            )
 
         if self.validator:
             validated = []
@@ -233,16 +327,37 @@ class TelegramID(Integer):
         self.allow_zero = allow_zero
 
     def validate(self, value: Any) -> int:
-        value = super().validate(value)
+        raw = str(value).strip()
+        if raw.startswith("-100") and len(raw) > 4 and raw[4:].isdigit():
+            raw = raw[4:]
+        value = super().validate(raw)
         if value == 0 and not self.allow_zero:
             raise ValidationError("Telegram ID cannot be zero")
+        if value < 0 or value > 2**64 - 1:
+            raise ValidationError(f"Passed value ({value}) is not a valid Telegram ID")
         return value
 
 
-class EntityLike(String):
+class EntityLike(RegExp):
+    _ENTITY_PATTERN = (
+        r"^(?:-?\d+|(?:@|https?://t\.me/)?"
+        r"(?:[a-zA-Z0-9_]{5,32}|[a-zA-Z0-9_]{1,32}\?[a-zA-Z0-9_]{1,32}))$"
+    )
+
     def __init__(self):
-        super().__init__(min_len=1)
+        super().__init__(self._ENTITY_PATTERN, description={"en": "entity-like value"})
         self.internal_id = "EntityLike"
+
+    def validate(self, value: Any) -> str | int:
+        raw = super().validate(value).strip()
+        if raw.lstrip("-").isdigit():
+            if raw.startswith("-100") and len(raw) > 4:
+                raw = raw[4:]
+            return int(raw)
+        raw = re.sub(r"^https?://t\.me/", "", raw)
+        if not raw.startswith("@"):
+            raw = f"@{raw}"
+        return raw
 
 
 class NoneType(Validator):
@@ -269,24 +384,50 @@ class Union(Validator):
         raise ValidationError(f"Passed value ({value}) is not valid")
 
 
-class Emoji(String):
-    def __init__(self, *, length: int | None = None):
-        super().__init__(min_len=1)
+class Emoji(Validator):
+    def __init__(
+        self,
+        length: int | None = None,
+        min_len: int | None = None,
+        max_len: int | None = None,
+    ):
+        super().__init__({"en": "emoji value"}, "Emoji")
         self.length = length
-        self.internal_id = "Emoji"
+        self.min_len = min_len
+        self.max_len = max_len
 
     def validate(self, value: Any) -> str:
-        value = super().validate(value)
-        if self.length is not None and len(value) != self.length:
+        value = "" if value is None else str(value)
+        clusters = _split_graphemes(value)
+        count = len(clusters)
+        if count == 0:
+            raise ValidationError("Passed value must contain at least one emoji")
+        if self.length is not None and count != self.length:
             raise ValidationError(
                 f"Passed value ({value}) is not {self.length} emojis long"
             )
+        if self.min_len is not None and count < self.min_len:
+            raise ValidationError(
+                f"Passed value ({value}) has fewer than {self.min_len} emojis"
+            )
+        if self.max_len is not None and count > self.max_len:
+            raise ValidationError(
+                f"Passed value ({value}) has more than {self.max_len} emojis"
+            )
+        if any(not _is_emoji_cluster(cluster) for cluster in clusters):
+            raise ValidationError(f"Passed value ({value}) is not a valid emoji")
         return value
 
 
 class RandomLinkList(list):
     def random(self) -> str | None:
-        return random.choice(self) if self else None
+        return random.choice(self) if self else None  # nosec B311
+
+    def __str__(self) -> str:
+        return str(random.choice(self)) if self else ""  # nosec B311
+
+    def __bytes__(self) -> bytes:
+        return str(self).encode("utf-8")
 
 
 class RandomLink(Series):
@@ -299,6 +440,9 @@ class RandomLink(Series):
 
 
 class validators:
+    ALLOWED_EMOJIS = ALLOWED_EMOJIS
+    ConfigAllowedTypes = ConfigAllowedTypes
+    LocalizedText = LocalizedText
     ValidationError = ValidationError
     Validator = Validator
     Boolean = Boolean
@@ -316,4 +460,5 @@ class validators:
     NoneType = NoneType
     Union = Union
     Emoji = Emoji
+    RandomLinkList = RandomLinkList
     RandomLink = RandomLink

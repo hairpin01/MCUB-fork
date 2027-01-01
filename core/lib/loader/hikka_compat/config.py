@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
+import collections
 from collections.abc import Callable
 from typing import Any
 
 from .validators import ValidationError
+
+_UNSET = object()
 
 
 class ConfigValue:
@@ -17,6 +20,9 @@ class ConfigValue:
         validator: Any | None = None,
         on_change: Callable | None = None,
         hidden: bool = False,
+        *,
+        value: Any = _UNSET,
+        folder: str | None = None,
     ):
         self.option = option
         self.default = default
@@ -24,10 +30,13 @@ class ConfigValue:
         self.validator = validator
         self.on_change = on_change
         self.hidden = hidden
-        self._value: Any = None
+        self.folder = folder
+        self._value: Any = _UNSET
 
         if validator is not None and default is not None:
             self.default = validator.validate(default)
+        if value is not _UNSET:
+            self._apply_value(value, soft=False, mark=False)
 
     def _apply_value(
         self, value: Any, *, soft: bool = False, mark: bool = True
@@ -74,7 +83,7 @@ class ConfigValue:
 
     @property
     def value(self) -> Any:
-        return self.default if self._value is None else self._value
+        return self.default if self._value is _UNSET else self._value
 
     @value.setter
     def value(self, value: Any) -> None:
@@ -99,10 +108,49 @@ class ConfigValue:
         return getattr(self.validator, "secret", False)
 
 
+class ConfigCategory(list):
+    """Named group of ConfigValue items (Heroku compatibility)."""
+
+    def __init__(
+        self,
+        name: str,
+        *config_values: ConfigValue,
+        doc: Any = "No description",
+    ):
+        super().__init__(config_values)
+        self.name = str(name)
+        self.doc = doc
+
+    def getdoc(self) -> str:
+        if callable(self.doc):
+            try:
+                return self.doc()
+            except Exception:
+                return "No description"
+        return self.doc if self.doc is not None else "No description"
+
+    @property
+    def _config_values(self) -> tuple[ConfigValue, ...]:
+        return tuple(self)
+
+
 class ModuleConfig(dict):
     def __init__(self, *entries):
-        if entries and all(isinstance(entry, ConfigValue) for entry in entries):
-            self._config = {entry.option: entry for entry in entries}
+        self._option_categories: dict[str, str] = {}
+        self._categories: dict[str, ConfigCategory] = {}
+
+        if entries and all(
+            isinstance(entry, (ConfigValue, ConfigCategory)) for entry in entries
+        ):
+            self._config: dict[str, ConfigValue] = {}
+            for entry in entries:
+                if isinstance(entry, ConfigCategory):
+                    self._categories[entry.name] = entry
+                    for cv in entry:
+                        self._config[cv.option] = cv
+                        self._option_categories[cv.option] = entry.name
+                else:
+                    self._config[entry.option] = entry
         else:
             keys, defaults, docs = [], [], []
             for index, entry in enumerate(entries):
@@ -121,6 +169,19 @@ class ModuleConfig(dict):
         super().__init__(
             {option: config.value for option, config in self._config.items()}
         )
+
+    def get_category(self, key: str) -> ConfigCategory | None:
+        cat_name = self._option_categories.get(key)
+        return self._categories.get(cat_name) if cat_name else None
+
+    def grouped_options(self) -> collections.OrderedDict[str | None, list[str]]:
+        result: collections.OrderedDict[str | None, list[str]] = (
+            collections.OrderedDict()
+        )
+        for option in self._config:
+            cat = self._option_categories.get(option)
+            result.setdefault(cat, []).append(option)
+        return result
 
     @property
     def _values(self) -> dict[str, ConfigValue]:
@@ -150,8 +211,7 @@ class ModuleConfig(dict):
     def get(self, key: str, default: Any = None) -> Any:
         if key not in self._config:
             return default
-        value = self._config[key].value
-        return default if value is None else value
+        return self._config[key].value
 
     def keys(self):
         return self._config.keys()

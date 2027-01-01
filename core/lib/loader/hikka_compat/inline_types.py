@@ -487,6 +487,33 @@ class BotMessage:
     def default_parse_mode(self, value: str | None) -> None:
         self._default_parse_mode = value
 
+    async def answer(self, text: str, **kwargs):
+        manager = self.inline_manager
+        bot = getattr(manager, "bot", None) if manager is not None else None
+        if bot is not None and hasattr(bot, "send_message"):
+            return await bot.send_message(self.chat_id, text, **kwargs)
+        return None
+
+    async def answer_photo(
+        self,
+        photo,
+        *,
+        caption: str | None = None,
+        reply_markup=None,
+        **kwargs,
+    ):
+        manager = self.inline_manager
+        bot = getattr(manager, "bot", None) if manager is not None else None
+        if bot is not None and hasattr(bot, "send_photo"):
+            return await bot.send_photo(
+                self.chat_id,
+                photo,
+                caption=caption,
+                reply_markup=reply_markup,
+                **kwargs,
+            )
+        return None
+
     async def edit(self, *args, **kwargs) -> BotMessage:
         kwargs.pop("unit_id", None)
         kwargs.pop("chat_id", None)
@@ -780,6 +807,53 @@ class InlineQuery:
     @property
     def builder(self):
         return _InlineQueryBuilder(self)
+
+    async def rich_article(
+        self,
+        title: str,
+        html: str | None = None,
+        *,
+        markdown: str | None = None,
+        rich_message=None,
+        description: str | None = None,
+        id: str | None = None,
+        buttons=None,
+    ) -> dict:
+        if rich_message is None and html is None and markdown is None:
+            raise ValueError("One of html, markdown or rich_message is required")
+
+        if rich_message is not None:
+            text = str(getattr(rich_message, "html", None) or getattr(rich_message, "markdown", None) or rich_message)
+            parse_mode = "markdown" if hasattr(rich_message, "markdown") and not hasattr(rich_message, "html") else "html"
+        elif html is not None:
+            text = str(html)
+            parse_mode = "html"
+        else:
+            text = str(markdown)
+            parse_mode = "markdown"
+
+        result: dict[str, typing.Any] = {
+            "title": title,
+            "message": text,
+            "parse_mode": parse_mode,
+        }
+        if id is not None:
+            result["id"] = id
+        if description is not None:
+            result["description"] = description
+        if buttons is not None:
+            proxy = self._inline_proxy
+            if proxy is not None and hasattr(proxy, "_prepare_markup"):
+                prepared = proxy._prepare_markup(buttons)
+                converted = (
+                    proxy._to_telethon_buttons(prepared)
+                    if hasattr(proxy, "_to_telethon_buttons")
+                    else prepared
+                )
+                result["buttons"] = converted if converted is not None else prepared
+            else:
+                result["buttons"] = buttons
+        return result
 
     async def answer(
         self,

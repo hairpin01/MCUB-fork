@@ -156,15 +156,108 @@ def _make_compat_kernel_proxy():
 CompatKernelProxy = _make_compat_kernel_proxy()
 
 
+_CACHE_MISS = object()
+
+
 class _HikkaClientProxy:
-    """Small Hikka-only facade that adds client.tg_id to MCUB ClientProxy."""
+    """Small Hikka-only facade that adds Heroku/Hikka client helpers to MCUB ClientProxy."""
 
-    __slots__ = ("_proxy", "_tg_id", "tg_id")
+    __slots__ = ("_compat_cache", "_hikka_me", "_proxy", "_tg_id", "tg_id")
 
-    def __init__(self, proxy, tg_id: int | None):
+    def __init__(self, proxy, tg_id: int | None, hikka_me=None):
         self._proxy = proxy
         self.tg_id = tg_id
         self._tg_id = tg_id
+        self._hikka_me = hikka_me
+        self._compat_cache: dict[tuple, tuple[float, Any]] = {}
+
+    @property
+    def hikka_me(self):
+        return self._hikka_me
+
+    def _cache_get(self, key: tuple):
+        entry = self._compat_cache.get(key)
+        if entry is None:
+            return _CACHE_MISS
+        expires_at, value = entry
+        if expires_at > time.monotonic():
+            return value
+        self._compat_cache.pop(key, None)
+        return _CACHE_MISS
+
+    def _cache_set(self, key: tuple, value: Any, exp: float) -> None:
+        if exp <= 0:
+            return
+        now = time.monotonic()
+        if len(self._compat_cache) >= 256:
+            for k in [k for k, (e, _) in self._compat_cache.items() if e <= now]:
+                self._compat_cache.pop(k, None)
+            if len(self._compat_cache) >= 256:
+                self._compat_cache.pop(next(iter(self._compat_cache)), None)
+        self._compat_cache[key] = (now + exp, value)
+
+    async def force_get_entity(self, entity):
+        if hasattr(self._proxy, "force_get_entity"):
+            return await self._proxy.force_get_entity(entity)
+        return await self._proxy.get_entity(entity)
+
+    async def get_perms_cached(
+        self,
+        entity,
+        user=None,
+        exp: int = 300,
+        force: bool = False,
+    ):
+        if hasattr(self._proxy, "get_perms_cached"):
+            return await self._proxy.get_perms_cached(
+                entity, user=user, exp=exp, force=force
+            )
+        key = ("perms", getattr(entity, "id", entity), getattr(user, "id", user))
+        if not force:
+            cached = self._cache_get(key)
+            if cached is not _CACHE_MISS:
+                return cached
+        result = await self._proxy.get_permissions(entity, user)
+        self._cache_set(key, result, exp)
+        return result
+
+    async def get_fullchannel(
+        self,
+        channel,
+        exp: int = 300,
+        force: bool = False,
+    ):
+        if hasattr(self._proxy, "get_fullchannel"):
+            return await self._proxy.get_fullchannel(channel, exp=exp, force=force)
+        key = ("fullchannel", getattr(channel, "id", channel))
+        if not force:
+            cached = self._cache_get(key)
+            if cached is not _CACHE_MISS:
+                return cached
+        from telethon.tl.functions.channels import GetFullChannelRequest
+
+        result = await self._proxy(GetFullChannelRequest(channel))
+        self._cache_set(key, result, exp)
+        return result
+
+    async def get_fulluser(
+        self,
+        user,
+        exp: int = 300,
+        force: bool = False,
+    ):
+        if hasattr(self._proxy, "get_fulluser"):
+            return await self._proxy.get_fulluser(user, exp=exp, force=force)
+        key = ("fulluser", getattr(user, "id", user))
+        if not force:
+            cached = self._cache_get(key)
+            if cached is not _CACHE_MISS:
+                return cached
+        from telethon.tl.functions.users import GetFullUserRequest
+
+        result = await self._proxy(GetFullUserRequest(user))
+        self._cache_set(key, result, exp)
+        return result
 
     def __getattr__(self, name: str):
         return getattr(self._proxy, name)
@@ -184,9 +277,12 @@ def _make_hikka_client_proxy(kernel, module_name: str, client=None):
     tg_id = getattr(raw_client, "tg_id", None)
     if tg_id is None:
         tg_id = getattr(kernel, "ADMIN_ID", None)
-    if tg_id is None:
+    hikka_me = getattr(raw_client, "hikka_me", None)
+    if hikka_me is None:
+        hikka_me = getattr(raw_client, "_me", None)
+    if tg_id is None and hikka_me is None:
         return proxy
-    return _HikkaClientProxy(proxy, tg_id)
+    return _HikkaClientProxy(proxy, tg_id, hikka_me=hikka_me)
 
 
 class _CompatUI:
@@ -385,32 +481,46 @@ def _serialize_pointer_item(item: Any) -> Any:
 
 class _PointerList(list):
     def __init__(self, setter: Callable[[list], None], initial=None):
+        from .proxies import _wrap_nested
+
         self._setter = setter
-        super().__init__(initial or [])
+        super().__init__(_wrap_nested(item, self._save) for item in (initial or []))
 
     @property
     def data(self) -> list:
-        return list(self)
+        from .proxies import _unwrap_nested
+
+        return _unwrap_nested(self)
 
     @data.setter
     def data(self, value: list):
+        from .proxies import _wrap_nested
+
         list.clear(self)
-        list.extend(self, value)
+        list.extend(self, (_wrap_nested(item, self._save) for item in value))
         self._save()
 
     def _save(self) -> None:
-        self._setter([_serialize_pointer_item(item) for item in self])
+        from .proxies import _unwrap_nested
+
+        self._setter([_serialize_pointer_item(_unwrap_nested(item)) for item in self])
 
     def append(self, value: Any):
-        super().append(value)
+        from .proxies import _wrap_nested
+
+        super().append(_wrap_nested(value, self._save))
         self._save()
 
     def extend(self, value):
-        super().extend(value)
+        from .proxies import _wrap_nested
+
+        super().extend(_wrap_nested(item, self._save) for item in value)
         self._save()
 
     def insert(self, index: int, value: Any):
-        super().insert(index, value)
+        from .proxies import _wrap_nested
+
+        super().insert(index, _wrap_nested(value, self._save))
         self._save()
 
     def remove(self, value: Any):
@@ -426,8 +536,21 @@ class _PointerList(list):
         super().clear()
         self._save()
 
+    def sort(self, *args, **kwargs):
+        super().sort(*args, **kwargs)
+        self._save()
+
+    def reverse(self):
+        super().reverse()
+        self._save()
+
     def __setitem__(self, index, value):
-        super().__setitem__(index, value)
+        from .proxies import _wrap_nested
+
+        if isinstance(index, slice):
+            super().__setitem__(index, [_wrap_nested(item, self._save) for item in value])
+        else:
+            super().__setitem__(index, _wrap_nested(value, self._save))
         self._save()
 
     def __delitem__(self, index):
@@ -435,54 +558,99 @@ class _PointerList(list):
         self._save()
 
     def __iadd__(self, other):
-        result = super().__iadd__(other)
+        from .proxies import _wrap_nested
+
+        result = super().__iadd__(_wrap_nested(item, self._save) for item in other)
+        self._save()
+        return result
+
+    def __imul__(self, count):
+        result = super().__imul__(count)
         self._save()
         return result
 
     def tolist(self) -> list:
-        return list(self)
+        from .proxies import _unwrap_nested
+
+        return _unwrap_nested(self)
 
 
 class _PointerDict(dict):
     def __init__(self, setter: Callable[[dict], None], initial=None):
+        from .proxies import _wrap_nested
+
         self._setter = setter
-        super().__init__(initial or {})
+        super().__init__(
+            {k: _wrap_nested(v, self._save) for k, v in (initial or {}).items()}
+        )
 
     @property
     def data(self) -> dict:
-        return dict(self)
+        from .proxies import _unwrap_nested
+
+        return _unwrap_nested(self)
 
     @data.setter
     def data(self, value: dict):
+        from .proxies import _wrap_nested
+
         dict.clear(self)
-        dict.update(self, value)
+        dict.update(self, {k: _wrap_nested(v, self._save) for k, v in value.items()})
         self._save()
 
     def _save(self) -> None:
+        from .proxies import _unwrap_nested
+
         self._setter(
-            {key: _serialize_pointer_item(value) for key, value in dict(self).items()}
+            {
+                key: _serialize_pointer_item(_unwrap_nested(value))
+                for key, value in dict.items(self)
+            }
         )
 
     def __setitem__(self, key, value):
-        super().__setitem__(key, value)
+        from .proxies import _wrap_nested
+
+        super().__setitem__(key, _wrap_nested(value, self._save))
         self._save()
 
     def __delitem__(self, key):
         super().__delitem__(key)
         self._save()
 
+    def __ior__(self, other):
+        from .proxies import _wrap_nested
+
+        if isinstance(other, dict):
+            wrapped = {k: _wrap_nested(v, self._save) for k, v in other.items()}
+        else:
+            wrapped = [(k, _wrap_nested(v, self._save)) for k, v in other]
+        result = super().__ior__(wrapped)
+        self._save()
+        return result
+
     def update(self, *args, **kwargs):
-        super().update(*args, **kwargs)
+        from .proxies import _wrap_nested
+
+        merged = dict(*args, **kwargs)
+        super().update({k: _wrap_nested(v, self._save) for k, v in merged.items()})
         self._save()
 
     def setdefault(self, key, default=None):
-        value = super().setdefault(key, default)
-        self._save()
+        from .proxies import _wrap_nested
+
+        existed = key in self
+        wrapped = _wrap_nested(default, self._save) if not existed else None
+        value = super().setdefault(key, wrapped)
+        if not existed:
+            self._save()
         return value
 
-    def pop(self, key, default=None):
-        value = super().pop(key, default)
-        self._save()
+    def pop(self, key, *args):
+        existed = key in self
+        value = super().pop(key, *args)
+        if existed:
+            self._save()
         return value
 
     def popitem(self):
@@ -495,7 +663,9 @@ class _PointerDict(dict):
         self._save()
 
     def todict(self) -> dict:
-        return dict(self)
+        from .proxies import _unwrap_nested
+
+        return _unwrap_nested(self)
 
 
 class _NamedTupleMiddlewareList:
@@ -1897,6 +2067,7 @@ class InlineProxy:
             "force_me": effective_force_me,
             "disable_security": effective_disable_security,
             "unit_id": effective_unit_id,
+            "module_name": self._module_name,
         }
 
         cb_map = getattr(self._kernel, "inline_callback_map", None)
@@ -1962,6 +2133,7 @@ class InlineProxy:
             "kwargs": {},
             "expires_at": time.time() + ttl if ttl else None,
             "unit_id": effective_unit_id,
+            "module_name": self._module_name,
             "allow_user": effective_allow_user,
             "allow_all": effective_disable_security,
         }
@@ -3622,13 +3794,10 @@ class Module:
         self._kernel = CompatKernelProxy(kernel, module_name=module_key)
         self._module_type = module_type
 
+        inline_proxy = InlineProxy(kernel)
+        inline_proxy._module_name = module_key
         if getattr(kernel, "_hikka_compat_inline_proxy", None) is None:
-            inline_proxy = InlineProxy(kernel)
             kernel._hikka_compat_inline_proxy = inline_proxy
-        else:
-            inline_proxy = kernel._hikka_compat_inline_proxy
-
-        inline_proxy._bind_module(self)
 
         self.client = _make_hikka_client_proxy(kernel, type(self).__name__)
         self._client = self.client
@@ -3828,6 +3997,20 @@ class Module:
     def config_complete(self):
         pass
 
+    def internal_init(self):
+        pass
+
+    def create_task(self, coroutine, *, name: str | None = None):
+        if getattr(self, "_unloading", False):
+            coroutine.close()
+            raise RuntimeError("Module is unloading")
+        if "_managed_tasks" not in self.__dict__:
+            self._managed_tasks: set[asyncio.Task] = set()
+        task = asyncio.create_task(coroutine, name=name)
+        self._managed_tasks.add(task)
+        task.add_done_callback(self._managed_tasks.discard)
+        return task
+
     async def on_load(self) -> None:
         pass
 
@@ -3838,6 +4021,9 @@ class Module:
         pass
 
     async def client_ready(self, client=None, db=None) -> None:
+        pass
+
+    async def inline_ready(self) -> None:
         pass
 
     async def request_join(self, *args, **kwargs) -> bool:

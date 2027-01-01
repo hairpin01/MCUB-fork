@@ -5,9 +5,161 @@
 from __future__ import annotations
 
 import logging
+import time
 import typing
 
 logger = logging.getLogger(__name__)
+
+
+def _wrap_nested(
+    value: typing.Any, save: typing.Callable[[], None]
+) -> typing.Any:
+    """Recursively wrap nested dict/list values in live persistent containers."""
+    if isinstance(value, NestedPointerDict):
+        value._save = save
+        return value
+    if isinstance(value, NestedPointerList):
+        value._save = save
+        return value
+    if isinstance(value, dict):
+        return NestedPointerDict(value, save)
+    if isinstance(value, list):
+        return NestedPointerList(value, save)
+    return value
+
+
+def _unwrap_nested(value: typing.Any) -> typing.Any:
+    """Recursively convert nested pointer containers into plain dict/list snapshots."""
+    if isinstance(value, dict):
+        return {k: _unwrap_nested(v) for k, v in dict.items(value)}
+    if isinstance(value, list):
+        return [_unwrap_nested(v) for v in list.__iter__(value)]
+    if hasattr(value, "_asdict"):
+        return _unwrap_nested(value._asdict())
+    return value
+
+
+class NestedPointerDict(dict):
+    """Dict subclass storing real data in ``dict`` while persisting every mutation."""
+
+    def __init__(self, data: dict, save: typing.Callable[[], None]):
+        self._save = save
+        super().__init__({k: _wrap_nested(v, save) for k, v in data.items()})
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, _wrap_nested(value, self._save))
+        self._save()
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        self._save()
+
+    def __ior__(self, other):
+        if isinstance(other, dict):
+            other = {k: _wrap_nested(v, self._save) for k, v in other.items()}
+        else:
+            other = [(k, _wrap_nested(v, self._save)) for k, v in other]
+        result = super().__ior__(other)
+        self._save()
+        return result
+
+    def setdefault(self, key, default=None):
+        existed = key in self
+        wrapped = _wrap_nested(default, self._save) if not existed else None
+        value = super().setdefault(key, wrapped)
+        if not existed:
+            self._save()
+        return value
+
+    def pop(self, key, *args):
+        existed = key in self
+        value = super().pop(key, *args)
+        if existed:
+            self._save()
+        return value
+
+    def popitem(self):
+        value = super().popitem()
+        self._save()
+        return value
+
+    def update(self, *args, **kwargs):
+        merged = dict(*args, **kwargs)
+        super().update({k: _wrap_nested(v, self._save) for k, v in merged.items()})
+        self._save()
+
+    def clear(self):
+        super().clear()
+        self._save()
+
+    def copy(self):
+        return _unwrap_nested(self)
+
+
+class NestedPointerList(list):
+    """List subclass storing real data in ``list`` while persisting every mutation."""
+
+    def __init__(self, data: list, save: typing.Callable[[], None]):
+        self._save = save
+        super().__init__(_wrap_nested(v, save) for v in data)
+
+    def __setitem__(self, index, value):
+        if isinstance(index, slice):
+            wrapped = [_wrap_nested(v, self._save) for v in value]
+            super().__setitem__(index, wrapped)
+        else:
+            super().__setitem__(index, _wrap_nested(value, self._save))
+        self._save()
+
+    def __delitem__(self, index):
+        super().__delitem__(index)
+        self._save()
+
+    def __iadd__(self, values):
+        result = super().__iadd__(_wrap_nested(v, self._save) for v in values)
+        self._save()
+        return result
+
+    def __imul__(self, count):
+        result = super().__imul__(count)
+        self._save()
+        return result
+
+    def append(self, value):
+        super().append(_wrap_nested(value, self._save))
+        self._save()
+
+    def extend(self, values):
+        super().extend(_wrap_nested(v, self._save) for v in values)
+        self._save()
+
+    def insert(self, index, value):
+        super().insert(index, _wrap_nested(value, self._save))
+        self._save()
+
+    def remove(self, value):
+        super().remove(value)
+        self._save()
+
+    def pop(self, index=-1):
+        value = super().pop(index)
+        self._save()
+        return value
+
+    def clear(self):
+        super().clear()
+        self._save()
+
+    def sort(self, *args, **kwargs):
+        super().sort(*args, **kwargs)
+        self._save()
+
+    def reverse(self):
+        super().reverse()
+        self._save()
+
+    def copy(self):
+        return _unwrap_nested(self)
 
 
 class PointerList(list):
@@ -24,23 +176,24 @@ class PointerList(list):
         self._module = module
         self._key = key
         self._default = default
-        super().__init__(db.get(module, key, default) or [])
+        initial = db.get(module, key, default) or []
+        super().__init__(_wrap_nested(v, self._save) for v in initial)
 
     @property
     def data(self) -> list:
-        return list(self)
+        return _unwrap_nested(self)
 
     @data.setter
     def data(self, value: list):
-        self.clear()
-        self.extend(value)
+        super().clear()
+        super().extend(_wrap_nested(v, self._save) for v in value)
         self._save()
 
     def __repr__(self):
-        return f"PointerList({list(self)})"
+        return f"PointerList({_unwrap_nested(self)})"
 
     def __str__(self):
-        return f"PointerList({list(self)})"
+        return f"PointerList({_unwrap_nested(self)})"
 
     def __delitem__(self, __i):
         a = super().__delitem__(__i)
@@ -48,12 +201,16 @@ class PointerList(list):
         return a
 
     def __setitem__(self, __i, __v):
-        a = super().__setitem__(__i, __v)
+        if isinstance(__i, slice):
+            wrapped = [_wrap_nested(v, self._save) for v in __v]
+            a = super().__setitem__(__i, wrapped)
+        else:
+            a = super().__setitem__(__i, _wrap_nested(__v, self._save))
         self._save()
         return a
 
     def __iadd__(self, __x):
-        a = super().__iadd__(__x)
+        a = super().__iadd__(_wrap_nested(v, self._save) for v in __x)
         self._save()
         return a
 
@@ -63,15 +220,15 @@ class PointerList(list):
         return a
 
     def append(self, value):
-        super().append(value)
+        super().append(_wrap_nested(value, self._save))
         self._save()
 
     def extend(self, value):
-        super().extend(value)
+        super().extend(_wrap_nested(v, self._save) for v in value)
         self._save()
 
     def insert(self, index, value):
-        super().insert(index, value)
+        super().insert(index, _wrap_nested(value, self._save))
         self._save()
 
     def remove(self, value):
@@ -87,8 +244,19 @@ class PointerList(list):
         super().clear()
         self._save()
 
+    def sort(self, *args, **kwargs):
+        super().sort(*args, **kwargs)
+        self._save()
+
+    def reverse(self):
+        super().reverse()
+        self._save()
+
+    def tolist(self) -> list:
+        return _unwrap_nested(self)
+
     def _save(self):
-        self._db.set(self._module, self._key, list(self))
+        self._db.set(self._module, self._key, _unwrap_nested(self))
 
 
 class PointerDict(dict):
@@ -106,23 +274,24 @@ class PointerDict(dict):
         self._key = key
         self._default = default
         saved = db.get(module, key, None)
-        super().__init__(saved if isinstance(saved, dict) else (default or {}))
+        initial = saved if isinstance(saved, dict) else (default or {})
+        super().__init__({k: _wrap_nested(v, self._save) for k, v in initial.items()})
 
     @property
     def data(self) -> dict:
-        return dict(self)
+        return _unwrap_nested(self)
 
     @data.setter
     def data(self, value: dict):
-        self.clear()
-        self.update(value)
+        super().clear()
+        super().update({k: _wrap_nested(v, self._save) for k, v in value.items()})
         self._save()
 
     def __repr__(self):
-        return f"PointerDict({dict(self)})"
+        return f"PointerDict({_unwrap_nested(self)})"
 
     def __str__(self):
-        return f"PointerDict({dict(self)})"
+        return f"PointerDict({_unwrap_nested(self)})"
 
     def __delitem__(self, __i):
         a = super().__delitem__(__i)
@@ -130,18 +299,24 @@ class PointerDict(dict):
         return a
 
     def __setitem__(self, __i, __v):
-        a = super().__setitem__(__i, __v)
+        a = super().__setitem__(__i, _wrap_nested(__v, self._save))
         self._save()
         return a
 
     def __ior__(self, __x):
-        a = super().__ior__(__x)
+        if isinstance(__x, dict):
+            wrapped = {k: _wrap_nested(v, self._save) for k, v in __x.items()}
+        else:
+            wrapped = [(k, _wrap_nested(v, self._save)) for k, v in __x]
+        a = super().__ior__(wrapped)
         self._save()
         return a
 
     def pop(self, __i, *args):
+        existed = __i in self
         a = super().pop(__i, *args)
-        self._save()
+        if existed:
+            self._save()
         return a
 
     def popitem(self):
@@ -154,16 +329,23 @@ class PointerDict(dict):
         self._save()
 
     def update(self, *args, **kwargs):
-        super().update(*args, **kwargs)
+        merged = dict(*args, **kwargs)
+        super().update({k: _wrap_nested(v, self._save) for k, v in merged.items()})
         self._save()
 
     def setdefault(self, __key, __default=None):
-        result = super().setdefault(__key, __default)
-        self._save()
+        existed = __key in self
+        wrapped = _wrap_nested(__default, self._save) if not existed else None
+        result = super().setdefault(__key, wrapped)
+        if not existed:
+            self._save()
         return result
 
+    def todict(self) -> dict:
+        return _unwrap_nested(self)
+
     def _save(self):
-        self._db.set(self._module, self._key, dict(self))
+        self._db.set(self._module, self._key, _unwrap_nested(self))
 
 
 class SafeClientProxy:
@@ -187,6 +369,10 @@ class SafeClientProxy:
             "get_permissions",
             "get_full_user",
             "get_full_channel",
+            "get_fulluser",
+            "get_fullchannel",
+            "force_get_entity",
+            "get_perms_cached",
             "resolve_entity",
             "forward_messages",
             "get_common_chats",
@@ -210,6 +396,28 @@ class SafeClientProxy:
     def __init__(self, client, owner_id: int | None = None):
         self._client = client
         self._owner_id = owner_id or getattr(client, "tg_id", None)
+        self._compat_cache: dict[tuple, tuple[float, typing.Any]] = {}
+
+    def _cache_get(self, key: tuple):
+        entry = self._compat_cache.get(key)
+        if entry is None:
+            return _MISSING
+        expires_at, value = entry
+        if expires_at > time.monotonic():
+            return value
+        self._compat_cache.pop(key, None)
+        return _MISSING
+
+    def _cache_set(self, key: tuple, value: typing.Any, exp: float) -> None:
+        if exp <= 0:
+            return
+        now = time.monotonic()
+        if len(self._compat_cache) >= 256:
+            for k in [k for k, (e, _) in self._compat_cache.items() if e <= now]:
+                self._compat_cache.pop(k, None)
+            if len(self._compat_cache) >= 256:
+                self._compat_cache.pop(next(iter(self._compat_cache)), None)
+        self._compat_cache[key] = (now + exp, value)
 
     def __getattr__(self, name: str):
         if name.startswith("_"):
@@ -245,6 +453,69 @@ class SafeClientProxy:
     @property
     def parse_mode(self):
         return getattr(self._client, "parse_mode", "html")
+
+    async def force_get_entity(self, entity):
+        if hasattr(self._client, "force_get_entity"):
+            return await self._client.force_get_entity(entity)
+        return await self._client.get_entity(entity)
+
+    async def get_perms_cached(
+        self,
+        entity,
+        user=None,
+        exp: int = 300,
+        force: bool = False,
+    ):
+        if hasattr(self._client, "get_perms_cached"):
+            return await self._client.get_perms_cached(
+                entity, user=user, exp=exp, force=force
+            )
+        key = ("perms", getattr(entity, "id", entity), getattr(user, "id", user))
+        if not force:
+            cached = self._cache_get(key)
+            if cached is not _MISSING:
+                return cached
+        result = await self._client.get_permissions(entity, user)
+        self._cache_set(key, result, exp)
+        return result
+
+    async def get_fullchannel(
+        self,
+        channel,
+        exp: int = 300,
+        force: bool = False,
+    ):
+        if hasattr(self._client, "get_fullchannel"):
+            return await self._client.get_fullchannel(channel, exp=exp, force=force)
+        key = ("fullchannel", getattr(channel, "id", channel))
+        if not force:
+            cached = self._cache_get(key)
+            if cached is not _MISSING:
+                return cached
+        from telethon.tl.functions.channels import GetFullChannelRequest
+
+        result = await self._client(GetFullChannelRequest(channel))
+        self._cache_set(key, result, exp)
+        return result
+
+    async def get_fulluser(
+        self,
+        user,
+        exp: int = 300,
+        force: bool = False,
+    ):
+        if hasattr(self._client, "get_fulluser"):
+            return await self._client.get_fulluser(user, exp=exp, force=force)
+        key = ("fulluser", getattr(user, "id", user))
+        if not force:
+            cached = self._cache_get(key)
+            if cached is not _MISSING:
+                return cached
+        from telethon.tl.functions.users import GetFullUserRequest
+
+        result = await self._client(GetFullUserRequest(user))
+        self._cache_set(key, result, exp)
+        return result
 
 
 class SafeDatabaseProxy:

@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import importlib
 import importlib.util
+import inspect
 import json
 import re
 import sys
@@ -24,7 +25,8 @@ if TYPE_CHECKING:
 
 from . import security
 from . import translat as translations
-from .config import ConfigValue, LibraryConfig, ModuleConfig
+from . import utils as _utils_module
+from .config import ConfigCategory, ConfigValue, LibraryConfig, ModuleConfig
 from .decorators import (
     InfiniteLoop,
     Placeholder,
@@ -34,13 +36,18 @@ from .decorators import (
     inline_handler,
     loop,
     on,
+    placeholder,
+    ratelimit,
     raw_handler,
     tag,
     tds,
+    translatable_docstring,
     watcher,
 )
 from .dependencies import VALID_PIP_PACKAGES
 from .proxies import (
+    NestedPointerDict,
+    NestedPointerList,
     PointerDict,
     PointerList,
     SafeAllModulesProxy,
@@ -65,6 +72,7 @@ from .types import (
     CoreOverwriteError,
     CoreUnloadError,
     HerokuReplyMarkup,
+    InlineDownError,
     JSONSerializable,
     ListLike,
     LoadError,
@@ -620,12 +628,19 @@ def _create_types_stub(parent_pkg_name: str) -> types.ModuleType:
         "SelfUnload": SelfUnload,
         "SelfSuspend": SelfSuspend,
         "StopLoop": StopLoop,
+        "InlineDownError": InlineDownError,
+        "ConfigCategory": ConfigCategory,
+        "ConfigValue": ConfigValue,
+        "ModuleConfig": ModuleConfig,
+        "LibraryConfig": LibraryConfig,
         "Module": Module,
         "Library": Library,
         "InlineProxy": InlineProxy,
         "DbProxy": DbProxy,
         "PointerList": PointerList,
         "PointerDict": PointerDict,
+        "NestedPointerList": NestedPointerList,
+        "NestedPointerDict": NestedPointerDict,
         "SafeClientProxy": SafeClientProxy,
         "SafeDatabaseProxy": SafeDatabaseProxy,
         "SafeInlineProxy": SafeInlineProxy,
@@ -1156,6 +1171,26 @@ def _install_extended_submodules(
     tl_cache_mod = _create_tl_cache_stub(parent_pkg_name)
     web_mod, web_core_mod = _create_web_stub(parent_pkg_name)
 
+    pointers_mod = types.ModuleType(f"{parent_pkg_name}.pointers")
+    pointers_mod.__file__ = "<hikka_compat pointers>"
+    pointers_mod.__package__ = parent_pkg_name
+    pointers_mod.PointerList = PointerList
+    pointers_mod.PointerDict = PointerDict
+    pointers_mod.NestedPointerList = NestedPointerList
+    pointers_mod.NestedPointerDict = NestedPointerDict
+
+    database_mod = types.ModuleType(f"{parent_pkg_name}.database")
+    database_mod.__file__ = "<hikka_compat database>"
+    database_mod.__package__ = parent_pkg_name
+    database_mod.Database = DbProxy
+    database_mod.PointerList = PointerList
+    database_mod.PointerDict = PointerDict
+
+    dispatcher_mod = types.ModuleType(f"{parent_pkg_name}.dispatcher")
+    dispatcher_mod.__file__ = "<hikka_compat dispatcher>"
+    dispatcher_mod.__package__ = parent_pkg_name
+    dispatcher_mod.SecurityManager = security.SecurityChecker
+
     parent_mod.main = main_mod
     parent_mod.version = version_mod
     parent_mod.types = types_mod
@@ -1165,6 +1200,9 @@ def _install_extended_submodules(
     parent_mod.compat = compat_mod
     parent_mod.tl_cache = tl_cache_mod
     parent_mod.web = web_mod
+    parent_mod.pointers = pointers_mod
+    parent_mod.database = database_mod
+    parent_mod.dispatcher = dispatcher_mod
 
     sys.modules[f"{parent_pkg_name}.main"] = main_mod
     sys.modules[f"{parent_pkg_name}.version"] = version_mod
@@ -1177,26 +1215,51 @@ def _install_extended_submodules(
     sys.modules[f"{parent_pkg_name}.tl_cache"] = tl_cache_mod
     sys.modules[f"{parent_pkg_name}.web"] = web_mod
     sys.modules[f"{parent_pkg_name}.web.core"] = web_core_mod
+    sys.modules[f"{parent_pkg_name}.pointers"] = pointers_mod
+    sys.modules[f"{parent_pkg_name}.database"] = database_mod
+    sys.modules[f"{parent_pkg_name}.dispatcher"] = dispatcher_mod
 
     # Also expose as 'heroku' and 'hikka' sys.modules aliases
     for _alias in ("heroku", "hikka"):
-        if _alias not in sys.modules:
-            sys.modules[_alias] = parent_mod
-            for _sub, _submod in [
-                (f"{_alias}.main", main_mod),
-                (f"{_alias}.version", version_mod),
-                (f"{_alias}.types", types_mod),
-                (f"{_alias}.log", log_mod),
-                (f"{_alias}._internal", internal_mod),
-                (f"{_alias}._local_storage", local_storage_mod),
-                (f"{_alias}.compat", compat_mod),
-                (f"{_alias}.compat.geek", geek_mod),
-                (f"{_alias}.tl_cache", tl_cache_mod),
-                (f"{_alias}.web", web_mod),
-                (f"{_alias}.web.core", web_core_mod),
-            ]:
-                if _sub not in sys.modules:
-                    sys.modules[_sub] = _submod
+        sys.modules.setdefault(_alias, parent_mod)
+        for _sub, _submod in [
+            (f"{_alias}.main", main_mod),
+            (f"{_alias}.version", version_mod),
+            (f"{_alias}.types", types_mod),
+            (f"{_alias}.log", log_mod),
+            (f"{_alias}._internal", internal_mod),
+            (f"{_alias}._local_storage", local_storage_mod),
+            (f"{_alias}.compat", compat_mod),
+            (f"{_alias}.compat.geek", geek_mod),
+            (f"{_alias}.tl_cache", tl_cache_mod),
+            (f"{_alias}.web", web_mod),
+            (f"{_alias}.web.core", web_core_mod),
+            (f"{_alias}.pointers", pointers_mod),
+            (f"{_alias}.database", database_mod),
+            (f"{_alias}.dispatcher", dispatcher_mod),
+        ]:
+            sys.modules.setdefault(_sub, _submod)
+        for _core_attr in (
+            "loader",
+            "utils",
+            "security",
+            "translations",
+            "inline",
+            "validators",
+            "strings",
+            "libraries",
+        ):
+            _core_mod = getattr(parent_mod, _core_attr, None)
+            if _core_mod is not None:
+                sys.modules.setdefault(f"{_alias}.{_core_attr}", _core_mod)
+        _inline_mod = getattr(parent_mod, "inline", None)
+        if _inline_mod is not None:
+            if not hasattr(_inline_mod, "__path__"):
+                _inline_mod.__path__ = []
+            for _sub_name in ("types", "utils"):
+                _sub_mod = getattr(_inline_mod, _sub_name, None)
+                if _sub_mod is not None:
+                    sys.modules.setdefault(f"{_alias}.inline.{_sub_name}", _sub_mod)
 
 
 def _ensure_fake_package() -> str:
@@ -1216,6 +1279,11 @@ def _ensure_fake_package() -> str:
             loader_mod.debug_method = debug_method
             loader_mod.inline_handler = inline_handler
             loader_mod.callback_handler = callback_handler
+            loader_mod.ratelimit = ratelimit
+            loader_mod.translatable_docstring = translatable_docstring
+            loader_mod.placeholder = placeholder
+            loader_mod.ConfigCategory = ConfigCategory
+            loader_mod.InlineDownError = InlineDownError
             if not hasattr(loader_mod, "get_module_hash"):
                 loader_mod.get_module_hash = lambda mod: hashlib.sha1(
                     (
@@ -1550,6 +1618,8 @@ def _ensure_fake_package() -> str:
         loader_mod.ConfigValue = ConfigValue
         loader_mod.validators = validators
     loader_mod.tds = tds
+    loader_mod.translatable_docstring = translatable_docstring
+    loader_mod.ratelimit = ratelimit
     loader_mod.tag = tag
     loader_mod.command = command
     loader_mod.loop = loop
@@ -1557,6 +1627,9 @@ def _ensure_fake_package() -> str:
     loader_mod.debug_method = debug_method
     loader_mod.InfiniteLoop = InfiniteLoop
     loader_mod.Placeholder = Placeholder
+    loader_mod.placeholder = placeholder
+    loader_mod.ConfigCategory = ConfigCategory
+    loader_mod.InlineDownError = InlineDownError
     loader_mod.Modules = _AllModulesStub
     loader_mod.SafeAllModulesProxy = _SafeAllModulesProxy
     loader_mod.SafeClientProxy = _ProxyWrapper
@@ -1621,6 +1694,19 @@ def _ensure_fake_package() -> str:
         if _attr_name.startswith("_"):
             continue
         setattr(utils_mod, _attr_name, getattr(_Utils, _attr_name))
+    for _const_name in (
+        "IS_DOCKER",
+        "IS_HIKKAHOST",
+        "IS_MACOS",
+        "IS_USERLAND",
+        "IS_WINDOWS",
+        "IS_WSL",
+        "TAG_RE",
+        "TELEGRAM_HTML_TAGS",
+        "emoji_pattern",
+        "init_ts",
+    ):
+        setattr(utils_mod, _const_name, getattr(_utils_module, _const_name))
     utils_mod.BASEDIR = ""
     utils_mod.USERS_DIR = ""
     utils_mod.DOWNLOADS_DIR = ""
@@ -1648,19 +1734,33 @@ def _ensure_fake_package() -> str:
 
     inline_types_mod = types.ModuleType(f"{_FAKE_PKG_NAME}.inline.types")
     for _attr_name in dir(_inline_types):
-        if not _attr_name.startswith("_"):
-            setattr(inline_types_mod, _attr_name, getattr(_inline_types, _attr_name))
+        if _attr_name.startswith("_"):
+            continue
+        _attr_val = getattr(_inline_types, _attr_name)
+        if isinstance(_attr_val, types.ModuleType):
+            continue
+        setattr(inline_types_mod, _attr_name, _attr_val)
 
     inline_mod = types.ModuleType(f"{_FAKE_PKG_NAME}.inline")
-    inline_mod.types = inline_types_mod
+    inline_mod.__path__ = []
+    inline_mod.__package__ = f"{_FAKE_PKG_NAME}.inline"
     for _attr_name in dir(_inline_types):
-        if not _attr_name.startswith("_"):
-            setattr(inline_mod, _attr_name, getattr(_inline_types, _attr_name))
+        if _attr_name.startswith("_"):
+            continue
+        _attr_val = getattr(_inline_types, _attr_name)
+        if isinstance(_attr_val, types.ModuleType):
+            continue
+        setattr(inline_mod, _attr_name, _attr_val)
+    inline_mod.types = inline_types_mod
 
     inline_utils_mod = types.ModuleType(f"{_FAKE_PKG_NAME}.inline.utils")
     for _attr_name in dir(_inline_utils):
-        if not _attr_name.startswith("_"):
-            setattr(inline_utils_mod, _attr_name, getattr(_inline_utils, _attr_name))
+        if _attr_name.startswith("_"):
+            continue
+        _attr_val = getattr(_inline_utils, _attr_name)
+        if isinstance(_attr_val, types.ModuleType):
+            continue
+        setattr(inline_utils_mod, _attr_name, _attr_val)
 
     inline_mod.utils = inline_utils_mod
 
@@ -1803,56 +1903,113 @@ def _find_library_class(mod_obj: types.ModuleType) -> type | None:
     return candidates[0]
 
 
+_WATCHER_TAG_ALIASES: dict[str, str] = {
+    "no_commands": "no_commands",
+    "only_commands": "only_commands",
+    "out": "out",
+    "only_out": "out",
+    "no_out": "incoming",
+    "in": "incoming",
+    "in_": "incoming",
+    "incoming": "incoming",
+    "only_messages": "only_messages",
+    "editable": "editable",
+    "only_pm": "only_pm",
+    "no_pm": "no_pm",
+    "only_groups": "only_groups",
+    "no_groups": "no_groups",
+    "only_channels": "only_channels",
+    "no_channels": "no_channels",
+    "only_media": "only_media",
+    "no_media": "no_media",
+    "only_photos": "only_photos",
+    "no_photos": "no_photos",
+    "only_videos": "only_videos",
+    "no_videos": "no_videos",
+    "only_audios": "only_audios",
+    "no_audios": "no_audios",
+    "only_docs": "only_docs",
+    "no_docs": "no_docs",
+    "only_stickers": "only_stickers",
+    "no_stickers": "no_stickers",
+    "only_forwards": "only_forwards",
+    "no_forwards": "no_forwards",
+    "only_reply": "only_reply",
+    "no_reply": "no_reply",
+    "only_inline": "only_inline",
+    "no_inline": "no_inline",
+    "mention": "mention",
+    "no_mention": "no_mention",
+    "only_bots": "only_bots",
+    "no_bots": "no_bots",
+    "startswith": "startswith",
+    "endswith": "endswith",
+    "contains": "contains",
+    "regex": "regex",
+    "from_id": "from_id",
+    "chat_id": "chat_id",
+    "filter": "filter",
+}
+
+
 def _normalize_watcher_tags(method: Callable) -> dict:
     tags = dict(getattr(method, "__watcher_kwargs__", {}) or {})
     for tag_name in getattr(method, "__watcher_tags__", ()) or ():
         if isinstance(tag_name, str):
             tags.setdefault(tag_name, True)
 
-    if tags.pop("in", False):
-        tags["incoming"] = True
+    # Also pick up tags attached via @loader.tag(...) directly on the method.
+    func_obj = getattr(method, "__func__", method)
+    for raw_key in _WATCHER_TAG_ALIASES:
+        if raw_key in tags:
+            continue
+        val = getattr(func_obj, raw_key, None)
+        if val is None:
+            val = getattr(method, raw_key, None)
+        if val is not None and val is not False:
+            tags[raw_key] = val
 
-    aliases = {
-        "no_commands": "no_commands",
-        "only_commands": "only_commands",
-        "out": "out",
-        "incoming": "incoming",
-        "only_pm": "only_pm",
-        "no_pm": "no_pm",
-        "only_groups": "only_groups",
-        "no_groups": "no_groups",
-        "only_channels": "only_channels",
-        "no_channels": "no_channels",
-        "only_media": "only_media",
-        "no_media": "no_media",
-        "only_photos": "only_photos",
-        "no_photos": "no_photos",
-        "only_videos": "only_videos",
-        "no_videos": "no_videos",
-        "only_audios": "only_audios",
-        "no_audios": "no_audios",
-        "only_docs": "only_docs",
-        "no_docs": "no_docs",
-        "only_stickers": "only_stickers",
-        "no_stickers": "no_stickers",
-        "only_forwards": "only_forwards",
-        "no_forwards": "no_forwards",
-        "only_reply": "only_reply",
-        "no_reply": "no_reply",
-        "only_inline": "only_inline",
-        "no_inline": "no_inline",
-        "startswith": "startswith",
-        "endswith": "endswith",
-        "contains": "contains",
-        "regex": "regex",
-        "from_id": "from_id",
-        "chat_id": "chat_id",
-        "filter": "filter",
-    }
-    normalized = {}
+    normalized: dict[str, Any] = {}
     for key, value in tags.items():
-        mapped = aliases.get(key)
-        if mapped:
+        mapped = _WATCHER_TAG_ALIASES.get(key)
+        if not mapped:
+            continue
+        if mapped in ("startswith", "endswith", "contains"):
+            normalized[mapped] = (
+                tuple(str(x) for x in value)
+                if isinstance(value, (list, tuple, set))
+                else (str(value),)
+            )
+        elif mapped == "regex":
+            try:
+                normalized[mapped] = (
+                    value if isinstance(value, re.Pattern) else re.compile(str(value))
+                )
+            except re.error:
+                normalized[mapped] = None
+        elif mapped == "from_id":
+            normalized[mapped] = (
+                frozenset(value)
+                if isinstance(value, (list, tuple, set, frozenset))
+                else frozenset((value,))
+            )
+        elif mapped == "chat_id":
+            chat_ids: set[Any] = set()
+            items = (
+                value
+                if isinstance(value, (list, tuple, set, frozenset))
+                else (value,)
+            )
+            for item in items:
+                chat_ids.add(item)
+                if isinstance(item, int):
+                    s = str(item)
+                    if s.startswith("-100") and len(s) > 4:
+                        chat_ids.add(int(s[4:]))
+                    elif item < 0:
+                        chat_ids.add(abs(item))
+            normalized[mapped] = frozenset(chat_ids)
+        else:
             normalized[mapped] = value
     return normalized
 
@@ -1875,6 +2032,33 @@ def _log_exception_cause(logger, prefix: str, exc: BaseException) -> None:
     )
 
 
+def _chat_id_matches(actual: Any, expected: Any) -> bool:
+    if actual is None:
+        return False
+    expected_set = (
+        expected
+        if isinstance(expected, (set, frozenset, list, tuple))
+        else (expected,)
+    )
+    if actual in expected_set:
+        return True
+    if isinstance(actual, int):
+        s = str(actual)
+        if s.startswith("-100") and len(s) > 4 and int(s[4:]) in expected_set:
+            return True
+        if actual < 0 and abs(actual) in expected_set:
+            return True
+    return False
+
+
+def _sender_id_matches(actual: Any, expected: Any) -> bool:
+    if actual is None:
+        return False
+    if isinstance(expected, (set, frozenset, list, tuple)):
+        return actual in expected
+    return actual == expected
+
+
 def _watcher_passes_filters(event: Any, tags: dict, kernel) -> bool:
     msg = getattr(event, "message", event)
     text = getattr(msg, "raw_text", None) or getattr(msg, "text", "") or ""
@@ -1884,16 +2068,34 @@ def _watcher_passes_filters(event: Any, tags: dict, kernel) -> bool:
         return False
     if tags.get("incoming") and getattr(msg, "out", False):
         return False
+    if tags.get("only_messages") and getattr(msg, "action", None) is not None:
+        return False
+    if tags.get("editable") and (
+        not getattr(msg, "out", False)
+        or getattr(msg, "fwd_from", None)
+        or getattr(msg, "sticker", None)
+        or getattr(msg, "via_bot_id", None)
+    ):
+        return False
 
     chat = getattr(event, "chat", None)
     is_pm = False
     is_group = False
     is_channel = False
     if chat is not None:
-        is_group = bool(
-            getattr(chat, "megagroup", False) or getattr(chat, "gigagroup", False)
-        )
         is_channel = bool(getattr(chat, "broadcast", False))
+        is_group = bool(
+            getattr(chat, "megagroup", False)
+            or getattr(chat, "gigagroup", False)
+            or (
+                not is_channel
+                and (
+                    getattr(event, "is_group", False)
+                    or type(chat).__name__ == "Chat"
+                    or getattr(chat, "participants_count", None) is not None
+                )
+            )
+        )
         is_pm = not is_group and not is_channel
     else:
         is_pm = bool(getattr(event, "is_private", False))
@@ -1957,6 +2159,19 @@ def _watcher_passes_filters(event: Any, tags: dict, kernel) -> bool:
     if tags.get("no_reply") and reply:
         return False
 
+    mentioned = bool(getattr(msg, "mentioned", False))
+    if tags.get("mention") and not mentioned:
+        return False
+    if tags.get("no_mention") and mentioned:
+        return False
+
+    sender = getattr(event, "sender", None) or getattr(msg, "sender", None)
+    sender_is_bot = bool(getattr(sender, "bot", False))
+    if tags.get("only_bots") and not sender_is_bot:
+        return False
+    if tags.get("no_bots") and sender_is_bot:
+        return False
+
     if tags.get("only_inline") and not getattr(msg, "via_bot_id", None):
         return False
     if tags.get("no_inline") and getattr(msg, "via_bot_id", None):
@@ -1966,22 +2181,41 @@ def _watcher_passes_filters(event: Any, tags: dict, kernel) -> bool:
     if tags.get("only_commands") and not text.startswith(prefix):
         return False
 
-    if "startswith" in tags and not text.startswith(str(tags["startswith"])):
-        return False
-    if "endswith" in tags and not text.endswith(str(tags["endswith"])):
-        return False
-    if "contains" in tags and str(tags["contains"]) not in text:
-        return False
+    if "startswith" in tags:
+        sw = tags["startswith"]
+        prefixes = sw if isinstance(sw, tuple) else (str(sw),)
+        if not text.startswith(prefixes):
+            return False
+    if "endswith" in tags:
+        ew = tags["endswith"]
+        suffixes = ew if isinstance(ew, tuple) else (str(ew),)
+        if not text.endswith(suffixes):
+            return False
+    if "contains" in tags:
+        ct = tags["contains"]
+        needles = ct if isinstance(ct, tuple) else (str(ct),)
+        if not any(needle in text for needle in needles):
+            return False
     if "regex" in tags:
+        pattern = tags["regex"]
+        if pattern is None:
+            return False
         try:
-            if not re.search(str(tags["regex"]), text):
+            if isinstance(pattern, re.Pattern):
+                if not pattern.search(text):
+                    return False
+            elif not re.search(str(pattern), text):
                 return False
         except re.error:
             return False
 
-    if "from_id" in tags and getattr(event, "sender_id", None) != tags["from_id"]:
+    if "from_id" in tags and not _sender_id_matches(
+        getattr(event, "sender_id", None), tags["from_id"]
+    ):
         return False
-    if "chat_id" in tags and getattr(event, "chat_id", None) != tags["chat_id"]:
+    if "chat_id" in tags and not _chat_id_matches(
+        getattr(event, "chat_id", None), tags["chat_id"]
+    ):
         return False
 
     custom_filter = tags.get("filter")
@@ -2287,6 +2521,13 @@ async def load_hikka_module(
         return False, f"Error instantiating {cls.__name__}: {e}", {}
 
     instance._mcub_bind(kernel, module_type, module_name=module_name)
+    if hasattr(instance, "internal_init") and callable(instance.internal_init):
+        try:
+            instance.internal_init()
+        except Exception as e:
+            kernel.logger.warning(
+                f"[hikka_compat] internal_init() error in {module_name}: {e}"
+            )
 
     db_proxy = getattr(instance, "db", None)
     if db_proxy is not None and getattr(kernel, "db_manager", None):
@@ -2428,8 +2669,12 @@ async def load_hikka_module(
             _wrapped_handler._original = method
 
             doc = getattr(method, "__doc__", None)
-            doc_en = getattr(method, "doc_en", None)
-            doc_ru = getattr(method, "doc_ru", None)
+            doc_en = getattr(method, "doc_en", None) or getattr(method, "en_doc", None)
+            doc_ru = (
+                getattr(method, "doc_ru", None)
+                or getattr(method, "__doc_ru__", None)
+                or getattr(method, "ru_doc", None)
+            )
             doc_dict = getattr(method, "doc", None)
 
             if doc:
@@ -2525,9 +2770,12 @@ async def load_hikka_module(
                     inline_proxy=inline_proxy,
                     original_call=event,
                     inline_message_id=getattr(event, "inline_message_id", None),
-                    chat_id=getattr(event, "chat_instance", None),
+                    chat_id=getattr(event, "chat_id", None),
                     message_id=getattr(event, "message_id", None),
-                    from_user_id=getattr(getattr(event, "from_user", None), "id", None),
+                    from_user_id=(
+                        getattr(getattr(event, "from_user", None), "id", None)
+                        or getattr(event, "sender_id", None)
+                    ),
                 )
             )
 
@@ -2659,18 +2907,43 @@ async def load_hikka_module(
 
     if hasattr(instance, "client_ready") and callable(instance.client_ready):
         try:
-            await _maybe_await(instance.client_ready(instance.client, instance.db))
-            instance._hikka_compat_ready = True
-        except TypeError:
             try:
-                await _maybe_await(instance.client_ready())
-                instance._hikka_compat_ready = True
-            except (SelfUnload, SelfSuspend):
-                raise
-            except Exception as e:
-                kernel.logger.warning(
-                    f"[hikka_compat] client_ready() error in {module_name}: {e}"
+                sig = inspect.signature(instance.client_ready)
+                pos_params = [
+                    p
+                    for p in sig.parameters.values()
+                    if p.kind
+                    in (
+                        inspect.Parameter.POSITIONAL_ONLY,
+                        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                    )
+                ]
+                has_varargs = any(
+                    p.kind == inspect.Parameter.VAR_POSITIONAL
+                    for p in sig.parameters.values()
                 )
+            except (TypeError, ValueError):
+                pos_params = [None, None]
+                has_varargs = False
+
+            if has_varargs or len(pos_params) >= 2:
+                await _maybe_await(instance.client_ready(instance.client, instance.db))
+            elif len(pos_params) == 1:
+                await _maybe_await(instance.client_ready(instance.client))
+            else:
+                await _maybe_await(instance.client_ready())
+            instance._hikka_compat_ready = True
+        except LoadError as e:
+            kernel.logger.info(
+                f"[hikka_compat] {module_name} aborted load on client_ready: {e}"
+            )
+            await unload_hikka_module(kernel, module_name)
+            kernel.clear_loading_module()
+            return (
+                False,
+                str(e) or "LoadError",
+                {"registered": registered_cmds, "conflicts": conflicts},
+            )
         except SelfUnload as e:
             kernel.logger.info(
                 f"[hikka_compat] {module_name} self-unloaded on client_ready: {e}"
@@ -2695,19 +2968,49 @@ async def load_hikka_module(
             )
         except Exception as e:
             kernel.logger.warning(
-                f"[hikka_compat] client_ready() error in {module_name}: {e}"
+                f"[hikka_compat] client_ready() error in {module_name}: {e}",
+                exc_info=True,
+            )
+            await unload_hikka_module(kernel, module_name)
+            kernel.clear_loading_module()
+            return (
+                False,
+                f"Error in client_ready() of {module_name}: {e}",
+                {"registered": registered_cmds, "conflicts": conflicts},
             )
     else:
         instance._hikka_compat_ready = True
 
-    for _loop_obj in loop_handles:
-        if getattr(_loop_obj, "autostart", False):
-            try:
-                _loop_obj.start()
-            except Exception as e:
-                kernel.logger.warning(
-                    f"[hikka_compat] loop autostart failed in {module_name}: {e}"
-                )
+    if (
+        getattr(instance, "_hikka_compat_ready", False)
+        and not getattr(instance, "_self_suspended", False)
+        and not getattr(instance, "_inline_ready_called", False)
+        and hasattr(instance, "inline_ready")
+        and callable(instance.inline_ready)
+        and (
+            getattr(kernel, "bot_client", None) is not None
+            or getattr(getattr(instance, "inline", None), "init_complete", False)
+        )
+    ):
+        instance._inline_ready_called = True
+        try:
+            await _maybe_await(instance.inline_ready())
+        except Exception as e:
+            kernel.logger.warning(
+                f"[hikka_compat] inline_ready() error in {module_name}: {e}"
+            )
+
+    if getattr(instance, "_hikka_compat_ready", False) and not getattr(
+        instance, "_self_suspended", False
+    ):
+        for _loop_obj in loop_handles:
+            if getattr(_loop_obj, "autostart", False):
+                try:
+                    _loop_obj.start()
+                except Exception as e:
+                    kernel.logger.warning(
+                        f"[hikka_compat] loop autostart failed in {module_name}: {e}"
+                    )
 
     kernel.clear_loading_module()
 
@@ -2747,10 +3050,26 @@ def _clean_module_inline_units(
                 except Exception:
                     pass
 
+    stale_set = set(stale_unit_ids)
     for key in list(custom_map):
         payload = custom_map.get(key) or {}
-        if payload.get("unit_id") in stale_unit_ids:
+        owner = payload.get("module_name", "")
+        if payload.get("unit_id") in stale_set or (
+            isinstance(owner, str) and owner.lower() == module_lower
+        ):
             custom_map.pop(key, None)
+
+    cb_map = getattr(kernel, "inline_callback_map", None)
+    if isinstance(cb_map, dict):
+        for key in list(cb_map):
+            payload = cb_map.get(key) or {}
+            if not isinstance(payload, dict):
+                continue
+            owner = payload.get("module_name", "")
+            if payload.get("unit_id") in stale_set or (
+                isinstance(owner, str) and owner.lower() == module_lower
+            ):
+                cb_map.pop(key, None)
 
     if stale_unit_ids:
         kernel.logger.debug(
@@ -2758,6 +3077,30 @@ def _clean_module_inline_units(
             module_name,
             len(stale_unit_ids),
         )
+
+
+async def notify_inline_ready(kernel: Any) -> None:
+    """Notify loaded Hikka/Heroku modules once the inline bot becomes ready."""
+    for module_name, instance in list(getattr(kernel, "loaded_modules", {}).items()):
+        if not getattr(instance, "_hikka_compat", False):
+            continue
+        if not getattr(instance, "_hikka_compat_ready", False):
+            continue
+        if getattr(instance, "_self_suspended", False):
+            continue
+        if getattr(instance, "_inline_ready_called", False):
+            continue
+        inline_proxy = getattr(instance, "inline", None)
+        if inline_proxy is not None:
+            inline_proxy.init_complete = True
+        if hasattr(instance, "inline_ready") and callable(instance.inline_ready):
+            instance._inline_ready_called = True
+            try:
+                await _maybe_await(instance.inline_ready())
+            except Exception as e:
+                kernel.logger.warning(
+                    f"[hikka_compat] inline_ready() error in {module_name}: {e}"
+                )
 
 
 async def unload_hikka_module(kernel, module_name: str) -> bool:
@@ -2776,8 +3119,30 @@ async def unload_hikka_module(kernel, module_name: str) -> bool:
 
     module_name = actual_name
 
+    instance._unloading = True
+
+    for loop_obj in getattr(instance, "_loop_handles", []):
+        try:
+            await _maybe_await(loop_obj.stop())
+        except Exception:
+            pass
+
+    managed_tasks = getattr(instance, "_managed_tasks", None)
+    if isinstance(managed_tasks, set):
+        current = asyncio.current_task()
+        to_cancel = [t for t in list(managed_tasks) if t is not current and not t.done()]
+        for task in to_cancel:
+            with contextlib.suppress(Exception):
+                task.cancel()
+        if to_cancel:
+            with contextlib.suppress(Exception):
+                await asyncio.wait(to_cancel, timeout=5.0)
+        managed_tasks.clear()
+
+    _Utils.unregister_atexit(instance)
+
     try:
-        await instance.on_unload()
+        await _maybe_await(instance.on_unload())
     except Exception as e:
         kernel.logger.warning(f"[hikka_compat] on_unload() error in {module_name}: {e}")
 
@@ -2791,12 +3156,6 @@ async def unload_hikka_module(kernel, module_name: str) -> bool:
     for pattern in getattr(instance, "_inline_patterns", []):
         kernel.inline_handlers.pop(pattern, None)
         kernel.inline_handlers_owners.pop(pattern, None)
-
-    for loop_obj in getattr(instance, "_loop_handles", []):
-        try:
-            await _maybe_await(loop_obj.stop())
-        except Exception:
-            pass
 
     for handle in getattr(instance, "_callback_event_handles", []):
         try:
@@ -2844,8 +3203,13 @@ async def unload_hikka_module(kernel, module_name: str) -> bool:
         if key.startswith(f"{_FAKE_PKG_NAME}.{module_name}."):
             sys.modules.pop(key, None)
 
-    sys.modules.pop("inline", None)
-    sys.modules.pop("inline.types", None)
+    has_other_hikka = any(
+        getattr(mod, "_hikka_compat", False)
+        for mod in getattr(kernel, "loaded_modules", {}).values()
+    )
+    if not has_other_hikka:
+        sys.modules.pop("inline", None)
+        sys.modules.pop("inline.types", None)
 
     kernel.logger.info(f"[hikka_compat] Unloaded '{module_name}'")
     return True

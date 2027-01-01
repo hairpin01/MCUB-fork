@@ -84,6 +84,15 @@ class StopLoop(Exception):
     pass
 
 
+class InlineDownError(AttributeError):
+    """Raised when accessing inline bot while it is not running."""
+
+    def __init__(self):
+        super().__init__(
+            "Inline bot isn't running: it failed to initialize or hasn't started yet."
+        )
+
+
 class CacheRecordEntity:
     def __init__(self, hashable_entity, resolved_entity, exp: int):
         self.entity = _copy.deepcopy(resolved_entity)
@@ -254,6 +263,7 @@ for _name, _val in {
     "SelfUnload": SelfUnload,
     "SelfSuspend": SelfSuspend,
     "StopLoop": StopLoop,
+    "InlineDownError": InlineDownError,
     "CacheRecordEntity": CacheRecordEntity,
     "CacheRecordPerms": CacheRecordPerms,
     "CacheRecordFullChannel": CacheRecordFullChannel,

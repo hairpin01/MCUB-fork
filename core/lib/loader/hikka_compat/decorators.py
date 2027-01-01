@@ -16,6 +16,15 @@ def tds(cls):
     return cls
 
 
+translatable_docstring = tds
+
+
+def ratelimit(func):
+    """Mark handler as ratelimited (Heroku/Hikka compatibility)."""
+    func.ratelimit = True
+    return func
+
+
 def tag(*tags, **kwarg_tags):
     """
     Tag function (esp. watchers) with some tags.
@@ -54,8 +63,10 @@ def command(*args, **kwargs):
         func.__command_kwargs__ = dict(kwargs)
         if "ru_doc" in kwargs:
             func.__doc_ru__ = kwargs["ru_doc"]
+            func.doc_ru = kwargs["ru_doc"]
         if "en_doc" in kwargs:
             func.__doc__ = func.__doc__ or kwargs["en_doc"]
+            func.doc_en = kwargs["en_doc"]
         if "alias" in kwargs:
             func.alias = kwargs["alias"]
         if "aliases" in kwargs:
@@ -209,9 +220,14 @@ class InfiniteLoop:
             return cls.MIN_INTERVAL
         return value
 
-    def _stop(self, *args, **kwargs):
-        if hasattr(self, "_wait_for_stop"):
+    def _on_task_done(self, task: asyncio.Task, stop_event: asyncio.Event | None = None):
+        if stop_event is not None:
+            stop_event.set()
+        if getattr(self, "_wait_for_stop", None) is not None:
             self._wait_for_stop.set()
+        if self._task is task:
+            self._task = None
+            self.status = False
 
     def _create_task(self, coro):
         try:
@@ -225,61 +241,75 @@ class InfiniteLoop:
         return loop.create_task(coro)
 
     def stop(self, *args, **kwargs):
-        if self._task:
-            self._wait_for_stop = asyncio.Event()
+        task = self._task
+        if task is not None and not task.done():
+            stop_event = getattr(self, "_wait_for_stop", None)
+            if stop_event is None or stop_event.is_set():
+                stop_event = asyncio.Event()
+                self._wait_for_stop = stop_event
+                task.add_done_callback(
+                    lambda finished, _ev=stop_event: self._on_task_done(finished, _ev)
+                )
             self.status = False
-            self._task.add_done_callback(self._stop)
-            self._task.cancel()
-            return self._create_task(self._wait_for_stop.wait())
+            task.cancel()
+            return self._create_task(stop_event.wait())
+        self._task = None
+        self.status = False
         return self._create_task(self._stop_placeholder())
 
     async def _stop_placeholder(self):
         return True
 
     def start(self, *args, **kwargs):
+        if self._task is not None and self._task.done():
+            self._task = None
         if not self._task:
-            self._task = asyncio.ensure_future(self.actual_loop(*args, **kwargs))
+            self._wait_for_stop = None
+            task = asyncio.ensure_future(self.actual_loop(*args, **kwargs))
+            self._task = task
+            task.add_done_callback(self._on_task_done)
 
     async def actual_loop(self, *args, **kwargs):
-        while not self.module_instance:
-            await asyncio.sleep(self.MODULE_WAIT_INTERVAL)
+        try:
+            while not self.module_instance:
+                await asyncio.sleep(self.MODULE_WAIT_INTERVAL)
 
-        if isinstance(self._stop_clause, str) and self._stop_clause:
-            self.module_instance.set(self._stop_clause, True)
+            if isinstance(self._stop_clause, str) and self._stop_clause:
+                self.module_instance.set(self._stop_clause, True)
 
-        self.status = True
+            self.status = True
 
-        while self.status:
-            if self._wait_before:
-                await asyncio.sleep(self.interval)
+            while self.status:
+                if self._wait_before:
+                    await asyncio.sleep(self.interval)
 
-            if (
-                isinstance(self._stop_clause, str)
-                and self._stop_clause
-                and not self.module_instance.get(self._stop_clause, False)
-            ):
-                break
+                if (
+                    isinstance(self._stop_clause, str)
+                    and self._stop_clause
+                    and not self.module_instance.get(self._stop_clause, False)
+                ):
+                    break
 
-            try:
-                await self.func(self.module_instance, *args, **kwargs)
-            except StopLoop:
-                break
-            except Exception:
-                now = time.monotonic()
-                if now - self._last_exception_log >= self.EXCEPTION_LOG_INTERVAL:
-                    self._last_exception_log = now
-                    logger.exception(
-                        "Hikka loop %s failed; continuing after %.3fs throttle",
-                        getattr(self.func, "__name__", repr(self.func)),
-                        self.interval,
-                    )
+                try:
+                    await self.func(self.module_instance, *args, **kwargs)
+                except StopLoop:
+                    break
+                except Exception:
+                    now = time.monotonic()
+                    if now - self._last_exception_log >= self.EXCEPTION_LOG_INTERVAL:
+                        self._last_exception_log = now
+                        logger.exception(
+                            "Hikka loop %s failed; continuing after %.3fs throttle",
+                            getattr(self.func, "__name__", repr(self.func)),
+                            self.interval,
+                        )
 
-            if not self._wait_before:
-                await asyncio.sleep(self.interval)
-
-        if hasattr(self, "_wait_for_stop"):
-            self._wait_for_stop.set()
-        self.status = False
+                if not self._wait_before:
+                    await asyncio.sleep(self.interval)
+        finally:
+            if getattr(self, "_wait_for_stop", None) is not None:
+                self._wait_for_stop.set()
+            self.status = False
 
     def __del__(self):
         with contextlib.suppress(Exception):

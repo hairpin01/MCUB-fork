@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
+import asyncio
+import inspect
 import logging
+import time
 import types
 from typing import NamedTuple
 
@@ -122,6 +125,13 @@ class SecurityGroup(NamedTuple):
     users: list[int]
     permissions: list[dict]
 
+    def todict(self) -> dict:
+        return {
+            "name": self.name,
+            "users": list(self.users),
+            "permissions": list(self.permissions),
+        }
+
 
 class SecurityChecker:
     """
@@ -129,11 +139,15 @@ class SecurityChecker:
     Validates user permissions against command security bitmaps.
     """
 
+    MAX_CACHE_SIZE = 512
+    CACHE_TTL = 60.0
+
     def __init__(self, client=None, db=None, owner_id: int | None = None):
         self._client = client
         self._db = db
         self._owner_id = owner_id
-        self._cache: dict[str, tuple[int, int | bool]] = {}
+        self._cache: dict[str, tuple[float, int]] = {}
+        self._inflight: dict[str, asyncio.Task[int]] = {}
 
         self.owner: int | None = owner_id
         self.sudo: list[int] = []
@@ -162,7 +176,10 @@ class SecurityChecker:
         users.update(self.support)
         return list(users)
 
-    def get_flags(self, user_id: int) -> int:
+    def get_flags(self, target) -> int:
+        if callable(target):
+            return getattr(target, "security", DEFAULT_PERMISSIONS)
+        user_id = target
         flags = 0
         if user_id == self.owner:
             flags |= OWNER | SUDO | SUPPORT
@@ -172,16 +189,61 @@ class SecurityChecker:
             flags |= SUPPORT
         return flags
 
-    async def check(self, func, event) -> bool:
-        security = getattr(func, "security", 0)
+    @staticmethod
+    def _is_handler_arg(obj) -> bool:
+        if isinstance(obj, int):
+            return True
+        if inspect.isroutine(obj):
+            return True
+        sec = getattr(obj, "security", None)
+        return isinstance(sec, int)
+
+    @classmethod
+    def _resolve_check_args(cls, args, kwargs):
+        func = kwargs.get("func")
+        event = kwargs.get("message")
+        if event is None:
+            event = kwargs.get("event")
+
+        if len(args) == 2:
+            first, second = args
+            first_is_handler = cls._is_handler_arg(first)
+            second_is_handler = cls._is_handler_arg(second)
+            if first_is_handler and not second_is_handler:
+                func, event = first, second
+            elif second_is_handler and not first_is_handler:
+                event, func = first, second
+            else:
+                func, event = first, second
+        elif len(args) == 1:
+            only = args[0]
+            if func is None and cls._is_handler_arg(only):
+                func = only
+            elif event is None:
+                event = only
+
+        user_id = kwargs.get("user_id")
+        return func, event, user_id
+
+    async def check(self, *args, **kwargs) -> bool:
+        func, event, explicit_user_id = self._resolve_check_args(args, kwargs)
+        if isinstance(func, int):
+            security = func
+        else:
+            security = getattr(func, "security", 0)
         if not security:
             return True
 
-        user_id = getattr(getattr(event, "from_user", None), "id", None)
-        if user_id is None:
-            user_id = getattr(event, "sender_id", None)
-        if user_id is None:
+        if security & EVERYONE:
             return True
+
+        user_id = explicit_user_id
+        if user_id is None and event is not None:
+            user_id = getattr(getattr(event, "from_user", None), "id", None)
+            if user_id is None:
+                user_id = getattr(event, "sender_id", None)
+        if user_id is None:
+            return False
 
         user_flags = self.get_flags(user_id)
 
@@ -189,11 +251,9 @@ class SecurityChecker:
             return True
         if security & (SUDO | SUPPORT) and (user_flags & (SUDO | SUPPORT)):
             return True
-        if security & EVERYONE:
-            return True
 
-        chat_id = getattr(event, "chat_id", None)
-        if chat_id is None:
+        chat_id = getattr(event, "chat_id", None) if event is not None else None
+        if chat_id is None and event is not None:
             msg = getattr(event, "message", None) or getattr(event, "_event", None)
             chat_id = getattr(msg, "chat_id", None) if msg else None
 
@@ -216,36 +276,52 @@ class SecurityChecker:
         ):
             return True
 
-        if chat_id is not None and isinstance(chat_id, int) and chat_id < 0:
-            admin_flags = self._get_admin_flags(chat_id, user_id)
+        if (
+            chat_id is not None
+            and isinstance(chat_id, int)
+            and chat_id < 0
+            and (security & (GROUP_ADMIN_ANY | GROUP_OWNER))
+        ):
+            admin_flags = await self._get_admin_flags(chat_id, user_id)
             if admin_flags is not None:
-                if security & GROUP_ADMIN_ANY and admin_flags & GROUP_ADMIN_ANY:
+                if security & admin_flags & GROUP_ADMIN_ANY:
                     return True
-                if security & GROUP_OWNER and admin_flags & GROUP_OWNER:
-                    return True
-                if security & GROUP_MEMBER:
+                if security & admin_flags & GROUP_OWNER:
                     return True
 
         return False
 
-    def _get_admin_flags(self, chat_id: int, user_id: int) -> int | None:
+    def _evict_cache(self, now: float) -> None:
+        expired = [k for k, (exp, _) in self._cache.items() if exp <= now]
+        for key in expired:
+            self._cache.pop(key, None)
+        while len(self._cache) >= self.MAX_CACHE_SIZE:
+            self._cache.pop(next(iter(self._cache)), None)
+
+    async def _get_admin_flags(self, chat_id: int, user_id: int) -> int | None:
         cache_key = f"{chat_id}:{user_id}"
+        now = time.monotonic()
         cached = self._cache.get(cache_key)
         if cached is not None:
-            ts, flags = cached
-            if ts > 0:
+            expires_at, flags = cached
+            if expires_at > now:
                 return flags
+            self._cache.pop(cache_key, None)
 
         if self._client is None:
             return None
 
-        try:
-            import asyncio
+        inflight = self._inflight.get(cache_key)
+        if inflight is not None and not inflight.done():
+            return await inflight
 
-            asyncio.ensure_future(self._resolve_admin_flags(chat_id, user_id))
-            return 0
-        except Exception:
-            return None
+        task = asyncio.create_task(self._resolve_admin_flags(chat_id, user_id))
+        self._inflight[cache_key] = task
+        try:
+            return await task
+        finally:
+            if self._inflight.get(cache_key) is task:
+                self._inflight.pop(cache_key, None)
 
     async def _resolve_admin_flags(self, chat_id: int, user_id: int) -> int:
         cache_key = f"{chat_id}:{user_id}"
@@ -255,56 +331,61 @@ class SecurityChecker:
             return flags
 
         try:
-
             entity = await self._client.get_entity(chat_id)
             participant = await self._client.get_permissions(entity, user_id)
 
-            if hasattr(participant, "is_creator") and participant.is_creator:
+            is_creator = bool(getattr(participant, "is_creator", False))
+            is_admin = bool(getattr(participant, "is_admin", False))
+            rights = getattr(participant, "admin_rights", None)
+
+            if is_creator:
                 flags |= GROUP_OWNER | GROUP_ADMIN_ANY | GROUP_MEMBER
-            elif hasattr(participant, "admin_rights") and participant.admin_rights:
-                rights = participant.admin_rights
-                flags |= GROUP_MEMBER
-                if rights.add_admins:
+            elif is_admin or rights:
+                flags |= GROUP_ADMIN | GROUP_MEMBER
+                source = rights if rights is not None else participant
+                if getattr(source, "add_admins", False) or getattr(
+                    participant, "add_admins", False
+                ):
                     flags |= GROUP_ADMIN_ADD_ADMINS
-                if rights.change_info:
+                if getattr(source, "change_info", False) or getattr(
+                    participant, "change_info", False
+                ):
                     flags |= GROUP_ADMIN_CHANGE_INFO
-                if rights.ban_users:
+                if getattr(source, "ban_users", False) or getattr(
+                    participant, "ban_users", False
+                ):
                     flags |= GROUP_ADMIN_BAN_USERS
-                if rights.delete_messages:
+                if getattr(source, "delete_messages", False) or getattr(
+                    participant, "delete_messages", False
+                ):
                     flags |= GROUP_ADMIN_DELETE_MESSAGES
-                if rights.pin_messages:
+                if getattr(source, "pin_messages", False) or getattr(
+                    participant, "pin_messages", False
+                ):
                     flags |= GROUP_ADMIN_PIN_MESSAGES
-                if rights.invite_users:
+                if getattr(source, "invite_users", False) or getattr(
+                    participant, "invite_users", False
+                ):
                     flags |= GROUP_ADMIN_INVITE_USERS
             else:
                 flags |= GROUP_MEMBER
 
-            self._cache[cache_key] = (60, flags)
+            now = time.monotonic()
+            self._evict_cache(now)
+            self._cache[cache_key] = (now + self.CACHE_TTL, flags)
             return flags
         except Exception as e:
             logger.debug("Failed to resolve admin flags: %s", e)
-            self._cache[cache_key] = (0, 0)
+            self._cache.pop(cache_key, None)
             return 0
 
     def clear_cache(self):
         self._cache.clear()
 
 
+SecurityManager = SecurityChecker
 sudo = _deprecated_sec("sudo")
 support = _deprecated_sec("support")
-
-
-class SecurityGroup(NamedTuple):
-    name: str
-    users: list[int]
-    permissions: list[dict]
-
-    def todict(self) -> dict:
-        return {
-            "name": self.name,
-            "users": list(self.users),
-            "permissions": list(self.permissions),
-        }
 
 
 class _SecurityModule(types.ModuleType):
@@ -348,5 +429,7 @@ for _name, _val in {
     "sudo": sudo,
     "support": support,
     "SecurityGroup": SecurityGroup,
+    "SecurityChecker": SecurityChecker,
+    "SecurityManager": SecurityManager,
 }.items():
     setattr(_security_mod, _name, _val)

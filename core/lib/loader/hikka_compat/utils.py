@@ -2,28 +2,68 @@
 # Copyright (c) 2026 Шмэлькa | @hairpin01
 
 import asyncio
+import atexit as _atexit
 import contextlib
 import functools
 import html
 import inspect
+import json
 import logging
 import os
 import platform
 import random
 import re
+import shlex
+import signal
 import string
 import subprocess
 import time
 import types
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 _PLACEHOLDERS: dict[str, dict] = {}
+_ATEXIT_HANDLERS: list[tuple[Any, Any]] = []
 _INIT_TS = time.perf_counter()
+init_ts = _INIT_TS
 logger = logging.getLogger(__name__)
+
+IS_DOCKER = "DOCKER" in os.environ
+IS_HIKKAHOST = "HIKKAHOST" in os.environ
+IS_MACOS = platform.system() == "Darwin" or "com.apple" in os.environ.get("PATH", "")
+IS_USERLAND = "userland" in os.environ.get("USER", "")
+IS_WINDOWS = platform.system() == "Windows"
+IS_WSL = "microsoft" in platform.release().lower()
+
+TAG_RE = re.compile(r"</?([a-zA-Z][a-zA-Z0-9\-]*)(?:\s[^<>]*)?>")
+TELEGRAM_HTML_TAGS = {
+    "strong",
+    "b",
+    "em",
+    "i",
+    "tg-spoiler",
+    "u",
+    "del",
+    "s",
+    "blockquote",
+    "code",
+    "pre",
+    "a",
+    "tg-emoji",
+    "emoji",
+}
+emoji_pattern = re.compile(
+    "["
+    "\U0001f600-\U0001f64f"
+    "\U0001f300-\U0001f5ff"
+    "\U0001f680-\U0001f6ff"
+    "\U0001f1e0-\U0001f1ff"
+    "]+",
+    flags=re.UNICODE,
+)
 
 
 def _looks_like_html(text: str) -> bool:
@@ -99,7 +139,6 @@ class _Utils:
             )
         return None
 
-    @staticmethod
     @staticmethod
     def _answer_find_proxy(message):
         inner = getattr(message, "_message", None)
@@ -201,6 +240,7 @@ class _Utils:
                 pass
         return None
 
+    @staticmethod
     async def answer_file(message, file: Any, caption: str | None = None, **kwargs):
         parse_mode = kwargs.pop("parse_mode", "html")
         if hasattr(message, "client") and hasattr(message, "chat_id"):
@@ -218,21 +258,64 @@ class _Utils:
     @staticmethod
     def get_args(message) -> list[str]:
         raw = _Utils.get_args_raw(message)
-        return [item for item in raw.split() if item]
+        if not raw:
+            return []
+        try:
+            parts = shlex.split(raw)
+        except ValueError:
+            parts = raw.split()
+        return [item for item in parts if item]
 
     @staticmethod
     def get_args_raw(message) -> str:
-        text = getattr(message, "raw_text", None) or getattr(message, "text", "") or ""
+        if isinstance(message, str):
+            text = message
+        else:
+            text = (
+                getattr(message, "raw_text", None)
+                or getattr(message, "text", None)
+                or getattr(message, "message", "")
+                or ""
+            )
+            if not isinstance(text, str):
+                text = ""
         parts = text.split(maxsplit=1)
         return parts[1].strip() if len(parts) > 1 else ""
 
     @staticmethod
-    def get_args_split_by(message, separator: str) -> list[str]:
-        return [
-            part.strip()
-            for part in _Utils.get_args_raw(message).split(separator)
-            if part.strip()
-        ]
+    def get_args_split_by(message, separator: str | Iterable[str]) -> list[str]:
+        raw = _Utils.get_args_raw(message)
+        if isinstance(separator, str):
+            sections = raw.split(separator)
+        else:
+            sections = [raw]
+            for sep in separator:
+                next_sections = []
+                for section in sections:
+                    next_sections.extend(section.split(sep))
+                sections = next_sections
+        return [part.strip() for part in sections if part.strip()]
+
+    @staticmethod
+    def get_args_int(message) -> list[int]:
+        result: list[int] = []
+        for arg in _Utils.get_args(message):
+            try:
+                result.append(int(arg))
+            except ValueError:
+                continue
+        return result
+
+    @staticmethod
+    def get_args_bool(message) -> list[bool]:
+        result: list[bool] = []
+        for arg in _Utils.get_args(message):
+            lowered = arg.lower()
+            if lowered in ("true", "yes", "1", "on"):
+                result.append(True)
+            elif lowered in ("false", "no", "0", "off"):
+                result.append(False)
+        return result
 
     @staticmethod
     def get_args_html(message) -> str:
@@ -243,16 +326,297 @@ class _Utils:
         return getattr(message, "chat_id", 0)
 
     @staticmethod
+    def get_entity_id(entity) -> int:
+        if entity is None:
+            return 0
+        if isinstance(entity, int):
+            return entity
+        try:
+            from telethon.utils import get_peer_id
+
+            return int(get_peer_id(entity))
+        except (ImportError, TypeError, ValueError):
+            return int(getattr(entity, "id", 0) or 0)
+
+    @staticmethod
     def escape_html(text: Any) -> str:
         return html.escape("" if text is None else str(text))
+
+    @staticmethod
+    def escape_quotes(text: Any) -> str:
+        return _Utils.escape_html(text).replace('"', "&quot;").replace("'", "&#x27;")
 
     @staticmethod
     def escape_non_html(text: Any) -> str:
         return html.escape(re.sub(r"<[^>]+>", "", "" if text is None else str(text)))
 
     @staticmethod
-    def remove_html(text: Any) -> str:
-        return re.sub(r"<[^>]+>", "", "" if text is None else str(text))
+    def remove_html(
+        text: Any, escape: bool = False, keep_emojis: bool = False
+    ) -> str:
+        raw = "" if text is None else str(text)
+        if keep_emojis:
+            cleaned = re.sub(
+                r"</?(?!tg-emoji\b|emoji\b)[A-Za-z][^>]*>",
+                "",
+                raw,
+                flags=re.IGNORECASE,
+            )
+        else:
+            cleaned = re.sub(r"<[^>]+>", "", raw)
+        return html.escape(cleaned) if escape else cleaned
+
+    @staticmethod
+    def validate_html(text: Any) -> str:
+        raw = "" if text is None else str(text)
+        try:
+            from telethon.extensions import html as _tg_html
+
+            plain, entities = _tg_html.parse(raw)
+            return _tg_html.unparse(plain, entities)
+        except Exception:
+            return _Utils.escape_html(raw)
+
+    @staticmethod
+    def remove_emoji(text: Any) -> str:
+        raw = "" if text is None else str(text)
+        try:
+            import emoji as _emoji_pkg
+        except ImportError:
+            return emoji_pattern.sub("", raw)
+        emoji_data = getattr(_emoji_pkg, "EMOJI_DATA", None)
+        if isinstance(emoji_data, dict):
+            return "".join(ch for ch in raw if ch not in emoji_data)
+        return emoji_pattern.sub("", raw)
+
+    @staticmethod
+    def censor(
+        obj: Any,
+        to_censor: Iterable[str] | None = None,
+        replace_with: str = "redacted_{count}_chars",
+        *,
+        _seen: set[int] | None = None,
+    ):
+        if obj is None or not hasattr(obj, "__dict__"):
+            return obj
+        if to_censor is None:
+            to_censor = ("phone",)
+        censor_set = set(to_censor)
+        if _seen is None:
+            _seen = set()
+        obj_id = id(obj)
+        if obj_id in _seen:
+            return obj
+        _seen.add(obj_id)
+
+        for k, v in list(vars(obj).items()):
+            if k in censor_set:
+                count = len(v) if isinstance(v, (str, bytes, list, tuple, dict, set)) else len(str(v))
+                setattr(obj, k, replace_with.format(count=count))
+            elif not k.startswith("_") and hasattr(v, "__dict__"):
+                setattr(
+                    obj,
+                    k,
+                    _Utils.censor(v, censor_set, replace_with, _seen=_seen),
+                )
+        return obj
+
+    @staticmethod
+    def is_serializable(value: Any) -> bool:
+        try:
+            json.dumps(value)
+            return True
+        except (TypeError, ValueError, OverflowError):
+            return False
+
+    @staticmethod
+    def merge(a: dict, b: dict, /, *, deep: bool = True) -> dict:
+        for key, a_value in a.items():
+            b_value = b.get(key)
+            if key not in b:
+                b[key] = a_value
+            elif isinstance(a_value, dict) and isinstance(b_value, dict) and deep:
+                b[key] = _Utils.merge(a_value, b_value, deep=deep)
+            elif isinstance(a_value, list) and isinstance(b_value, list):
+                b[key] = list(dict.fromkeys(b_value + a_value))
+            else:
+                b[key] = a_value
+        return b
+
+    @staticmethod
+    def has_media(message) -> bool:
+        media = getattr(message, "media", None)
+        if media is None:
+            return False
+        try:
+            from telethon.tl.types import (
+                MessageMediaDocument,
+                MessageMediaPhoto,
+                MessageMediaWebPage,
+            )
+
+            return isinstance(
+                media,
+                (MessageMediaPhoto, MessageMediaDocument, MessageMediaWebPage),
+            )
+        except ImportError:
+            return type(media).__name__ in {
+                "MessageMediaPhoto",
+                "MessageMediaDocument",
+                "MessageMediaWebPage",
+            }
+
+    @staticmethod
+    def mime_type(message) -> str:
+        media = getattr(message, "media", None)
+        if not media:
+            return ""
+        doc = getattr(media, "document", None)
+        return (
+            getattr(media, "mime_type", None)
+            or getattr(doc, "mime_type", None)
+            or ""
+        )
+
+    @staticmethod
+    async def get_message_link(message, chat=None) -> str:
+        msg_id = getattr(message, "id", None) or getattr(message, "message_id", None)
+        if getattr(message, "is_private", False):
+            cid = _Utils.get_chat_id(message)
+            return f"tg://openmessage?user_id={cid}&message_id={msg_id}"
+
+        if chat is None:
+            chat = getattr(message, "chat", None)
+            if chat is None and hasattr(message, "get_chat"):
+                with contextlib.suppress(Exception):
+                    chat = await message.get_chat()
+
+        reply_to = getattr(message, "reply_to", None)
+        topic_affix = (
+            f"?topic={getattr(reply_to, 'reply_to_msg_id', '')}"
+            if getattr(reply_to, "forum_topic", False)
+            else ""
+        )
+        username = getattr(chat, "username", None)
+        if username:
+            return f"https://t.me/{username}/{msg_id}{topic_affix}"
+        chat_id = getattr(chat, "id", None)
+        if chat_id is None:
+            chat_id = _Utils.get_chat_id(message)
+            if isinstance(chat_id, int) and str(chat_id).startswith("-100"):
+                chat_id = int(str(chat_id)[4:])
+            elif isinstance(chat_id, int) and chat_id < 0:
+                chat_id = abs(chat_id)
+        return f"https://t.me/c/{chat_id}/{msg_id}{topic_affix}"
+
+    @staticmethod
+    def is_url(value: Any) -> bool:
+        if not isinstance(value, str):
+            return False
+        parsed = urlparse(value.strip())
+        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+    @staticmethod
+    def extract_urls(text: Any) -> list[str]:
+        raw = "" if text is None else str(text)
+        return re.findall(r"https?://[^\s<>\"'()]+", raw)
+
+    @staticmethod
+    def format_file_size(size_bytes: int | float) -> str:
+        size = float(size_bytes or 0)
+        if size == 0:
+            return "0 B"
+        units = ["B", "KB", "MB", "GB", "TB"]
+        idx = 0
+        while size >= 1024 and idx < len(units) - 1:
+            size /= 1024.0
+            idx += 1
+        return f"{size:.1f} {units[idx]}" if idx > 0 else f"{int(size)} B"
+
+    @staticmethod
+    def get_iso_time() -> str:
+        return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+    @staticmethod
+    def uptime() -> int:
+        return round(time.perf_counter() - _INIT_TS)
+
+    @staticmethod
+    def get_dir(mod) -> str:
+        mod_file = getattr(mod, "__file__", None)
+        if mod_file:
+            return str(Path(mod_file).resolve().parent)
+        return _Utils.get_base_dir()
+
+    @staticmethod
+    def iter_attrs(obj: Any, /):
+        return ((attr, getattr(obj, attr)) for attr in dir(obj))
+
+    @staticmethod
+    def safe_getattr(obj: Any, attr: str, default: Any = None) -> Any:
+        try:
+            return getattr(obj, attr, default)
+        except Exception:
+            return default
+
+    @staticmethod
+    def run_async(loop: asyncio.AbstractEventLoop, coro):
+        return asyncio.run_coroutine_threadsafe(coro, loop).result()
+
+    @staticmethod
+    def atexit(func, use_signal: int | None = None, *args, **kwargs) -> None:
+        if use_signal:
+            signal.signal(use_signal, lambda *_: func(*args, **kwargs))
+            return
+        cb = functools.partial(func, *args, **kwargs)
+        _atexit.register(cb)
+        owner = getattr(func, "__self__", None)
+        if owner is not None:
+            _ATEXIT_HANDLERS.append((owner, cb))
+
+    @staticmethod
+    def unregister_atexit(owner: Any) -> int:
+        removed = 0
+        kept: list[tuple[Any, Any]] = []
+        for entry_owner, cb in _ATEXIT_HANDLERS:
+            if entry_owner is owner:
+                with contextlib.suppress(Exception):
+                    _atexit.unregister(cb)
+                removed += 1
+            else:
+                kept.append((entry_owner, cb))
+        _ATEXIT_HANDLERS[:] = kept
+        return removed
+
+    @staticmethod
+    def relocate_entities(entities: list, offset: int, text: str | None = None) -> list:
+        if not entities:
+            return entities
+        max_len = (
+            len(text.encode("utf-16le")) // 2 if isinstance(text, str) else None
+        )
+        for ent in list(entities):
+            ent.offset += offset
+            if ent.offset < 0:
+                ent.length += ent.offset
+                ent.offset = 0
+            if max_len is not None and ent.offset + ent.length > max_len:
+                ent.length = max_len - ent.offset
+            if ent.length <= 0:
+                entities.remove(ent)
+        return entities
+
+    @staticmethod
+    def normalize_prefixes(value) -> list[str]:
+        values = [value] if isinstance(value, str) else value or []
+        return list(dict.fromkeys(p for p in values if isinstance(p, str) and p))
+
+    @staticmethod
+    def format_prefixes(value) -> str:
+        prefixes = _Utils.normalize_prefixes(value)
+        if not prefixes:
+            return "."
+        return prefixes[0] if len(prefixes) == 1 else "[" + ", ".join(prefixes) + "]"
 
     @staticmethod
     def get_entity_url(entity, openmessage: bool = False) -> str:
@@ -851,11 +1215,36 @@ answer_file = _Utils.answer_file
 get_args = _Utils.get_args
 get_args_raw = _Utils.get_args_raw
 get_args_split_by = _Utils.get_args_split_by
+get_args_int = _Utils.get_args_int
+get_args_bool = _Utils.get_args_bool
 get_args_html = _Utils.get_args_html
 get_chat_id = _Utils.get_chat_id
+get_entity_id = _Utils.get_entity_id
 escape_html = _Utils.escape_html
+escape_quotes = _Utils.escape_quotes
 escape_non_html = _Utils.escape_non_html
 remove_html = _Utils.remove_html
+validate_html = _Utils.validate_html
+remove_emoji = _Utils.remove_emoji
+censor = _Utils.censor
+is_serializable = _Utils.is_serializable
+merge = _Utils.merge
+has_media = _Utils.has_media
+mime_type = _Utils.mime_type
+get_message_link = _Utils.get_message_link
+is_url = _Utils.is_url
+extract_urls = _Utils.extract_urls
+format_file_size = _Utils.format_file_size
+get_iso_time = _Utils.get_iso_time
+uptime = _Utils.uptime
+get_dir = _Utils.get_dir
+iter_attrs = _Utils.iter_attrs
+safe_getattr = _Utils.safe_getattr
+run_async = _Utils.run_async
+atexit = _Utils.atexit
+relocate_entities = _Utils.relocate_entities
+normalize_prefixes = _Utils.normalize_prefixes
+format_prefixes = _Utils.format_prefixes
 get_link = _Utils.get_link
 mention = _Utils.mention
 get_user = _Utils.get_user
@@ -897,16 +1286,51 @@ asset_forum_topic = _Utils.asset_forum_topic
 
 
 class _UtilsModule:
+    IS_DOCKER = IS_DOCKER
+    IS_HIKKAHOST = IS_HIKKAHOST
+    IS_MACOS = IS_MACOS
+    IS_USERLAND = IS_USERLAND
+    IS_WINDOWS = IS_WINDOWS
+    IS_WSL = IS_WSL
+    init_ts = init_ts
+    TAG_RE = TAG_RE
+    TELEGRAM_HTML_TAGS = TELEGRAM_HTML_TAGS
+    emoji_pattern = emoji_pattern
     answer = staticmethod(_Utils.answer)
     answer_file = staticmethod(_Utils.answer_file)
     get_args = staticmethod(_Utils.get_args)
     get_args_raw = staticmethod(_Utils.get_args_raw)
     get_args_split_by = staticmethod(_Utils.get_args_split_by)
+    get_args_int = staticmethod(_Utils.get_args_int)
+    get_args_bool = staticmethod(_Utils.get_args_bool)
     get_args_html = staticmethod(_Utils.get_args_html)
     get_chat_id = staticmethod(_Utils.get_chat_id)
+    get_entity_id = staticmethod(_Utils.get_entity_id)
     escape_html = staticmethod(_Utils.escape_html)
+    escape_quotes = staticmethod(_Utils.escape_quotes)
     escape_non_html = staticmethod(_Utils.escape_non_html)
     remove_html = staticmethod(_Utils.remove_html)
+    validate_html = staticmethod(_Utils.validate_html)
+    remove_emoji = staticmethod(_Utils.remove_emoji)
+    censor = staticmethod(_Utils.censor)
+    is_serializable = staticmethod(_Utils.is_serializable)
+    merge = staticmethod(_Utils.merge)
+    has_media = staticmethod(_Utils.has_media)
+    mime_type = staticmethod(_Utils.mime_type)
+    get_message_link = staticmethod(_Utils.get_message_link)
+    is_url = staticmethod(_Utils.is_url)
+    extract_urls = staticmethod(_Utils.extract_urls)
+    format_file_size = staticmethod(_Utils.format_file_size)
+    get_iso_time = staticmethod(_Utils.get_iso_time)
+    uptime = staticmethod(_Utils.uptime)
+    get_dir = staticmethod(_Utils.get_dir)
+    iter_attrs = staticmethod(_Utils.iter_attrs)
+    safe_getattr = staticmethod(_Utils.safe_getattr)
+    run_async = staticmethod(_Utils.run_async)
+    atexit = staticmethod(_Utils.atexit)
+    relocate_entities = staticmethod(_Utils.relocate_entities)
+    normalize_prefixes = staticmethod(_Utils.normalize_prefixes)
+    format_prefixes = staticmethod(_Utils.format_prefixes)
     get_link = staticmethod(_Utils.get_link)
     mention = staticmethod(_Utils.mention)
     get_user = staticmethod(_Utils.get_user)

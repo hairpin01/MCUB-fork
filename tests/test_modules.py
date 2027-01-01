@@ -277,7 +277,9 @@ class TestTrustedAccess:
     """Trusted access moved into SecurityModule."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("value, expected", [(None, {}), ("[]", {}), ('{"ping": true}', {"ping": True})])
+    @pytest.mark.parametrize(
+        "value, expected", [(None, {}), ("[]", {}), ('{"ping": true}', {"ping": True})]
+    )
     async def test_command_access(self, value, expected):
         from core.modules.security_module import SecurityModule
 

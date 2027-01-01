@@ -158,8 +158,8 @@ class MCUBInfoMod(ModuleBase):
             "info_rich_mode",
             False,
             description="enabled Rich Formatting\nSee doc/telethon/rich-html.md",
-            validator=Boolean()
-        )
+            validator=Boolean(),
+        ),
     )
 
     strings: dict[str, dict[str, str]] | Strings = {"name": "mcub_info"}
@@ -418,7 +418,6 @@ class MCUBInfoMod(ModuleBase):
                         )
                     except Exception:
                         pass
-
 
             if has_banner and banner_url:
                 try:

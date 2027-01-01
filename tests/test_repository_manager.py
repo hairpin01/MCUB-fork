@@ -24,7 +24,7 @@ class FakeResponse:
     async def iter_chunked(self, size):
         data = self._text.encode()
         for offset in range(0, len(data), size):
-            yield data[offset:offset+size]
+            yield data[offset : offset + size]
 
 
 class FakeSession:
@@ -62,8 +62,12 @@ def make_kernel(tmp_path=None):
 def patch_aiohttp(monkeypatch, routes: dict[str, tuple[int, str] | Exception]) -> None:
     from core.lib.loader import repository as repository_mod
 
-    monkeypatch.setattr("socket.getaddrinfo", lambda host, port: [(2, 1, 6, "", ("93.184.216.34", 0))])
-    monkeypatch.setattr(repository_mod.aiohttp, "ClientSession", lambda **kwargs: FakeSession(routes))
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda host, port: [(2, 1, 6, "", ("93.184.216.34", 0))]
+    )
+    monkeypatch.setattr(
+        repository_mod.aiohttp, "ClientSession", lambda **kwargs: FakeSession(routes)
+    )
 
 
 def test_parse_repo_modules_list_ignores_comments_and_normalizes_py_suffix():

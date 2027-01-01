@@ -115,11 +115,13 @@ def _serialize_message(msg: Any) -> dict:
             for row in btns:
                 for b in row:
                     if b is not None:
-                        buttons.append({
-                            "index": idx,
-                            "text": getattr(b, "text", ""),
-                            "style": bstyle,
-                        })
+                        buttons.append(
+                            {
+                                "index": idx,
+                                "text": getattr(b, "text", ""),
+                                "style": bstyle,
+                            }
+                        )
                     idx += 1
     except Exception:
         pass
@@ -262,9 +264,7 @@ async def edit_message(request: web.Request) -> web.Response:
         except (ValueError, TypeError):
             pass
 
-        msg = await client.edit_message(
-            target_entity, int(message_id), str(text)
-        )
+        msg = await client.edit_message(target_entity, int(message_id), str(text))
         return _json_success({"success": True, "message": _serialize_message(msg)})
     except Exception as e:
         logger.error("Failed to edit message: %s", e, exc_info=True)
@@ -284,9 +284,7 @@ async def delete_messages(request: web.Request) -> web.Response:
 
     chat = payload.get("chat") or payload.get("peer") or payload.get("entity")
     message_ids = (
-        payload.get("message_ids")
-        or payload.get("ids")
-        or payload.get("message_id")
+        payload.get("message_ids") or payload.get("ids") or payload.get("message_id")
     )
 
     if not chat:
@@ -391,11 +389,13 @@ async def get_messages(request: web.Request) -> web.Response:
         messages = await client.get_messages(target_entity, limit=limit)
         serialized = [_serialize_message(m) for m in messages]
         # enrich reply previews with parent message text
-        reply_ids = sorted({
-            m["reply_to"]["id"]
-            for m in serialized
-            if isinstance(m.get("reply_to"), dict) and m["reply_to"].get("id")
-        })
+        reply_ids = sorted(
+            {
+                m["reply_to"]["id"]
+                for m in serialized
+                if isinstance(m.get("reply_to"), dict) and m["reply_to"].get("id")
+            }
+        )
         parents = {}
         if reply_ids:
             fetched = await client.get_messages(target_entity, ids=reply_ids)
@@ -404,13 +404,19 @@ async def get_messages(request: web.Request) -> web.Response:
                     parents[pm.id] = {
                         "id": pm.id,
                         "sender_id": getattr(pm, "sender_id", None),
-                        "text": (getattr(pm, "raw_text", None) or getattr(pm, "text", None) or "")[:120],
+                        "text": (
+                            getattr(pm, "raw_text", None)
+                            or getattr(pm, "text", None)
+                            or ""
+                        )[:120],
                     }
         for m in serialized:
             rt = m.get("reply_to")
             if isinstance(rt, dict) and rt.get("id") in parents:
                 rt["preview"] = parents[rt["id"]]
-        return _json_success(serialized, meta={"count": len(serialized), "limit": limit})
+        return _json_success(
+            serialized, meta={"count": len(serialized), "limit": limit}
+        )
     except Exception as e:
         logger.error("Failed to get messages: %s", e, exc_info=True)
         return _json_error(str(e), code="GET_MESSAGES_FAILED", status=500)
@@ -431,9 +437,12 @@ async def get_unread_messages(request: web.Request) -> web.Response:
 
     try:
         from telethon import utils
+
         results = []
         if specific_chat:
-            target_entity = "me" if str(specific_chat).lower() in ("me", "self") else specific_chat
+            target_entity = (
+                "me" if str(specific_chat).lower() in ("me", "self") else specific_chat
+            )
             try:
                 target_entity = int(target_entity)
             except (ValueError, TypeError):
@@ -449,24 +458,32 @@ async def get_unread_messages(request: web.Request) -> web.Response:
 
             fetch_limit = min(max(unread_count, 1), 20)
             messages = await client.get_messages(target_entity, limit=fetch_limit)
-            results.append({
-                "chat_id": entity_id,
-                "title": getattr(entity, "title", getattr(entity, "first_name", str(entity_id))),
-                "unread_count": unread_count,
-                "messages": [_serialize_message(m) for m in messages]
-            })
+            results.append(
+                {
+                    "chat_id": entity_id,
+                    "title": getattr(
+                        entity, "title", getattr(entity, "first_name", str(entity_id))
+                    ),
+                    "unread_count": unread_count,
+                    "messages": [_serialize_message(m) for m in messages],
+                }
+            )
         else:
             async for dialog in client.iter_dialogs(limit=limit_dialogs):
                 if dialog.unread_count > 0:
                     fetch_count = min(dialog.unread_count, 10)
-                    msgs = await client.get_messages(dialog.input_entity, limit=fetch_count)
-                    results.append({
-                        "chat_id": dialog.id,
-                        "title": dialog.name,
-                        "unread_count": dialog.unread_count,
-                        "unread_mentions_count": dialog.unread_mentions_count,
-                        "messages": [_serialize_message(m) for m in msgs]
-                    })
+                    msgs = await client.get_messages(
+                        dialog.input_entity, limit=fetch_count
+                    )
+                    results.append(
+                        {
+                            "chat_id": dialog.id,
+                            "title": dialog.name,
+                            "unread_count": dialog.unread_count,
+                            "unread_mentions_count": dialog.unread_mentions_count,
+                            "messages": [_serialize_message(m) for m in msgs],
+                        }
+                    )
         return _json_success(results, meta={"chats_count": len(results)})
     except Exception as e:
         logger.error("Failed to get unread messages: %s", e, exc_info=True)
@@ -500,6 +517,7 @@ async def create_chat(request: web.Request) -> web.Response:
 
     try:
         from telethon import functions, utils
+
         req = functions.channels.CreateChannelRequest(
             title=str(title),
             about=str(about),
@@ -528,18 +546,15 @@ async def create_chat(request: web.Request) -> web.Response:
                         pass
                     user_entities.append(target_u)
                 try:
-                    await client(functions.channels.InviteToChannelRequest(
-                        channel=c,
-                        users=user_entities
-                    ))
+                    await client(
+                        functions.channels.InviteToChannelRequest(
+                            channel=c, users=user_entities
+                        )
+                    )
                 except Exception as invite_err:
                     chat_info["invite_error"] = str(invite_err)
 
-        return _json_success({
-            "success": True,
-            "created": True,
-            "chat": chat_info
-        })
+        return _json_success({"success": True, "created": True, "chat": chat_info})
     except Exception as e:
         logger.error("Failed to create chat: %s", e, exc_info=True)
         return _json_error(str(e), code="CREATE_CHAT_FAILED", status=500)
@@ -566,6 +581,7 @@ async def delete_chat(request: web.Request) -> web.Response:
 
     try:
         from telethon import functions, types
+
         target_entity = "me" if str(chat).lower() in ("me", "self") else chat
         try:
             target_entity = int(target_entity)
@@ -577,7 +593,9 @@ async def delete_chat(request: web.Request) -> web.Response:
         if isinstance(entity, types.Channel):
             if getattr(entity, "creator", False):
                 try:
-                    await client(functions.channels.DeleteChannelRequest(channel=entity))
+                    await client(
+                        functions.channels.DeleteChannelRequest(channel=entity)
+                    )
                     deleted_completely = True
                 except Exception:
                     await client.delete_dialog(entity, revoke=revoke)
@@ -586,11 +604,13 @@ async def delete_chat(request: web.Request) -> web.Response:
         else:
             await client.delete_dialog(entity, revoke=revoke)
 
-        return _json_success({
-            "success": True,
-            "chat": str(chat),
-            "deleted_completely": deleted_completely
-        })
+        return _json_success(
+            {
+                "success": True,
+                "chat": str(chat),
+                "deleted_completely": deleted_completely,
+            }
+        )
     except Exception as e:
         logger.error("Failed to delete chat: %s", e, exc_info=True)
         return _json_error(str(e), code="DELETE_CHAT_FAILED", status=500)
@@ -600,7 +620,9 @@ async def delete_chat(request: web.Request) -> web.Response:
 async def run_command(request: web.Request) -> web.Response:
     kernel = request.app.get(app_keys.KERNEL)
     if kernel is None:
-        return _json_error("Kernel is not available", code="KERNEL_UNAVAILABLE", status=503)
+        return _json_error(
+            "Kernel is not available", code="KERNEL_UNAVAILABLE", status=503
+        )
 
     try:
         payload = await request.json()
@@ -616,7 +638,7 @@ async def run_command(request: web.Request) -> web.Response:
     prefix = getattr(kernel, "custom_prefix", ".")
     command_str = str(command).strip()
     if command_str.startswith(prefix):
-        command_str = command_str[len(prefix):].strip()
+        command_str = command_str[len(prefix) :].strip()
 
     args = payload.get("args")
     chat = payload.get("chat") or payload.get("chat_id") or payload.get("peer")
@@ -641,7 +663,7 @@ async def run_command(request: web.Request) -> web.Response:
         return _json_error(
             "kernel.register.invoke is not available",
             code="KERNEL_REGISTER_UNAVAILABLE",
-            status=500
+            status=500,
         )
 
     try:
@@ -651,12 +673,14 @@ async def run_command(request: web.Request) -> web.Response:
             chat_id=chat_id,
             reply_to=reply_to,
         )
-        return _json_success({
-            "success": True,
-            "command": command_str,
-            "args": args,
-            "message": _serialize_message(sent_msg)
-        })
+        return _json_success(
+            {
+                "success": True,
+                "command": command_str,
+                "args": args,
+                "message": _serialize_message(sent_msg),
+            }
+        )
     except Exception as e:
         logger.error("Failed to run command '%s': %s", command_str, e, exc_info=True)
         return _json_error(str(e), code="COMMAND_EXEC_FAILED", status=500)
@@ -666,7 +690,9 @@ async def run_command(request: web.Request) -> web.Response:
 async def exec_telegram(request: web.Request) -> web.Response:
     kernel = request.app.get(app_keys.KERNEL)
     if kernel is None:
-        return _json_error("Kernel is not available", code="KERNEL_UNAVAILABLE", status=503)
+        return _json_error(
+            "Kernel is not available", code="KERNEL_UNAVAILABLE", status=503
+        )
 
     client = getattr(kernel, "client", None)
     bot = getattr(kernel, "bot_client", None)
@@ -698,9 +724,7 @@ async def exec_telegram(request: web.Request) -> web.Response:
     try:
         compiled = _compile_exec_function(code)
     except SyntaxError as e:
-        return _json_error(
-            f"Syntax error: {e}", code="SYNTAX_ERROR", status=400
-        )
+        return _json_error(f"Syntax error: {e}", code="SYNTAX_ERROR", status=400)
 
     import asyncio
 
@@ -740,7 +764,9 @@ async def exec_telegram(request: web.Request) -> web.Response:
 
     if tb_raw:
         logger.warning("exec_telegram failed: %s", tb_raw)
-        clean_tb = tb_raw.replace("Traceback (most recent call last):\n", "", 1).rstrip()
+        clean_tb = tb_raw.replace(
+            "Traceback (most recent call last):\n", "", 1
+        ).rstrip()
         return _json_error(
             clean_tb.splitlines()[-1] if clean_tb else "Unknown error",
             code="EXEC_FAILED",
@@ -771,13 +797,19 @@ async def download_media(request: web.Request) -> web.Response:
     chat = body.get("chat") or body.get("chat_id") or body.get("peer")
     message_id = body.get("message_id")
     if message_id is None:
-        return _json_error("Missing required field 'message_id'", code="MISSING_FIELD", status=400)
+        return _json_error(
+            "Missing required field 'message_id'", code="MISSING_FIELD", status=400
+        )
     if not chat:
-        return _json_error("Missing required field 'chat'", code="MISSING_FIELD", status=400)
+        return _json_error(
+            "Missing required field 'chat'", code="MISSING_FIELD", status=400
+        )
     try:
         message_id = int(message_id)
     except (ValueError, TypeError):
-        return _json_error("Field 'message_id' must be an integer", code="INVALID_FIELD", status=400)
+        return _json_error(
+            "Field 'message_id' must be an integer", code="INVALID_FIELD", status=400
+        )
 
     default_dir = os.path.expanduser("~/Download/Operit/TelegramMedia")
     out_dir = body.get("out_dir") or default_dir
@@ -792,7 +824,9 @@ async def download_media(request: web.Request) -> web.Response:
             pass
         msg = await client.get_messages(target_entity, ids=message_id)
         if msg is None or getattr(msg, "media", None) is None:
-            return _json_error("Message not found or has no media", code="NO_MEDIA", status=404)
+            return _json_error(
+                "Message not found or has no media", code="NO_MEDIA", status=404
+            )
         base = base_name or str(message_id)
         # smart extension from actual media
         if not os.path.splitext(base)[1]:
@@ -803,20 +837,27 @@ async def download_media(request: web.Request) -> web.Response:
                     ext = fobj.ext
                 elif getattr(fobj, "mime_type", None):
                     mapping = {
-                        "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
-                        "image/gif": ".gif", "video/mp4": ".mp4", "audio/mpeg": ".mp3",
-                        "audio/ogg": ".ogg", "application/pdf": ".pdf",
+                        "image/jpeg": ".jpg",
+                        "image/png": ".png",
+                        "image/webp": ".webp",
+                        "image/gif": ".gif",
+                        "video/mp4": ".mp4",
+                        "audio/mpeg": ".mp3",
+                        "audio/ogg": ".ogg",
+                        "application/pdf": ".pdf",
                     }
                     ext = mapping.get(fobj.mime_type)
             ext = ext or ".jpg"
             base = base + ext
         path = await msg.download_media(file=os.path.join(out_dir, base))
-        return _json_success({
-            "success": True,
-            "path": path,
-            "message_id": message_id,
-            "chat_id": getattr(msg, "chat_id", None),
-        })
+        return _json_success(
+            {
+                "success": True,
+                "path": path,
+                "message_id": message_id,
+                "chat_id": getattr(msg, "chat_id", None),
+            }
+        )
     except Exception as e:
         logger.error("Failed to download media: %s", e, exc_info=True)
         return _json_error(str(e), code="DOWNLOAD_MEDIA_FAILED", status=500)
@@ -836,12 +877,20 @@ async def click_button(request: web.Request) -> web.Response:
     message_id = body.get("message_id")
     button_index = body.get("button_index", 0)
     if message_id is None or not chat:
-        return _json_error("Missing required fields 'chat' and 'message_id'", code="MISSING_FIELD", status=400)
+        return _json_error(
+            "Missing required fields 'chat' and 'message_id'",
+            code="MISSING_FIELD",
+            status=400,
+        )
     try:
         message_id = int(message_id)
         button_index = int(button_index)
     except (ValueError, TypeError):
-        return _json_error("'message_id' and 'button_index' must be integers", code="INVALID_FIELD", status=400)
+        return _json_error(
+            "'message_id' and 'button_index' must be integers",
+            code="INVALID_FIELD",
+            status=400,
+        )
 
     try:
         target_entity = "me" if str(chat).lower() in ("me", "self") else chat
@@ -851,7 +900,9 @@ async def click_button(request: web.Request) -> web.Response:
             pass
         msg = await client.get_messages(target_entity, ids=message_id)
         if msg is None:
-            return _json_error("Message not found", code="MESSAGE_NOT_FOUND", status=404)
+            return _json_error(
+                "Message not found", code="MESSAGE_NOT_FOUND", status=404
+            )
         btns = getattr(msg, "buttons", None)
         flat = []
         if btns:
@@ -863,14 +914,18 @@ async def click_button(request: web.Request) -> web.Response:
             return _json_error("Message has no buttons", code="NO_BUTTONS", status=404)
         if button_index < 0 or button_index >= len(flat):
             return _json_error(
-                f"button_index out of range: 0..{len(flat)-1}", code="BUTTON_NOT_FOUND", status=400
+                f"button_index out of range: 0..{len(flat)-1}",
+                code="BUTTON_NOT_FOUND",
+                status=400,
             )
         btn = flat[button_index]
         await btn.click()
-        return _json_success({
-            "success": True,
-            "clicked": {"index": button_index, "text": getattr(btn, "text", "")},
-        })
+        return _json_success(
+            {
+                "success": True,
+                "clicked": {"index": button_index, "text": getattr(btn, "text", "")},
+            }
+        )
     except Exception as e:
         logger.error("Failed to click button: %s", e, exc_info=True)
         return _json_error(str(e), code="CLICK_BUTTON_FAILED", status=500)

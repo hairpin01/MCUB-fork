@@ -314,7 +314,9 @@ class CommandDispatcher:
                 and bot_id in (reference.sender_id, reference.via_bot_id)
             ):
                 # Our guest answer can refer back to the cached trigger.
-                return self._guest_commands_by_message.get(self._guest_reply_key(reference))
+                return self._guest_commands_by_message.get(
+                    self._guest_reply_key(reference)
+                )
         return None
 
     async def guest_message_handler(self, event: Any) -> None:
@@ -728,7 +730,9 @@ class CommandDispatcher:
 
             if not is_allowed:
                 self.logger.debug(
-                    "[process_command] permission-denied cmd=%r sender=%r", cmd, sender_id
+                    "[process_command] permission-denied cmd=%r sender=%r",
+                    cmd,
+                    sender_id,
                 )
                 return True
 

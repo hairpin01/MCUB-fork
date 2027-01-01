@@ -722,7 +722,7 @@ def register(kernel):
                 stderr_raw = ""
 
             def block(raw):
-                return f'<pre><code>{self._format_output(raw)}</code></pre>'
+                return f"<pre><code>{self._format_output(raw)}</code></pre>"
 
             output = block(stdout_raw)
             if stderr_raw.strip():
@@ -735,7 +735,9 @@ def register(kernel):
             slot_label = f" › <code>@{html.escape(slot)}</code>" if slot != "1" else ""
             exit_code_label = ""
 
-            info = [f"{CUSTOM_EMOJI['🧮']} <code>{elapsed:.2f} {lang['seconds']}</code>"]
+            info = [
+                f"{CUSTOM_EMOJI['🧮']} <code>{elapsed:.2f} {lang['seconds']}</code>"
+            ]
             if final:
                 code = cmd_data["return_code"]
                 icon = CUSTOM_EMOJI["done" if code == 0 else "done_error_code"]
@@ -852,9 +854,7 @@ def register(kernel):
                 return
             if running is not None:
                 slot_label = f" (@{slot})" if slot != "1" else ""
-                busy_text = (
-                    f"{CUSTOM_EMOJI['🗯']} <i>{lang['command_already_running']}{slot_label}</i>"
-                )
+                busy_text = f"{CUSTOM_EMOJI['🗯']} <i>{lang['command_already_running']}{slot_label}</i>"
                 if downgrade_emoji:
                     busy_text = tg_emoji_to_link(busy_text)
                 if via_guest:
@@ -1118,7 +1118,10 @@ def register(kernel):
                 if rich_task and not rich_task.done() and not cmd_data.get("rich_msg"):
                     # Still sleeping: the final card replaces it. If it is
                     # already creating the card, the lock orders the two.
-                    if "rich_lock" not in cmd_data or not cmd_data["rich_lock"].locked():
+                    if (
+                        "rich_lock" not in cmd_data
+                        or not cmd_data["rich_lock"].locked()
+                    ):
                         rich_task.cancel()
 
                 # Stop update_loop
@@ -1450,14 +1453,15 @@ def register(kernel):
                     "out", path, "document"
                 )
                 doc = uploaded.document
-                msg = richparser.html_to_input_rich_message(
-                    html_text, documents=[doc]
-                )
+                msg = richparser.html_to_input_rich_message(html_text, documents=[doc])
                 caption = tl_types.PageCaption(
                     tl_types.TextPlain(os.path.basename(path)),
                     tl_types.TextPlain(""),
                 )
-                msg.blocks = [*list(msg.blocks), tl_types.PageBlockDocument(doc.id, caption)]
+                msg.blocks = [
+                    *list(msg.blocks),
+                    tl_types.PageBlockDocument(doc.id, caption),
+                ]
                 return msg
             except Exception as e:
                 logger.debug(f"terminal: cannot embed the file ({e})")
@@ -1556,7 +1560,9 @@ def register(kernel):
                 and getattr(event, "out", False)
             )
 
-        async def _show_rich_direct(self, event, message_id, cmd_data: dict, *, final: bool = True) -> bool:
+        async def _show_rich_direct(
+            self, event, message_id, cmd_data: dict, *, final: bool = True
+        ) -> bool:
             """Premium: turn our own command message into the rich card.
 
             No buttons can be attached this way, so rich_direct mode never shows
@@ -1578,7 +1584,10 @@ def register(kernel):
             Direct editing is switched off only when Telegram refuses the
             rich edit itself, not because of one card's content.
             """
-            if not self._can_rich_direct(event, message_id) or not await self._is_premium():
+            if (
+                not self._can_rich_direct(event, message_id)
+                or not await self._is_premium()
+            ):
                 return False
 
             variants = [True, False] if self._direct_badges else [False]
@@ -1587,9 +1596,7 @@ def register(kernel):
                 for _ in range(2):  # 2nd pass: after the emoji downgrade
                     try:
                         await event.edit_rich(
-                            html=self._build_rich(
-                                cmd_data, final=final, badges=badges
-                            ),
+                            html=self._build_rich(cmd_data, final=final, badges=badges),
                             fallback=False,
                         )
                     except Exception as e:
@@ -1689,9 +1696,8 @@ def register(kernel):
                     event, chat_id, cmd_data, final=final
                 )
             card = cmd_data.get("rich_msg")
-            if (
-                card is None
-                and await self._show_rich_direct(event, message_id, cmd_data, final=final)
+            if card is None and await self._show_rich_direct(
+                event, message_id, cmd_data, final=final
             ):
                 return True
             text = self._build_rich(cmd_data, final=final)
@@ -1855,6 +1861,7 @@ def register(kernel):
             elapsed = f"{_elapsed(cmd_data):.2f} {lang['seconds']}"
 
             if _get_config().get("rich_mode") and not cmd_data.get("rich_off"):
+
                 def badge(text, style=None):
                     attr = f' style="{style}"' if style else ""
                     return f'<tg-button type="disabled"{attr}>{html.escape(str(text))}</tg-button>'
@@ -1899,7 +1906,9 @@ def register(kernel):
 
             mark = "✅" if ok else "❌"
             where = (
-                f' · <a href="{link}">{html.escape(_L("to_terminal"))}</a>' if link else ""
+                f' · <a href="{link}">{html.escape(_L("to_terminal"))}</a>'
+                if link
+                else ""
             )
             await client.send_message(
                 chat_id,

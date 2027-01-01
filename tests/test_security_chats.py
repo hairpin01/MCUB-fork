@@ -83,11 +83,15 @@ def test_missing_chat_id_is_not_blocked_by_chat_allowlist():
 
 @pytest.fixture
 def role_kernel():
-    db = SimpleNamespace(db_get=AsyncMock(side_effect=lambda module, key: {
-        "sudo_users": "[43]",
-        "admin_users": "[42]",
-        "everyone_rules": '[{"type": "command", "target": "*"}]',
-    }.get(key)))
+    db = SimpleNamespace(
+        db_get=AsyncMock(
+            side_effect=lambda module, key: {
+                "sudo_users": "[43]",
+                "admin_users": "[42]",
+                "everyone_rules": '[{"type": "command", "target": "*"}]',
+            }.get(key)
+        )
+    )
     kernel = SimpleNamespace(
         ADMIN_ID=1,
         db=db,
@@ -109,10 +113,20 @@ def role_kernel():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("command", [
-    "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "tsec", "utsec",
-    "security", "future_security_command",
-])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "addsudo",
+        "unsudo",
+        "addadmin",
+        "unadmin",
+        "sgroup",
+        "tsec",
+        "utsec",
+        "security",
+        "future_security_command",
+    ],
+)
 async def test_security_module_commands_require_sudo(role_kernel, command):
     role_kernel.command_handlers[command] = AsyncMock()
     role_kernel.command_owners[command] = "security_module"
@@ -127,12 +141,17 @@ async def test_security_module_commands_require_sudo(role_kernel, command):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("command, aliases", [
-    ("addsudo", {}),
-    ("grant", {"grant": "addsudo"}),
-    ("addsudo", {"addsudo": "missing"}),
-])
-async def test_dispatch_checks_addsudo_before_invoking_as_owner(role_kernel, command, aliases):
+@pytest.mark.parametrize(
+    "command, aliases",
+    [
+        ("addsudo", {}),
+        ("grant", {"grant": "addsudo"}),
+        ("addsudo", {"addsudo": "missing"}),
+    ],
+)
+async def test_dispatch_checks_addsudo_before_invoking_as_owner(
+    role_kernel, command, aliases
+):
     handler = AsyncMock()
     role_kernel.command_handlers["addsudo"] = handler
     role_kernel.command_owners["addsudo"] = "security_module"
@@ -166,7 +185,9 @@ async def test_admin_can_still_dispatch_commands_from_other_modules(role_kernel)
 async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     store = {"groups": '{"tester": {"users": [44]}}'}
     role_kernel.db.db_get.side_effect = lambda module, key: store.get(key)
-    role_kernel.db.db_set = AsyncMock(side_effect=lambda module, key, value: store.update({key: value}))
+    role_kernel.db.db_set = AsyncMock(
+        side_effect=lambda module, key, value: store.update({key: value})
+    )
     role_kernel.is_admin_async = role_kernel.security.is_admin
     module = SimpleNamespace(
         kernel=role_kernel,
@@ -177,7 +198,16 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
         get_prefix=lambda: ".",
         client=SimpleNamespace(get_entity=AsyncMock(return_value=None)),
     )
-    for name in ("DB_MOD", "DB_KEY_GROUPS", "DB_KEY_SUDO", "DB_KEY_ADMIN", "DB_KEY_PERSONAL", "DB_KEY_EVERYONE", "_grant_rule", "_resolve_user"):
+    for name in (
+        "DB_MOD",
+        "DB_KEY_GROUPS",
+        "DB_KEY_SUDO",
+        "DB_KEY_ADMIN",
+        "DB_KEY_PERSONAL",
+        "DB_KEY_EVERYONE",
+        "_grant_rule",
+        "_resolve_user",
+    ):
         setattr(module, name, getattr(SecurityModule, name))
     module._resolve_user = partial(SecurityModule._resolve_user, module)
     module._db_get_json = partial(SecurityModule._db_get_json, module)
@@ -196,14 +226,18 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     await SecurityModule.cmd_tsec(module, grant)
     role_kernel.db.db_set.assert_awaited_once()
     assert await dispatcher.process_command(allowed)
-    allowed.reply.assert_awaited_once_with("<code>uid=44 group=tester</code>", parse_mode="html")
+    allowed.reply.assert_awaited_once_with(
+        "<code>uid=44 group=tester</code>", parse_mode="html"
+    )
 
     other = _event(sender_id=45, text=".id")
     other.message.out = False
     other.reply = AsyncMock()
     assert await dispatcher.process_command(other)
     if recipient == "all":
-        other.reply.assert_awaited_once_with("<code>uid=45 group=nobody</code>", parse_mode="html")
+        other.reply.assert_awaited_once_with(
+            "<code>uid=45 group=nobody</code>", parse_mode="html"
+        )
     else:
         other.reply.assert_not_awaited()
     role_kernel.register.invoke.assert_not_awaited()
@@ -218,8 +252,8 @@ async def test_incoming_id_parses_personal_prefix(role_kernel, args, expected):
         KernelLifecycleMixin.get_prefix_for_sender, role_kernel
     )
     store = {"personal_rules": {"44": [SecurityModule._grant_rule(["userbot:id"])]}}
-    role_kernel.db.db_get.side_effect = (
-        lambda _, key: json.dumps(store[key]) if key in store else None
+    role_kernel.db.db_get.side_effect = lambda _, key: (
+        json.dumps(store[key]) if key in store else None
     )
     module = SecurityModule.__new__(SecurityModule)
     module.kernel = role_kernel
@@ -247,12 +281,17 @@ async def test_callback_category_matches_dispatch_target(role_kernel):
     assert SecurityModule._grant_rule(["button:callback"], allow_buttons=True) == rule
     assert SecurityModule._grant_rule(["button:callback"], legacy=True) == rule
     store = {"personal_rules": {"44": [rule]}}
-    role_kernel.db.db_get.side_effect = lambda _, key: json.dumps(store[key]) if key in store else None
+    role_kernel.db.db_get.side_effect = lambda _, key: (
+        json.dumps(store[key]) if key in store else None
+    )
     assert await role_kernel.is_allow("button", "callback", 44)
     assert not await role_kernel.is_allow("button", "callback", 45)
     assert not await role_kernel.is_allow("command", "callback", 44)
 
-@pytest.mark.parametrize("target", ["callback:*", "input:token", "button:callback:x", "command:input:x"])
+
+@pytest.mark.parametrize(
+    "target", ["callback:*", "input:token", "button:callback:x", "command:input:x"]
+)
 def test_tsec_rejects_button_targets(target):
     with pytest.raises(ValueError):
         SecurityModule._grant_rule([target])
@@ -264,13 +303,22 @@ async def test_tsec_block_precedes_wildcard(role_kernel, recipient):
     grant = SecurityModule._grant_rule(["command:userbot:*"])
     block = SecurityModule._grant_rule(["command:userbot:restart", "--block"])
     assert block["tag"] == "block"
-    assert not SecurityModule._same_grant(block, SecurityModule._grant_rule(["userbot:restart"]))
-    store = {"everyone_rules": [grant], "personal_rules": {}, "admin_users": [42], "sudo_users": [43]}
+    assert not SecurityModule._same_grant(
+        block, SecurityModule._grant_rule(["userbot:restart"])
+    )
+    store = {
+        "everyone_rules": [grant],
+        "personal_rules": {},
+        "admin_users": [42],
+        "sudo_users": [43],
+    }
     if recipient == "all":
         store["everyone_rules"].append(block)
     else:
         store["personal_rules"][recipient] = [block]
-    role_kernel.db.db_get.side_effect = lambda _, key: json.dumps(store[key]) if key in store else None
+    role_kernel.db.db_get.side_effect = lambda _, key: (
+        json.dumps(store[key]) if key in store else None
+    )
     check = role_kernel.is_allow
     assert await check("command", "userbot:ping", 44)
     assert not await check("command", "userbot:restart", 44)
@@ -285,27 +333,37 @@ async def test_tsec_block_precedes_wildcard(role_kernel, recipient):
 async def test_member_rows_show_cross_memberships(monkeypatch):
     module = object.__new__(SecurityModule)
     store = {
-        module.DB_KEY_GROUPS: {"a&b": {"users": [1, 2, 3, 4], "user_meta": {"1": 10}},
-                               "extra": {"users": ["1"], "user_meta": {"1": 11}},
-                               "hidden": {"module": "mod", "users": [1]}},
-        module.DB_KEY_ADMIN: ["1", "2", 5], module.DB_KEY_SUDO: [1, "3"],
+        module.DB_KEY_GROUPS: {
+            "a&b": {"users": [1, 2, 3, 4], "user_meta": {"1": 10}},
+            "extra": {"users": ["1"], "user_meta": {"1": 11}},
+            "hidden": {"module": "mod", "users": [1]},
+        },
+        module.DB_KEY_ADMIN: ["1", "2", 5],
+        module.DB_KEY_SUDO: [1, "3"],
         module._ROLE_META_KEYS["admin"]: {"1": 12},
         module._ROLE_META_KEYS["sudo"]: {"1": 13},
     }
     module._db_get_json = AsyncMock(side_effect=store.get)
-    module._security_author_label = AsyncMock(side_effect=lambda author: f"by @{author}")
-    module.client = SimpleNamespace(get_entity=AsyncMock(side_effect=lambda uid: SimpleNamespace(
-        first_name=f"User{uid}", last_name=None, username=f"user{uid}")))
+    module._security_author_label = AsyncMock(
+        side_effect=lambda author: f"by @{author}"
+    )
+    module.client = SimpleNamespace(
+        get_entity=AsyncMock(
+            side_effect=lambda uid: SimpleNamespace(
+                first_name=f"User{uid}", last_name=None, username=f"user{uid}"
+            )
+        )
+    )
     module.strings = MagicMock()
     module.strings.__getitem__.side_effect = lambda key: key
     module.strings.return_value = "1/2"
-    monkeypatch.setattr(SecurityModule, 'Button', MagicMock())
+    monkeypatch.setattr(SecurityModule, "Button", MagicMock())
 
     for page in ("admin", "sudo"):
         text, _ = await module._security_view(page)
         assert 'id=1">@user1 (1)</a> · view_member_groups: a&amp;b, extra ' in text
         assert ("by @12" if page == "admin" else "by @13") in text
-        assert 'hidden' not in text
+        assert "hidden" not in text
         if page == "admin":
             assert 'id=5">@user5 (5)</a> · view_member_groups: — ' in text
 
@@ -318,9 +376,8 @@ async def test_member_rows_show_cross_memberships(monkeypatch):
 
     text, _ = await module._security_view("module")
     assert 'id=1">@user1 (1)</a>' in text
-    assert 'view_member_roles' not in text
-    assert 'view_member_groups' not in text
-
+    assert "view_member_roles" not in text
+    assert "view_member_groups" not in text
 
 
 @pytest.mark.asyncio
@@ -331,14 +388,37 @@ async def test_tsec_page_lists_and_restores_rule(monkeypatch):
     store = {module.DB_KEY_EVERYONE: [grant], module.DB_KEY_PERSONAL: {"44": [block]}}
     module._db_get_json = AsyncMock(side_effect=store.get)
     module._db_set_json = AsyncMock(side_effect=store.__setitem__)
-    module.strings = {key: key for key in ("view_module", "view_custom", "view_sudo", "view_admin",
-                      "view_tsec", "view_tsec_grants", "view_tsec_blocks", "view_tsec_help",
-                      "view_permissions", "view_no_permissions", "view_no_blocks", "view_members",
-                      "view_no_members", "view_delete", "view_refresh", "view_close", "view_prev",
-                      "view_next")}
+    module.strings = {
+        key: key
+        for key in (
+            "view_module",
+            "view_custom",
+            "view_sudo",
+            "view_admin",
+            "view_tsec",
+            "view_tsec_grants",
+            "view_tsec_blocks",
+            "view_tsec_help",
+            "view_permissions",
+            "view_no_permissions",
+            "view_no_blocks",
+            "view_members",
+            "view_no_members",
+            "view_delete",
+            "view_refresh",
+            "view_close",
+            "view_prev",
+            "view_next",
+        )
+    }
     module.strings["tsec_help"] = "rule types help"
-    monkeypatch.setattr(SecurityModule, 'Button', MagicMock())
-    monkeypatch.setattr(SecurityModule, 'kernel', SimpleNamespace(is_sudo=AsyncMock(return_value=True)), raising=False)
+    monkeypatch.setattr(SecurityModule, "Button", MagicMock())
+    monkeypatch.setattr(
+        SecurityModule,
+        "kernel",
+        SimpleNamespace(is_sudo=AsyncMock(return_value=True)),
+        raising=False,
+    )
     text, _ = await module._security_view("tsec")
     assert "all command:userbot:*" in text
     assert "command:userbot:restart" not in text
@@ -348,7 +428,9 @@ async def test_tsec_page_lists_and_restores_rule(monkeypatch):
     assert "rule types help" in help_text
     module._security_edit = AsyncMock()
     call = SimpleNamespace(sender_id=1)
-    await module._security_delete(call, "tsec_blocks", 0, "44", None, "permissions", block)
+    await module._security_delete(
+        call, "tsec_blocks", 0, "44", None, "permissions", block
+    )
     assert store[module.DB_KEY_PERSONAL]["44"] == []
     removal = module._security_edit.await_args.args[-1]
     await module._security_finish_removal(call, removal, True)
@@ -356,23 +438,39 @@ async def test_tsec_page_lists_and_restores_rule(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("page,group,meta_key,initial_meta", [
-    ("sudo", None, SecurityModule._ROLE_META_KEYS["sudo"], {"42": 7}),
-    ("custom", "staff", SecurityModule.DB_KEY_GROUPS, {"42": 7}),
-    ("sudo", None, SecurityModule._ROLE_META_KEYS["sudo"], {}),
-])
-async def test_member_removal_undo_restores_original_author(monkeypatch, page, group, meta_key, initial_meta):
+@pytest.mark.parametrize(
+    "page,group,meta_key,initial_meta",
+    [
+        ("sudo", None, SecurityModule._ROLE_META_KEYS["sudo"], {"42": 7}),
+        ("custom", "staff", SecurityModule.DB_KEY_GROUPS, {"42": 7}),
+        ("sudo", None, SecurityModule._ROLE_META_KEYS["sudo"], {}),
+    ],
+)
+async def test_member_removal_undo_restores_original_author(
+    monkeypatch, page, group, meta_key, initial_meta
+):
     module = object.__new__(SecurityModule)
-    users_key = module._ROLE_KEYS[page] if page in module._ROLE_KEYS else module.DB_KEY_GROUPS
+    users_key = (
+        module._ROLE_KEYS[page] if page in module._ROLE_KEYS else module.DB_KEY_GROUPS
+    )
     if page == "custom":
-        store = {module.DB_KEY_GROUPS: {group: {"users": [42], "user_meta": dict(initial_meta)}}}
+        store = {
+            module.DB_KEY_GROUPS: {
+                group: {"users": [42], "user_meta": dict(initial_meta)}
+            }
+        }
     else:
         store = {users_key: [42], meta_key: dict(initial_meta)}
     module._db_get_json = AsyncMock(side_effect=store.get)
     module._db_set_json = AsyncMock(side_effect=store.__setitem__)
     module._security_edit = AsyncMock()
     module.strings = {"view_undo_unavailable": "unavailable"}
-    monkeypatch.setattr(SecurityModule, "kernel", SimpleNamespace(is_sudo=AsyncMock(return_value=True)), raising=False)
+    monkeypatch.setattr(
+        SecurityModule,
+        "kernel",
+        SimpleNamespace(is_sudo=AsyncMock(return_value=True)),
+        raising=False,
+    )
     call = SimpleNamespace(sender_id=99, answer=AsyncMock())
 
     await module._security_delete(call, page, 0, group, None, "users", 42)

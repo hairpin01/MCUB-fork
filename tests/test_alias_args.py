@@ -152,7 +152,7 @@ class TestArgsSubstitution:
     ):
         kernel = make_kernel(
             aliases={
-                "a": 'b wrapped($args)',
+                "a": "b wrapped($args)",
                 "b": 'py print("$args")',
             },
             command_handlers={"py": captured_handler},

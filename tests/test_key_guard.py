@@ -270,7 +270,11 @@ def boot(cwd: Path):
         capture_output=True,
         text=True,
         timeout=60,
-        env={"PYTHONPATH": str(Path(mcub_utils.__file__).resolve().parent.parent), "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"},
+        env={
+            "PYTHONPATH": str(Path(mcub_utils.__file__).resolve().parent.parent),
+            "PATH": "/usr/bin:/bin",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
     )
 
 

@@ -191,22 +191,29 @@ def _owns_target(kernel, owner, target):
     if not owner or namespace not in _COMMAND_REGISTRIES or not name or "*" in name:
         return False
     handlers, owners = _COMMAND_REGISTRIES[namespace]
-    return (getattr(kernel, owners, {}).get(name) == owner
-            and name in getattr(kernel, handlers, {}))
+    return getattr(kernel, owners, {}).get(name) == owner and name in getattr(
+        kernel, handlers, {}
+    )
 
 
 async def _sync_module_group(kernel, owner: str, name: str) -> str:
     if not owner or not isinstance(name, str) or not re.fullmatch(r"[\w-]{1,64}", name):
-        raise ValueError("Expected a group name of 1–64 letters, digits, underscores or hyphens")
+        raise ValueError(
+            "Expected a group name of 1–64 letters, digits, underscores or hyphens"
+        )
     name = name.lower()
     security = kernel.security
     async with security._group_sync_lock:
         db = kernel.db
         raw = await db.db_get(security.DB_MOD, security.DB_KEY_GROUPS)
         groups = json.loads(raw) if raw is not None else {}
-        group = groups.setdefault(name, {"module": owner, "users": [], "permissions": []})
+        group = groups.setdefault(
+            name, {"module": owner, "users": [], "permissions": []}
+        )
         if group.get("module") != owner:
-            raise ValueError(f"Security group {name!r} already belongs to another owner")
+            raise ValueError(
+                f"Security group {name!r} already belongs to another owner"
+            )
         rules = [r for r in group["permissions"] if not r.get("module_generated")]
         for namespace, (_, owners) in _COMMAND_REGISTRIES.items():
             for cmd in sorted(getattr(kernel, owners, {})):
@@ -299,7 +306,9 @@ class SecurityChats:
             self._everyone_cache = json.loads(raw_everyone) if raw_everyone else []
             self._cache_timestamp = now
         except Exception as e:
-            self.logger.error("[security] failed to load security_v2 rules from db: %s", e)
+            self.logger.error(
+                "[security] failed to load security_v2 rules from db: %s", e
+            )
             if self._sudo_cache is None:
                 self._sudo_cache = set()
                 self._admin_cache = set()
@@ -339,7 +348,8 @@ class SecurityChats:
         sources = [(self._personal_cache.get(str(user_id), []), None)]
         sources.extend(
             (group.get("permissions", []), group)
-            for group in self._groups_cache.values() if user_id in group.get("users", [])
+            for group in self._groups_cache.values()
+            if user_id in group.get("users", [])
         )
         sources.append((self._everyone_cache, None))
         for entries, group in sources:
@@ -348,9 +358,15 @@ class SecurityChats:
                 if not isinstance(pattern, str) or not pattern:
                     continue
                 if group is not None:
-                    if rule.get("module_generated") and not _owns_target(self.kernel, group.get("module"), pattern):
+                    if rule.get("module_generated") and not _owns_target(
+                        self.kernel, group.get("module"), pattern
+                    ):
                         continue
-                    if rule.get("type", "command") == "command" and ":" not in pattern and pattern != "*":
+                    if (
+                        rule.get("type", "command") == "command"
+                        and ":" not in pattern
+                        and pattern != "*"
+                    ):
                         pattern = f"userbot:{pattern}"
                 yield pattern, rule
 
@@ -383,21 +399,34 @@ class SecurityChats:
         if isinstance(context, str):
             c_lower = context.lower()
             is_private = any(w in c_lower for w in ("pm", "private", "personal"))
-            is_group = any(w in c_lower for w in ("chat", "group", "supergroup", "channel"))
+            is_group = any(
+                w in c_lower for w in ("chat", "group", "supergroup", "channel")
+            )
         else:
             query = getattr(context, "query", None)
             peer = getattr(query, "peer_type", None)
             chat_type = getattr(context, "chat_type", None)
             kind = getattr(chat_type, "value", chat_type)
-            if kind in {"private", "sender"} or type(peer).__name__ in {"InlineQueryPeerTypePM", "InlineQueryPeerTypeSameBotPM", "InlineQueryPeerTypeBotPM"}:
+            if kind in {"private", "sender"} or type(peer).__name__ in {
+                "InlineQueryPeerTypePM",
+                "InlineQueryPeerTypeSameBotPM",
+                "InlineQueryPeerTypeBotPM",
+            }:
                 is_private, is_group = True, False
-            elif kind in {"group", "supergroup", "channel"} or type(peer).__name__ in {"InlineQueryPeerTypeChat", "InlineQueryPeerTypeMegagroup", "InlineQueryPeerTypeBroadcast"}:
+            elif kind in {"group", "supergroup", "channel"} or type(peer).__name__ in {
+                "InlineQueryPeerTypeChat",
+                "InlineQueryPeerTypeMegagroup",
+                "InlineQueryPeerTypeBroadcast",
+            }:
                 is_private, is_group = False, True
             elif chat_type is not None or peer is not None:
                 return False
             else:
                 is_private = getattr(context, "is_private", None) is True
-                is_group = getattr(context, "is_group", None) is True or getattr(context, "is_channel", None) is True
+                is_group = (
+                    getattr(context, "is_group", None) is True
+                    or getattr(context, "is_channel", None) is True
+                )
                 if not is_private and not is_group:
                     meta = self.event_meta(context)
                     if meta.chat_id is not None and meta.chat_id == meta.user_id:
@@ -474,7 +503,11 @@ class SecurityChats:
                 return False
 
         # ADMIN group can do everything EXCEPT modifying security_module
-        admin = not is_owner and await self.is_admin(user_id) and not await self.is_sudo(user_id)
+        admin = (
+            not is_owner
+            and await self.is_admin(user_id)
+            and not await self.is_sudo(user_id)
+        )
         if admin and self._is_admin_command_restricted(call_target):
             return False
 
@@ -506,7 +539,9 @@ class SecurityChats:
         if is_owner or await self.is_sudo(user_id):
             return True
         # 3. Check chat/user security rules (blacklist & ignored chats)
-        if context is not None and not self.can_process_event(context, action=call_type):
+        if context is not None and not self.can_process_event(
+            context, action=call_type
+        ):
             return False
 
         return granted
@@ -655,11 +690,15 @@ class SecurityChats:
         rules.ignored_chats.discard(normalized)
         rules.allowed_chats.add(normalized)
 
-    def allow_chats(self, chat_ids: Iterable[Any], *, module: str | None = None) -> None:
+    def allow_chats(
+        self, chat_ids: Iterable[Any], *, module: str | None = None
+    ) -> None:
         for chat_id in chat_ids:
             self.allow_chat(chat_id, module=module)
 
-    def set_allowed_chats(self, chat_ids: Iterable[Any], *, module: str | None = None) -> None:
+    def set_allowed_chats(
+        self, chat_ids: Iterable[Any], *, module: str | None = None
+    ) -> None:
         rules = self._rules_for(module)
         rules.allowed_chats = self._normalize_many(chat_ids)
         rules.ignored_chats.difference_update(rules.allowed_chats)
@@ -678,7 +717,9 @@ class SecurityChats:
     block_chat = ignore_chat
     deny_chat = ignore_chat
 
-    def ignore_chats(self, chat_ids: Iterable[Any], *, module: str | None = None) -> None:
+    def ignore_chats(
+        self, chat_ids: Iterable[Any], *, module: str | None = None
+    ) -> None:
         for chat_id in chat_ids:
             self.ignore_chat(chat_id, module=module)
 
@@ -696,7 +737,9 @@ class SecurityChats:
             return
         self._rules_for(module).blacklisted_users.add(normalized)
 
-    def blacklist_users(self, user_ids: Iterable[Any], *, module: str | None = None) -> None:
+    def blacklist_users(
+        self, user_ids: Iterable[Any], *, module: str | None = None
+    ) -> None:
         for user_id in user_ids:
             self.blacklist_user(user_id, module=module)
 

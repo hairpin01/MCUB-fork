@@ -280,7 +280,9 @@ class SettingsModule(ModuleBase):
         prefix = self.get_prefix(event)
         lines_html = []
         for alias, target in sorted(self.kernel.aliases.items()):
-            lines_html.append(f"<code>{prefix}{alias} </code>-><code> {prefix}{target}</code>")
+            lines_html.append(
+                f"<code>{prefix}{alias} </code>-><code> {prefix}{target}</code>"
+            )
 
         text_html = "\n".join(lines_html)
         await answer(
@@ -344,7 +346,9 @@ class SettingsModule(ModuleBase):
             )
             return
 
-        aliases_dict = parsed.get("aliases", parsed) if isinstance(parsed, dict) else parsed
+        aliases_dict = (
+            parsed.get("aliases", parsed) if isinstance(parsed, dict) else parsed
+        )
         if isinstance(aliases_dict, list):
             aliases_dict = {
                 str(item["alias"]): str(item["command"])

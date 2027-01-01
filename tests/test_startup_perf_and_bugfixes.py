@@ -207,3 +207,39 @@ def test_might_be_hikka_module_skips_native_and_detects_hikka():
     )
     assert _might_be_hikka_module(native_code) is False
     assert _might_be_hikka_module(hikka_code) is True
+
+
+@pytest.mark.asyncio
+async def test_package_timeout_retries_once_and_recovers():
+    session = MagicMock()
+    response = MagicMock()
+    response.json = AsyncMock(return_value={"info": {"version": "2.0"}})
+    request = MagicMock()
+    request.__aenter__.return_value = response
+    session.get.side_effect = [TimeoutError(), request]
+    available, version = await VersionManager.is_update_package(
+        "Telethon-MCUB", "1.0", session=session
+    )
+    assert available and str(version) == "2.0"
+    assert session.get.call_count == 2
+    session.close.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_package_timeout_returns_last_error():
+    session = MagicMock()
+    last_error = TimeoutError("still offline")
+    session.get.side_effect = [TimeoutError(), last_error]
+    assert await VersionManager.is_update_package(
+        "Telethon-MCUB", "1.0", session=session
+    ) == (False, last_error)
+    assert session.get.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_package_check_cancellation_is_immediate():
+    session = MagicMock()
+    session.get.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await VersionManager.is_update_package("Telethon-MCUB", "1.0", session=session)
+    session.get.assert_called_once()

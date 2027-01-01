@@ -10,6 +10,9 @@ import os
 import random
 import sys
 import traceback
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 from typing import TYPE_CHECKING
 
 from .telegram_backend import (
@@ -20,11 +23,58 @@ from .telegram_backend import (
     session_name,
 )
 
+# Only module initialization tasks inherit this mapping. Clear it on exit
+# because long-lived tasks spawned by modules can retain a copy of the context.
+_module_users: ContextVar[dict | None] = ContextVar("mcub_module_users", default=None)
+
+
+@contextmanager
+def module_identities(kernel):
+    users = {}
+    for client in (kernel.client, getattr(kernel, "bot_client", None)):
+        if (
+            client is not None
+            and (user := getattr(client, "_startup_user", None)) is not None
+        ):
+            users[client] = user
+            client._startup_user = None
+    token = _module_users.set(users)
+    try:
+        yield
+    finally:
+        users.clear()
+        _module_users.reset(token)
+
+
 try:
-    from telethon import TelegramClient
+    from telethon import TelegramClient as _TelegramClient
 except Exception as e:
     print(f"\033[93m⚠  Degraded: telethon import failed in client.py: {e}\033[0m")
     TelegramClient = None
+else:
+
+    class TelegramClient(_TelegramClient):
+        """Keep Telethon-MCUB handler ownership without loading frame source."""
+
+        async def get_me(self, input_peer: bool = False):
+            users = _module_users.get()
+            if not input_peer and users and self in users and self.is_connected():
+                user = users[self]
+                if user.id == self._self_id:
+                    return deepcopy(user)
+            return await super().get_me(input_peer=input_peer)
+
+        def _get_caller_module(self) -> str | None:
+            frame = sys._getframe(1)
+            while frame is not None:
+                name = frame.f_globals.get("__name__")
+                if isinstance(name, str) and not name.startswith("telethon"):
+                    module = sys.modules.get(name)
+                    if getattr(module, "__dict__", None) is frame.f_globals:
+                        return name
+                frame = frame.f_back
+            return None
+
 
 if TYPE_CHECKING:
     from kernel import Kernel
@@ -146,7 +196,10 @@ class ClientManager:
         from telethon.sessions import SQLiteSession
 
         from mcub_utils.utils.platform import PlatformDetector, get_platform_name
-        from mcub_utils.utils.security import ensure_locked_after_write, migrate_sessions_and_db
+        from mcub_utils.utils.security import (
+            ensure_locked_after_write,
+            migrate_sessions_and_db,
+        )
 
         k = self.k
 
@@ -212,9 +265,11 @@ class ClientManager:
         app_version = f"{k.VERSION} {arch}"
 
         k.client = TelegramClient(
-            open_test_session(session_path)
-            if is_test_backend(k)
-            else SQLiteSession(session_path),
+            (
+                open_test_session(session_path)
+                if is_test_backend(k)
+                else SQLiteSession(session_path)
+            ),
             k.API_ID,
             k.API_HASH,
             proxy=proxy,
@@ -250,6 +305,7 @@ class ClientManager:
                 k.logger.error("Invalid user data received")
                 return False
 
+            k.client._startup_user = me
             k.ADMIN_ID = me.id
             k.logger.debug(
                 "Telegram client ready admin_id=%s first_name=%r",
@@ -338,9 +394,7 @@ class ClientManager:
         session_path = self._get_session_path("inline_bot_session")
         await self._invalidate_session_on_token_change(session_path, token)
         session = (
-            open_test_session(session_path)
-            if is_test_backend(k)
-            else session_path
+            open_test_session(session_path) if is_test_backend(k) else session_path
         )
         k.bot_client = TelegramClient(
             session,
@@ -359,6 +413,7 @@ class ClientManager:
             ensure_locked_after_write(session_file, k.logger)
 
             bot_me = await k.bot_client.get_me()
+            k.bot_client._startup_user = bot_me
             k.config["inline_bot_username"] = bot_me.username
             k.logger.debug(
                 "Inline bot authorized username=%r id=%r",

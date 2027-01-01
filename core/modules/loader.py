@@ -83,6 +83,8 @@ logger = logging.getLogger("mcub.loader")
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 parent_dir = os.path.dirname(current_dir)
+if parent_dir in sys.path:
+    sys.path.remove(parent_dir)
 sys.path.insert(0, parent_dir)
 
 CUSTOM_EMOJI = {

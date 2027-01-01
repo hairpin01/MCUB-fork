@@ -44,6 +44,8 @@ class ConfigManager:
 
     def __init__(self, kernel: Kernel) -> None:
         self.k = kernel
+        self._backup_api_hash = ""
+        self._previous_config = {}
 
     @staticmethod
     def _parse_module_config(raw: Any) -> dict:
@@ -64,8 +66,6 @@ class ConfigManager:
             parsed = ast.literal_eval(text)
 
         return parsed if isinstance(parsed, dict) else {}
-        self._backup_api_hash = ""
-        self._previous_config = {}
 
     def _get_api_hash(self, cfg: dict) -> str:
         """Generate hash from api_id + api_hash (SHA256, same as security.py)."""
@@ -204,7 +204,9 @@ class ConfigManager:
         return env_config
 
     @staticmethod
-    def _validate_config(cfg: dict[str, Any], *, test_backend: bool = False) -> list[str]:
+    def _validate_config(
+        cfg: dict[str, Any], *, test_backend: bool = False
+    ) -> list[str]:
         """Validate required config fields and basic types.
 
         Returns a list of human-readable error strings; empty when valid.
@@ -212,7 +214,9 @@ class ConfigManager:
 
         errors: list[str] = []
 
-        required_fields = ("api_id", "api_hash") if test_backend else ("api_id", "api_hash", "phone")
+        required_fields = (
+            ("api_id", "api_hash") if test_backend else ("api_id", "api_hash", "phone")
+        )
         for field in required_fields:
             if field not in cfg or cfg.get(field) in (None, ""):
                 errors.append(f"Missing required field: {field}")

@@ -10,9 +10,11 @@ from __future__ import annotations
 import asyncio
 import inspect
 import re
+import sys
 import time
 import uuid
 from collections.abc import Callable
+from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 from core.lib.types.event import Event
@@ -272,6 +274,18 @@ def _watcher_passes_filters(event: Event, tags: dict[str, Any]) -> bool:
     return True
 
 
+def _registration_module() -> ModuleType | None:
+    """Resolve the registering module without reading source for every stack frame."""
+    frame = sys._getframe(2)
+    # A bare @register.method passes through the decorator factory as well.
+    if frame.f_globals is globals() and frame.f_back is not None:
+        frame = frame.f_back
+    module = sys.modules.get(frame.f_globals.get("__name__"))
+    if module is not None and vars(module) is frame.f_globals:
+        return module
+    return inspect.getmodule(frame)
+
+
 class Register:
     """Central command / watcher / inline / callback / loop registration.
 
@@ -338,8 +352,7 @@ class Register:
         """
 
         def decorator(f: Callable) -> Callable:
-            frame = inspect.stack()[1][0]
-            module = inspect.getmodule(frame)
+            module = _registration_module()
             if module:
                 reg = self._get_or_create_register(module)
                 setattr(reg, f.__name__, f)
@@ -420,8 +433,7 @@ class Register:
 
         _passed_module = module
         if _passed_module is None:
-            frame = inspect.stack()[1][0]
-            _passed_module = inspect.getmodule(frame)
+            _passed_module = _registration_module()
         _mod_name = (
             getattr(_passed_module, "__name__", "unknown")
             if _passed_module
@@ -886,8 +898,7 @@ class Register:
             nonlocal _passed_module
             _tags = dict(tags)
             if _passed_module is None:
-                frame = inspect.stack()[1][0]
-                _passed_module = inspect.getmodule(frame)
+                _passed_module = _registration_module()
             module_name = getattr(
                 _passed_module,
                 "__name__",
@@ -1106,8 +1117,7 @@ class Register:
             il = InfiniteLoop(loop_caller, interval, autostart, wait_before)
 
             if module is None:
-                frame = inspect.stack()[1][0]
-                module = inspect.getmodule(frame)
+                module = _registration_module()
 
             if module:
                 reg = self._get_or_create_register(module)
@@ -1149,8 +1159,7 @@ class Register:
         """
 
         def decorator(f: Callable) -> Callable:
-            frame = inspect.stack()[1][0]
-            module = inspect.getmodule(frame)
+            module = _registration_module()
             if module:
                 reg = self._get_or_create_register(module)
                 reg.__on_load__ = f
@@ -1177,8 +1186,7 @@ class Register:
         """
 
         def decorator(f: Callable) -> Callable:
-            frame = inspect.stack()[1][0]
-            module = inspect.getmodule(frame)
+            module = _registration_module()
             if module:
                 reg = self._get_or_create_register(module)
                 reg.__on_install__ = f
@@ -1203,8 +1211,7 @@ class Register:
         """
 
         def decorator(f: Callable) -> Callable:
-            frame = inspect.stack()[1][0]
-            module = inspect.getmodule(frame)
+            module = _registration_module()
             if module:
                 reg = self._get_or_create_register(module)
                 reg.__uninstall__ = f
@@ -1784,8 +1791,7 @@ class Register:
             chat_id = account_id
 
         sent = await self.kernel.client.send_message(
-            chat_id, cmd_text, reply_to=reply_to,
-            parse_mode=None # не парсерим текст
+            chat_id, cmd_text, reply_to=reply_to, parse_mode=None  # не парсерим текст
         )
 
         proxy = _MessageEventProxy(sent, original_event=original_event)

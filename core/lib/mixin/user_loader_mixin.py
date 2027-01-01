@@ -97,22 +97,24 @@ class UserLoaderMixin:
         if callable(purge_stale_modules):
             cast(Callable[[], None], purge_stale_modules)()
 
-        files = os.listdir(k.MODULES_LOADED_DIR)
-        if "log_bot.py" in files:
-            files.remove("log_bot.py")
-            files.insert(0, "log_bot.py")
+        # DirEntry reuses the directory listing's file type on most filesystems.
+        with os.scandir(k.MODULES_LOADED_DIR) as entries:
+            directories = []
+            files = []
+            for entry in entries:
+                if entry.is_dir():
+                    directories.append(entry)
+                elif entry.name.endswith(".py"):
+                    files.append(entry)
+        files.sort(key=lambda entry: entry.name != "log_bot.py")
 
         # Read every .py file once, cache code for phase 2.
         modules_code: list[tuple[str, str]] = []
         code_cache: dict[str, str] = {}  # filename -> code
-        for file_name in files:
-            module_path = os.path.join(k.MODULES_LOADED_DIR, file_name)
-            if os.path.isdir(module_path):
-                continue
-            if not file_name.endswith(".py"):
-                continue
+        for entry in files:
+            file_name = entry.name
             try:
-                with open(module_path, encoding="utf-8") as f:
+                with open(entry.path, encoding="utf-8") as f:
                     code = f.read()
                 modules_code.append((file_name[:-3], code))
                 code_cache[file_name] = code
@@ -128,12 +130,9 @@ class UserLoaderMixin:
         )
         if _hikka_compat:
             try:
-                from core.lib.loader.hikka_compat import (  # noqa: F401
-                    is_hikka_module,
-                    load_hikka_module,
+                from core.lib.loader.hikka_compat.fake_package import (  # noqa: F401
+                    try_load_hikka_source,
                 )
-
-                _hikka_compat = True
             except ImportError:
                 _hikka_compat = False
         else:
@@ -151,8 +150,6 @@ class UserLoaderMixin:
 
         async def _load_one(file_name: str) -> None:
             async with semaphore:
-                nonlocal modules_code
-
                 if _memguard:
                     rss_before = _get_rss_mb()
 
@@ -191,34 +188,27 @@ class UserLoaderMixin:
                         f"RSS {rss_after} MB > {_MEM_TOTAL_MAX_MB} MB limit"
                     )
 
+        async def _load_pkg(name: str, init: str) -> None:
+            async with semaphore:
+                try:
+                    await self._load_package_module(name, init, k)
+                except Exception as e:
+                    k.logger.error(f"Error loading package {name}: {e}")
+                    k.error_load_modules += 1
+                    k.error_load_modules_name.append(name)
+
         # Package directories first (they have an __init__.py)
         pkg_tasks = []
-        file_tasks = []
-        for file_name in files:
-            module_path = os.path.join(k.MODULES_LOADED_DIR, file_name)
-            if os.path.isdir(module_path):
-                init_file = os.path.join(module_path, "__init__.py")
+        for entry in directories:
+            source_info = k._module_sources.get(entry.name, {})
+            if (
+                source_info.get("type") == "archive"
+                and source_info.get("pack_type") == "single"
+            ):
+                init_file = os.path.join(entry.path, "__init__.py")
                 if os.path.exists(init_file):
-                    source_info = k._module_sources.get(file_name, {})
-                    if (
-                        source_info.get("type") == "archive"
-                        and source_info.get("pack_type") == "single"
-                    ):
-
-                        async def _load_pkg(fn=file_name, init=init_file):
-                            async with semaphore:
-                                try:
-                                    await self._load_package_module(fn, init, k)
-                                except Exception as e:
-                                    k.logger.error(f"Error loading package {fn}: {e}")
-                                    k.error_load_modules += 1
-                                    k.error_load_modules_name.append(fn)
-
-                        pkg_tasks.append(_load_pkg())
-                continue
-            if not file_name.endswith(".py"):
-                continue
-            file_tasks.append(_load_one(file_name))
+                    pkg_tasks.append(_load_pkg(entry.name, init_file))
+        file_tasks = [_load_one(entry.name) for entry in files]
 
         # Set the lock AFTER building the task lists, not inside the loop.
         # Setting it inside the loop meant the flag was raised after the first
@@ -277,16 +267,15 @@ class UserLoaderMixin:
                     return
 
             if _hikka_compat:
-                from core.lib.loader.hikka_compat import (
-                    is_hikka_module,
-                    load_hikka_module,
+                from core.lib.loader.hikka_compat.fake_package import (
+                    try_load_hikka_source,
                 )
 
-                if is_hikka_module(code):
-                    k.set_loading_module(module_name, "user")
-                    ok, err, _ = await load_hikka_module(
-                        k, os.path.abspath(file_path), module_name
-                    )
+                result = await try_load_hikka_source(
+                    k, os.path.abspath(file_path), module_name, code
+                )
+                if result is not None:
+                    ok, err, _ = result
                     if not ok:
                         k.logger.error(f"Error loading module {file_name}: {err}")
                         k.error_load_modules += 1

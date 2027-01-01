@@ -28,7 +28,7 @@
     },
     "loader": {
       "path": "core/modules/loader.py",
-      "sha256": "646539154a35942cb5f68620156ace8ccceaffcd091f655b724e73f028c36ec4"
+      "sha256": "e18c00b380add6cb12dd2405bc2dcb86562ccaa2b3a68091c5a144ba45789d4a"
     },
     "log_bot": {
       "path": "core/modules/log_bot.py",
@@ -60,7 +60,7 @@
     },
     "updates": {
       "path": "core/modules/updates.py",
-      "sha256": "0c5aa8cb8ba0e4ee308926c98c195a2b205cb5e9652a216984efe1b156f86404"
+      "sha256": "7e4df38b4cc4322b2dadd5e387338467a05bb5ad53523d8b13ceab2f0f5e9f0f"
     },
     "userbot-backup": {
       "path": "core/modules/userbot-backup.py",

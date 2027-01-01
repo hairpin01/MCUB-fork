@@ -303,7 +303,9 @@ class UpdatesMod(loader.ModuleBase):
 
         from telethon import __version__
 
-        yes, result = await vm.is_update_package("Telethon-MCUB", __version__)
+        yes, result = await vm.is_update_package(
+            "Telethon-MCUB", __version__, session=self.session
+        )
         if yes:
             message = await self._notify(
                 "telethon",

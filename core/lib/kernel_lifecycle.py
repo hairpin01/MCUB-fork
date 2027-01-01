@@ -194,69 +194,20 @@ class KernelLifecycleMixin:
             self._debug_event_builders_snapshot(),
         )
 
-        restart_time = None
-        if os.path.exists(self.RESTART_FILE):
-            try:
-                restart_ctx = read_restart_context(self.RESTART_FILE)
-                restart_chat_id = restart_ctx.chat_id
-                restart_msg_id = restart_ctx.message_id
-                restart_time = restart_ctx.timestamp
-                emojis = [
-                    "ಠ_ಠ",
-                    "( ཀ ʖ̯ ཀ)",
-                    "(◕‿◕✿)",
-                    "(つ･･)つ",
-                    "༼つ◕_◕༽つ",
-                    "(•_•)",
-                    "☜(ﾟヮﾟ☜)",
-                    "(☞ﾟヮﾟ)☞",
-                    "ʕ•ᴥ•ʔ",
-                    "(づ￣ ³￣)づ",
-                    ">_<",
-                    "0_o",
-                ]
-
-                em_alembic = strings("material_emoji")("tumbler")
-                emoji = secrets.choice(emojis)
-                total_ms = round(time.time() - restart_time, 2) if restart_time else 0
-
-                await self.client.edit_message(
-                    restart_chat_id,
-                    restart_msg_id,
-                    f"<blockquote>{em_alembic} <b>{strings('success')}</b> <i>{emoji}</i></blockquote>\n"
-                    f"<blockquote>{strings('material_emoji')('load_3')} <i>{strings('loading')}</i> {strings('material_emoji')('music')}<code> {total_ms}</code>s</blockquote>",
-                    parse_mode="html",
-                )
-            except Exception:
-                pass
-
         self.client.set_protection_mode("safe")
         modules_start = time.time()
+        from core.lib.base.client import module_identities
 
-        try:
-            self.load_kernel = "system"
-            await self.load_system_modules()
-        except Exception as e:
-            self._log_if_logger("error", "load_system_modules failed: %s", e)
-            await self.handle_error(e, message="System modules loading failed")
-        try:
-            await self.load_module_sources()
-        except Exception as e:
-            self._log_if_logger("warning", "load_module_sources failed: %s", e)
-            await self.handle_error(e, message="Module sources loading failed")
-        try:
-            self.load_kernel = "user"
-            await self.load_user_modules()
-        except Exception as e:
-            self._log_if_logger("error", "load_user_modules failed: %s", e)
-            await self.handle_error(e, message="User modules loading failed")
-        try:
-            if self._loader:
-                self._loader.save_persistent_type_cache()
-        except Exception as e:
-            self._log_if_logger("warning", "save_type_cache failed: %s", e)
-            await self.handle_error(e, message="Type cache save failed")
-
+        with module_identities(self):
+            if os.path.exists(self.RESTART_FILE):
+                # The progress edit and startup are independent. Wait for both so
+                # a delayed progress edit cannot overwrite the final notification.
+                await asyncio.gather(
+                    self._show_restart_progress(strings),
+                    self._load_startup_modules(),
+                )
+            else:
+                await self._load_startup_modules()
         modules_end = time.time()
 
         if hasattr(self, "bot_client") and self.bot_client:
@@ -532,6 +483,66 @@ class KernelLifecycleMixin:
         await asyncio.sleep(0)
         return
 
+    async def _show_restart_progress(self, strings: Any) -> None:
+        try:
+            restart_ctx = read_restart_context(self.RESTART_FILE)
+            restart_chat_id = restart_ctx.chat_id
+            restart_msg_id = restart_ctx.message_id
+            restart_time = restart_ctx.timestamp
+            emojis = [
+                "ಠ_ಠ",
+                "( ཀ ʖ̯ ཀ)",
+                "(◕‿◕✿)",
+                "(つ･･)つ",
+                "༼つ◕_◕༽つ",
+                "(•_•)",
+                "☜(ﾟヮﾟ☜)",
+                "(☞ﾟヮﾟ)☞",
+                "ʕ•ᴥ•ʔ",
+                "(づ￣ ³￣)づ",
+                ">_<",
+                "0_o",
+            ]
+
+            em_alembic = strings("material_emoji")("tumbler")
+            emoji = secrets.choice(emojis)
+            total_ms = round(time.time() - restart_time, 2) if restart_time else 0
+
+            await self.client.edit_message(
+                restart_chat_id,
+                restart_msg_id,
+                f"<blockquote>{em_alembic} <b>{strings('success')}</b> <i>{emoji}</i></blockquote>\n"
+                f"<blockquote>{strings('material_emoji')('load_3')} <i>{strings('loading')}</i> {strings('material_emoji')('music')}<code> {total_ms}</code>s</blockquote>",
+                parse_mode="html",
+            )
+        except Exception:
+            pass
+
+    async def _load_startup_modules(self) -> None:
+        try:
+            self.load_kernel = "system"
+            await self.load_system_modules()
+        except Exception as e:
+            self._log_if_logger("error", "load_system_modules failed: %s", e)
+            await self.handle_error(e, message="System modules loading failed")
+        try:
+            await self.load_module_sources()
+        except Exception as e:
+            self._log_if_logger("warning", "load_module_sources failed: %s", e)
+            await self.handle_error(e, message="Module sources loading failed")
+        try:
+            self.load_kernel = "user"
+            await self.load_user_modules()
+        except Exception as e:
+            self._log_if_logger("error", "load_user_modules failed: %s", e)
+            await self.handle_error(e, message="User modules loading failed")
+        try:
+            if self._loader:
+                self._loader.save_persistent_type_cache()
+        except Exception as e:
+            self._log_if_logger("warning", "save_type_cache failed: %s", e)
+            await self.handle_error(e, message="Type cache save failed")
+
     async def _handle_restart_notification(
         self, modules_start: float, modules_end: float
     ) -> None:
@@ -545,13 +556,15 @@ class KernelLifecycleMixin:
 
             os.remove(self.RESTART_FILE)
 
-            me = await self.client.get_me()
+            premium = getattr(self, "premium_user", None)
+            if premium is None:
+                premium = (await self.client.get_me()).premium
             mcub = (
                 '<tg-emoji emoji-id="5470015630302287916">🕳️</tg-emoji>'
                 '<tg-emoji emoji-id="5469945764069280010">Ⓜ️</tg-emoji>'
                 '<tg-emoji emoji-id="5469943045354984820">Ⓜ️</tg-emoji>'
                 '<tg-emoji emoji-id="5469879466954098867">Ⓜ️</tg-emoji>'
-                if me.premium
+                if premium
                 else "MCUB"
             )
             s = self._get_strings()

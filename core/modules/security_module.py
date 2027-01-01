@@ -1687,8 +1687,7 @@ class SecurityModule(ModuleBase):
         text_key = "sudo_added" if role == "sudo" else "admin_added"
         await call.edit(
             # pylint: disable-next=not-callable
-            self.strings(text_key, user=user_id)
-            + "\n"
+            self.strings(text_key, user=user_id) + "\n"
             # pylint: disable-next=not-callable
             + self.strings("role_group_added", group=group_name),
             parse_mode="html",
@@ -2214,16 +2213,20 @@ class SecurityModule(ModuleBase):
             groups[name] = {"users": [], "permissions": []}
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
             await self.answer(
+                event,
                 # pylint: disable-next=not-callable
-                event, self.strings("sgroup_created", name=name), as_html=True
+                self.strings("sgroup_created", name=name),
+                as_html=True,
             )
 
         elif action == "delete" and len(raw_args) > 1:
             name = raw_args[1].lower()
             if name not in groups:
                 await self.answer(
+                    event,
                     # pylint: disable-next=not-callable
-                    event, self.strings("sgroup_not_found", name=name), as_html=True
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
                 )
                 return
             confirm_text = self.strings("sgroup_confirm_delete", name=name)

@@ -2153,6 +2153,7 @@ class SecurityModule(ModuleBase):
         await self._db_set_json(key, data)
         await self.answer(
             event,
+            # pylint: disable-next=not-callable
             self.strings(
                 "utsec_removed",
                 recipient=recipient or "?",
@@ -2292,7 +2293,10 @@ class SecurityModule(ModuleBase):
             name = raw_args[1].lower()
             if name not in groups:
                 await self.answer(
-                    event, self.strings("sgroup_not_found", name=name), as_html=True
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
                 )
                 return
             target_str = raw_args[2] if len(raw_args) > 2 else None
@@ -2321,7 +2325,10 @@ class SecurityModule(ModuleBase):
             name = raw_args[1].lower()
             if name not in groups:
                 await self.answer(
-                    event, self.strings("sgroup_not_found", name=name), as_html=True
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
                 )
                 return
             try:

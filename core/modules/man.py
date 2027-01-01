@@ -156,10 +156,10 @@ class ManModule(ModuleBase):
         ),
     )
 
-# для icon= у self.Button.*(icon=self.emoji_id(self.CUSTOM_EMOJI['dna']))
+    # для icon= у self.Button.*(icon=self.emoji_id(self.CUSTOM_EMOJI['dna']))
     @staticmethod
     def emoji_id(text: str) -> int:
-        clean = re.sub(r'<[^>]+>', '', text)
+        clean = re.sub(r"<[^>]+>", "", text)
         clean = clean.encode("ascii", "ignore").decode()
         return int(clean)
 
@@ -338,7 +338,9 @@ class ManModule(ModuleBase):
                     "man_banner", url, "photo"
                 )
             except Exception as exc:
-                self.log.warning("Skipping unavailable man banner (%s)", type(exc).__name__)
+                self.log.warning(
+                    "Skipping unavailable man banner (%s)", type(exc).__name__
+                )
                 return None
             photo = file.photo
             if cache is not None:
@@ -356,7 +358,11 @@ class ManModule(ModuleBase):
 
     async def _send_man_form(self, event, html, buttons, module_banner=None):
         rich = await self._banner_message(html, module_banner)
-        content = {"rich_message": rich, "text": html} if rich is not None else {"rich_text": html}
+        content = (
+            {"rich_message": rich, "text": html}
+            if rich is not None
+            else {"rich_text": html}
+        )
         return await self.subinline.rich_form(
             event, buttons=buttons, reply_to=getattr(event, "reply_to", None), **content
         )
@@ -804,9 +810,8 @@ class ManModule(ModuleBase):
         module_emoji = self.config.get("man_emoji") or CUSTOM_EMOJI["dna"]
         author_emoji = self.config.get("man_emoji_author") or CUSTOM_EMOJI["alembic"]
         msg = f"<p>{module_emoji} <tg-pill style='success'>{display_name}</tg-pill> <tg-pill style='danger'>v{metadata.get('version', '1.0.0')}</tg-pill></p>\n"
-        msg += (
-            f"<blockquote expandable>{author_emoji} <i>{description}</i><cite>{self.strings('description')}</cite></blockquote>\n"
-        )
+        # pylint: disable-next=not-callable
+        msg += f"<blockquote expandable>{author_emoji} <i>{description}</i><cite>{self.strings('description')}</cite></blockquote>\n"
         module_type_text = self._build_module_type_text(name, typ, _module)
         if module_type_text:
             msg += f"<blockquote>{CUSTOM_EMOJI['tot']} <i>{escape(module_type_text)}</i></blockquote>\n"
@@ -858,7 +863,12 @@ class ManModule(ModuleBase):
                         f" - <b>{CUSTOM_EMOJI['confused']} {s['no_description']}</b>"
                     )
                 bot_lines.append(line)
-            msg += f"<details><summary>{self.strings('bot_commands')}</summary>" + "<br>".join(bot_lines) + "\n</details>"
+            msg += (
+                # pylint: disable-next=not-callable
+                f"<details><summary>{self.strings('bot_commands')}</summary>"
+                + "<br>".join(bot_lines)
+                + "\n</details>"
+            )
 
         guest_commands = self._get_module_guest_commands(name)
         if guest_commands:
@@ -898,7 +908,9 @@ class ManModule(ModuleBase):
                         f"{inline_emoji} <code>@{self.kernel.config.get('inline_bot_username', 'bot')} {cmd}</code>"
                     )
             msg += (
-                "<details><summary>Inline command</summary>" + "<br>".join(inline_lines) + "\n</details>"
+                "<details><summary>Inline command</summary>"
+                + "<br>".join(inline_lines)
+                + "\n</details>"
             )
 
         author_emoji = self.config.get("man_emoji_author") or CUSTOM_EMOJI["alembic"]
@@ -1333,9 +1345,9 @@ class ManModule(ModuleBase):
         The command message itself is deleted to keep the chat clean.
         """
         try:
-            bot_username = (
-                self.kernel.config.get("inline_bot_username") or ""
-            ).lstrip("@")
+            bot_username = (self.kernel.config.get("inline_bot_username") or "").lstrip(
+                "@"
+            )
             if not bot_username:
                 await self.edit(
                     event,
@@ -1389,7 +1401,10 @@ class ManModule(ModuleBase):
                 # Accounts without Premium cannot render <tg-emoji> tags -
                 # rewrite them as tg://emoji links.
                 msg = await downgrade_tg_emoji(msg, client)
-                await event.rich_reply(msg)
+                if hasattr(event, "rich_reply"):
+                    await event.rich_reply(msg)
+                else:
+                    await event.reply(msg, parse_mode="html")
                 return
 
             hidden = await self._get_hidden_modules()
@@ -1412,7 +1427,7 @@ class ManModule(ModuleBase):
             )
             msg = await downgrade_tg_emoji(msg, client)
             kwargs = {"buttons": buttons} if paginate else {}
-            await event.reply(msg, **kwargs)
+            await event.reply(msg, parse_mode="html", **kwargs)
         except Exception as e:
             await self.kernel.handle_error(e, message="Man guest error", event=event)
 

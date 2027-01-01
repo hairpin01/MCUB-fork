@@ -12,6 +12,8 @@ class FakeResponse:
     def __init__(self, status: int, text: str = "") -> None:
         self.status = status
         self._text = text
+        self.content_length = len(text.encode())
+        self.content = self
 
     async def __aenter__(self):
         return self
@@ -19,8 +21,10 @@ class FakeResponse:
     async def __aexit__(self, *_args):
         return False
 
-    async def text(self) -> str:
-        return self._text
+    async def iter_chunked(self, size):
+        data = self._text.encode()
+        for offset in range(0, len(data), size):
+            yield data[offset : offset + size]
 
 
 class FakeSession:
@@ -33,7 +37,10 @@ class FakeSession:
     async def __aexit__(self, *_args):
         return False
 
-    def get(self, url: str):
+    closed = False
+
+    def get(self, url: str, *, allow_redirects):
+        assert not allow_redirects
         result = self._routes.get(url, (404, ""))
         if isinstance(result, Exception):
             raise result
@@ -56,9 +63,10 @@ def patch_aiohttp(monkeypatch, routes: dict[str, tuple[int, str] | Exception]) -
     from core.lib.loader import repository as repository_mod
 
     monkeypatch.setattr(
-        repository_mod,
-        "aiohttp",
-        SimpleNamespace(ClientSession=lambda: FakeSession(routes)),
+        "socket.getaddrinfo", lambda host, port: [(2, 1, 6, "", ("93.184.216.34", 0))]
+    )
+    monkeypatch.setattr(
+        repository_mod.aiohttp, "ClientSession", lambda **kwargs: FakeSession(routes)
     )
 
 

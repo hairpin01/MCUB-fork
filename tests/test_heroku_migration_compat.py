@@ -31,7 +31,8 @@ def test_config_exposes_heroku_wrappers():
 
     _ASSERT.assertIn('@kernel.register.command(\n        "config"', source)
     _ASSERT.assertIn('@kernel.register.command(\n        "fconfig"', source)
-    _ASSERT.assertIn('f"module {rest}"', source)
+    _ASSERT.assertIn('_set_event_command_text(event, "cfg", rest)', source)
+    _ASSERT.assertIn('_set_event_command_text(event, "fcfg", rest)', source)
     _ASSERT.assertIn('f"module {module_name} set {key} {value}"', source)
 
 

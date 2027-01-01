@@ -196,7 +196,7 @@ class TestConfigModule:
             "cache_module_key_view(key_id, module_name, key, page, group_key)" in source
         )
         assert "parent_group_key=None" in source
-        assert 'back_data = f"module_cfg_view_{back_nav_id}".encode()' in source
+        assert 'return f"module_cfg_view_{nav_id}".encode()' in source
         assert (
             "module_key_cache_value(module_name, key, page, parent_group_key)" in source
         )
@@ -238,7 +238,7 @@ class TestConfigModule:
 
         source = inspect.getsource(config_module)
 
-        assert 'raw_args[0] in {"-k", "--kernel"}' in source
+        assert 'raw_args[0].lower() in {"-k", "--kernel"}' in source
         assert "module_name, key, value = concise" in source
         assert 'args = ["fcfg", "set", key, value]' in source
         assert 'module_flag = parsed_args.get_kwarg("m")' not in source
@@ -296,27 +296,20 @@ class TestEvalModule:
         assert isinstance(eval_module.CUSTOM_EMOJI, dict)
 
 
-class TestTrustedModule:
-    """Tests for modules/trusted.py"""
+class TestTrustedAccess:
+    """Trusted access moved into SecurityModule."""
 
-    def test_import_trusted_module(self):
-        """Test that trusted module can be imported"""
-        import core.modules.trusted as trusted_module
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "value, expected", [(None, {}), ("[]", {}), ('{"ping": true}', {"ping": True})]
+    )
+    async def test_command_access(self, value, expected):
+        from core.modules.security_module import SecurityModule
 
-        assert trusted_module is not None
-
-    def test_trusted_has_register(self):
-        """Test trusted module has register function"""
-        import core.modules.trusted as trusted_module
-
-        assert hasattr(trusted_module, "register")
-        assert callable(trusted_module.register)
-
-    def test_trusted_has_inline_manager(self):
-        """Test trusted module has InlineManager"""
-        import core.modules.trusted as trusted_module
-
-        assert hasattr(trusted_module, "InlineManager")
+        module = object.__new__(SecurityModule)
+        module.db = SimpleNamespace(db_get=AsyncMock(return_value=value))
+        assert await module._sec_get_cmd_access(42) == expected
+        module.db.db_get.assert_awaited_once_with("trusted_cmd_access", "42")
 
 
 class TestTrModule:

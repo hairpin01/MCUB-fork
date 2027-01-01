@@ -91,7 +91,7 @@ class KernelMeta:
     description: str = ""
 
     @classmethod
-    def from_module(cls, mod: ModuleType) -> "KernelMeta":
+    def from_module(cls, mod: ModuleType) -> KernelMeta:
         """Read ``__kernel_meta__`` from an imported module."""
         raw = getattr(mod, "__kernel_meta__", None)
         if raw is None:
@@ -105,7 +105,7 @@ class KernelMeta:
         return cls()
 
     @classmethod
-    def from_dict(cls, data: dict) -> "KernelMeta":
+    def from_dict(cls, data: dict) -> KernelMeta:
         """Build from a plain dict (e.g. parsed ``__meta__.json``)."""
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
@@ -446,10 +446,16 @@ async def _main() -> None:
 
         required = "test_bot_token" if selected == "bot" else "test_phone"
         if not config_value(kernel.config, required):
-            _log(f"Error: set {required} in config.json to use --test-backend.", boot=True)
+            _log(
+                f"Error: set {required} in config.json to use --test-backend.",
+                boot=True,
+            )
             sys.exit(1)
         if not kernel._config_loaded:
-            _log("Error: --test-backend needs a valid config with api_id and api_hash.", boot=True)
+            _log(
+                "Error: --test-backend needs a valid config with api_id and api_hash.",
+                boot=True,
+            )
             sys.exit(1)
     _log(f"Kernel: {kernel}", boot=True)
 

@@ -25,6 +25,7 @@ from core.lib.loader.module_base import (
     callback,
 )
 
+
 def to_uid(value):
     if isinstance(value, bool):
         return None
@@ -33,6 +34,7 @@ def to_uid(value):
     if isinstance(value, str) and value.isdecimal():
         return int(value)
     return None
+
 
 @dataclass
 class SecurityRemoval:
@@ -84,10 +86,24 @@ SEC_ACCESS_CATEGORIES = {
         "ru": {"label": "Кoнфиг", "desc": "нacтpoйки юзepбoтa и бaзoвыe пapaмeтpы"},
         "uk": {"label": "Конфіг", "desc": "налаштування юзербота та базові параметри"},
         "commands": [
-            "cfg", "config", "fcfg", "fconfig", "setprefix", "addalias",
-            "delalias", "setlang", "cleardb", "clearmodules", "clearcache",
-            "api_protection", "piped", "api_reset", "api_suspend", "unla",
-            "iloadalias", "logs",
+            "cfg",
+            "config",
+            "fcfg",
+            "fconfig",
+            "setprefix",
+            "addalias",
+            "delalias",
+            "setlang",
+            "cleardb",
+            "clearmodules",
+            "clearcache",
+            "api_protection",
+            "piped",
+            "api_reset",
+            "api_suspend",
+            "unla",
+            "iloadalias",
+            "logs",
         ],
         "owners": ["config", "settings", "api_protection"],
     },
@@ -126,8 +142,17 @@ SEC_ACCESS_CATEGORIES = {
             "desc": "owner, security, targeted rules та доступи",
         },
         "commands": [
-            "id", "rules", "security", "sec", "addsudo", "unsudo",
-            "addadmin", "unadmin", "tsec", "utsec", "sgroup",
+            "id",
+            "rules",
+            "security",
+            "sec",
+            "addsudo",
+            "unsudo",
+            "addadmin",
+            "unadmin",
+            "tsec",
+            "utsec",
+            "sgroup",
         ],
         "owners": ["security_module"],
     },
@@ -196,13 +221,13 @@ class SecurityModule(ModuleBase):
     strings = {"name": "security_chats"}
 
     DB_MOD = "security"
-    DB_KEY_SUDO = "sudo_users"
-    DB_KEY_ADMIN = "admin_users"
-    DB_KEY_GROUPS = "groups"
-    DB_KEY_PERSONAL = "personal_rules"
-    DB_KEY_EVERYONE = "everyone_rules"
-    DB_KEY_TRUSTED_ACCESS = "trusted_access"
-    DB_KEY_TRUSTED_CMD_ACCESS = "trusted_cmd_access"
+    DB_KEY_SUDO = "sudo_users"  # pragma: allowlist secret
+    DB_KEY_ADMIN = "admin_users"  # pragma: allowlist secret
+    DB_KEY_GROUPS = "groups"  # pragma: allowlist secret
+    DB_KEY_PERSONAL = "personal_rules"  # pragma: allowlist secret
+    DB_KEY_EVERYONE = "everyone_rules"  # pragma: allowlist secret
+    DB_KEY_TRUSTED_ACCESS = "trusted_access"  # pragma: allowlist secret
+    DB_KEY_TRUSTED_CMD_ACCESS = "trusted_cmd_access"  # pragma: allowlist secret
     _SEC_RULE_MARKER = "sec_access"
     _SEC_MENU_TTL = 600
     _SEC_ITEMS_PER_PAGE = 10
@@ -230,7 +255,11 @@ class SecurityModule(ModuleBase):
     @staticmethod
     def _rule_expired(rule: Any, now: float | None = None) -> bool:
         expiry = rule.get("temp") if isinstance(rule, dict) else None
-        return isinstance(expiry, (int, float)) and expiry > 0 and expiry <= (now or time.time())
+        return (
+            isinstance(expiry, (int, float))
+            and expiry > 0
+            and expiry <= (now or time.time())
+        )
 
     async def _purge_expired_rules(self) -> None:
         changed = False
@@ -242,9 +271,14 @@ class SecurityModule(ModuleBase):
                 changed = True
         personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
         if isinstance(personal, dict):
-            fresh_personal = {uid: [rule for rule in rules if not self._rule_expired(rule)]
-                              for uid, rules in personal.items() if isinstance(rules, list)}
-            fresh_personal = {uid: rules for uid, rules in fresh_personal.items() if rules}
+            fresh_personal = {
+                uid: [rule for rule in rules if not self._rule_expired(rule)]
+                for uid, rules in personal.items()
+                if isinstance(rules, list)
+            }
+            fresh_personal = {
+                uid: rules for uid, rules in fresh_personal.items() if rules
+            }
             if fresh_personal != personal:
                 await self._db_set_json(self.DB_KEY_PERSONAL, fresh_personal)
                 changed = True
@@ -253,7 +287,9 @@ class SecurityModule(ModuleBase):
             fresh_groups = json.loads(json.dumps(groups))
             for group in fresh_groups.values():
                 permissions = group.get("permissions", [])
-                group["permissions"] = [rule for rule in permissions if not self._rule_expired(rule)]
+                group["permissions"] = [
+                    rule for rule in permissions if not self._rule_expired(rule)
+                ]
             if fresh_groups != groups:
                 await self._db_set_json(self.DB_KEY_GROUPS, fresh_groups)
                 changed = True
@@ -276,15 +312,23 @@ class SecurityModule(ModuleBase):
         sec = getattr(self.kernel, "security", None)
         if sec and hasattr(sec, "invalidate_cache"):
             sec.invalidate_cache()
+
     _ROLE_KEYS = {"sudo": DB_KEY_SUDO, "admin": DB_KEY_ADMIN}
-    _ROLE_META_KEYS = {"sudo": DB_KEY_SUDO + "_authors", "admin": DB_KEY_ADMIN + "_authors"}
+    _ROLE_META_KEYS = {
+        "sudo": DB_KEY_SUDO + "_authors",
+        "admin": DB_KEY_ADMIN + "_authors",
+    }
 
     _PERMISSION_NAMESPACES = {"userbot", "guest", "inline", "bot"}
 
-
     def _security_details(self, heading, rows, empty):
-        body = "<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>" if rows else escape(self.strings[empty])
+        body = (
+            "<ul>" + "".join(f"<li>{row}</li>" for row in rows) + "</ul>"
+            if rows
+            else escape(self.strings[empty])
+        )
         return f"<details><summary>{escape(self.strings[heading])}</summary>{body}</details>"
+
     async def _security_author_label(self, author: Any) -> str:
         if author is None:
             return ""
@@ -307,56 +351,123 @@ class SecurityModule(ModuleBase):
             target = command_name
         if rule.get("tag") == "block":
             tags.append(self.strings["view_tag_block"])
-        tags.append(self.strings["view_auto" if rule.get("module_generated") else "view_manual"])
-        return " ".join([f"<code>{escape(target)}</code>", *(
-            f'<tg-button type="disabled">{escape(tag)}</tg-button>' for tag in tags
-        )])
+        tags.append(
+            self.strings["view_auto" if rule.get("module_generated") else "view_manual"]
+        )
+        return " ".join(
+            [
+                f"<code>{escape(target)}</code>",
+                *(
+                    f'<tg-button type="disabled">{escape(tag)}</tg-button>'
+                    for tag in tags
+                ),
+            ]
+        )
 
     async def _security_view(self, page="module", index=0, removal=None):
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
-        module_groups = sorted(name for name, group in groups.items() if group.get("module"))
-        custom_groups = sorted(name for name, group in groups.items() if not group.get("module"))
-        roles = {role: await self._db_get_json(key, []) for role, key in self._ROLE_KEYS.items()}
+        module_groups = sorted(
+            name for name, group in groups.items() if group.get("module")
+        )
+        custom_groups = sorted(
+            name for name, group in groups.items() if not group.get("module")
+        )
+        roles = {
+            role: await self._db_get_json(key, [])
+            for role, key in self._ROLE_KEYS.items()
+        }
         everyone = await self._db_get_json(self.DB_KEY_EVERYONE, [])
         personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
         tsec = [("all", rule) for rule in everyone]
         tsec.extend((uid, rule) for uid, rules in personal.items() for rule in rules)
         tsec_blocks = [(uid, rule) for uid, rule in tsec if rule.get("tag") == "block"]
         tsec_grants = [(uid, rule) for uid, rule in tsec if rule.get("tag") != "block"]
-        counts = {"module": len(module_groups), "custom": len(custom_groups),
-                  **{role: len(users) for role, users in roles.items()}}
+        counts = {
+            "module": len(module_groups),
+            "custom": len(custom_groups),
+            **{role: len(users) for role, users in roles.items()},
+        }
         rule_pages = {"tsec": tsec_grants, "tsec_blocks": tsec_blocks}
-        pages = {"custom": len(custom_groups),
-                 **{name: (len(rules) + 7) // 8 for name, rules in rule_pages.items()}}.get(page, 1)
+        pages = {
+            "custom": len(custom_groups),
+            **{name: (len(rules) + 7) // 8 for name, rules in rule_pages.items()},
+        }.get(page, 1)
         index = min(max(index, 0), max(pages - 1, 0))
         buttons = []
         if pages > 1:
             pager = []
             if index > 0:
-                pager.append(self.Button.inline(self.strings["view_prev"], self._security_page, args=(page, index - 1)))
+                pager.append(
+                    self.Button.inline(
+                        self.strings["view_prev"],
+                        self._security_page,
+                        args=(page, index - 1),
+                    )
+                )
             if index + 1 < pages:
-                pager.append(self.Button.inline(self.strings["view_next"], self._security_page, args=(page, index + 1)))
+                pager.append(
+                    self.Button.inline(
+                        self.strings["view_next"],
+                        self._security_page,
+                        args=(page, index + 1),
+                    )
+                )
             buttons.append(pager)
-        buttons.append([
-            self.Button.inline(f'{self.strings[f"view_{tab}"]} · {count}', self._security_page,
-                               args=(tab,), style="primary" if tab == page else None)
-            for tab, count in counts.items()
-        ])
-        buttons.append([
-            self.Button.inline(f'{self.strings["view_tsec_grants"]} · {len(tsec_grants)}', self._security_page,
-                               args=("tsec",), style="primary" if page == "tsec" else None),
-            self.Button.inline(f'{self.strings["view_tsec_blocks"]} · {len(tsec_blocks)}', self._security_page,
-                               args=("tsec_blocks",), style="primary" if page == "tsec_blocks" else None),
-        ])
-        buttons.append([self.Button.inline(self.strings["view_tsec_help"], self._security_page,
-                                           args=("tsec_help",), style="primary" if page == "tsec_help" else None)])
-        buttons.append([
-            self.Button.inline(self.strings["view_refresh"], self._security_page, args=(page, index)),
-        ])
+        buttons.append(
+            [
+                self.Button.inline(
+                    f'{self.strings[f"view_{tab}"]} · {count}',
+                    self._security_page,
+                    args=(tab,),
+                    style="primary" if tab == page else None,
+                )
+                for tab, count in counts.items()
+            ]
+        )
+        buttons.append(
+            [
+                self.Button.inline(
+                    f'{self.strings["view_tsec_grants"]} · {len(tsec_grants)}',
+                    self._security_page,
+                    args=("tsec",),
+                    style="primary" if page == "tsec" else None,
+                ),
+                self.Button.inline(
+                    f'{self.strings["view_tsec_blocks"]} · {len(tsec_blocks)}',
+                    self._security_page,
+                    args=("tsec_blocks",),
+                    style="primary" if page == "tsec_blocks" else None,
+                ),
+            ]
+        )
+        buttons.append(
+            [
+                self.Button.inline(
+                    self.strings["view_tsec_help"],
+                    self._security_page,
+                    args=("tsec_help",),
+                    style="primary" if page == "tsec_help" else None,
+                )
+            ]
+        )
+        buttons.append(
+            [
+                self.Button.inline(
+                    self.strings["view_refresh"],
+                    self._security_page,
+                    args=(page, index),
+                ),
+            ]
+        )
 
         def delete(group, owner, field, value):
-            return self.Button.rich.inline(self.strings["view_delete"], self._security_delete,
-                                          args=(page, index, group, owner, field, value), style="danger", html_tag=True)
+            return self.Button.rich.inline(
+                self.strings["view_delete"],
+                self._security_delete,
+                args=(page, index, group, owner, field, value),
+                style="danger",
+                html_tag=True,
+            )
 
         membership_key = None
         sources = ()
@@ -374,13 +485,17 @@ class SecurityModule(ModuleBase):
 
         async def members(users, group=None, owner=None, role=None):
             rows = []
-            role_meta = await self._db_get_json(self._ROLE_META_KEYS[role], {}) if role else {}
+            role_meta = (
+                await self._db_get_json(self._ROLE_META_KEYS[role], {}) if role else {}
+            )
             group_meta = groups.get(group, {}).get("user_meta", {}) if group else {}
             for uid in users:
                 label = str(uid)
                 try:
                     entity = await self.client.get_entity(int(uid))
-                    display = " ".join(filter(None, (entity.first_name, entity.last_name)))
+                    display = " ".join(
+                        filter(None, (entity.first_name, entity.last_name))
+                    )
                     username = getattr(entity, "username", None)
                     if username:
                         label = f"@{username} ({uid})"
@@ -391,7 +506,9 @@ class SecurityModule(ModuleBase):
                 link = f'<a href="tg://user?id={escape(str(uid))}">{escape(label)}</a>'
                 if membership_key:
                     names = ", ".join(memberships.get(str(uid), ())) or "—"
-                    link += f' · {escape(self.strings[membership_key])}: {escape(names)}'
+                    link += (
+                        f" · {escape(self.strings[membership_key])}: {escape(names)}"
+                    )
                 author = (role_meta if role else group_meta).get(str(uid))
                 if author is None and hasattr(self, "_member_authors"):
                     author = self._member_authors.get((role or group, str(uid)))
@@ -401,60 +518,105 @@ class SecurityModule(ModuleBase):
                 rows.append(f'{link} {delete(group, owner, "users", uid)}')
             return self._security_details("view_members", rows, "view_no_members")
 
-        title_key = {"tsec": "view_tsec_grants", "tsec_blocks": "view_tsec_blocks",
-                     "tsec_help": "view_tsec_help"}.get(page, f"view_{page}")
+        title_key = {
+            "tsec": "view_tsec_grants",
+            "tsec_blocks": "view_tsec_blocks",
+            "tsec_help": "view_tsec_help",
+        }.get(page, f"view_{page}")
         title = escape(self.strings[title_key])
         if page == "custom" and custom_groups:
-            title += " · " + escape(self.strings("view_page_number", current=index + 1, total=len(custom_groups)))
+            title += " · " + escape(
+                # pylint: disable-next=not-callable
+                self.strings(
+                    "view_page_number", current=index + 1, total=len(custom_groups)
+                )
+            )
         blocks = [f"<aside><b>{title}</b></aside>"]
         if page == "tsec_help":
             blocks.append(self.strings["tsec_help"])
         elif page in rule_pages:
             rules = rule_pages[page]
             rows = []
-            for uid, rule in rules[index * 8:index * 8 + 8]:
-                parts = [uid, rule.get("type", "command") + ":" + rule["target"], rule.get("allow", "all")]
+            for uid, rule in rules[index * 8 : index * 8 + 8]:
+                parts = [
+                    uid,
+                    rule.get("type", "command") + ":" + rule["target"],
+                    rule.get("allow", "all"),
+                ]
                 if rule.get("tag") == "block":
                     parts.append("--block")
                 if "temp" in rule:
                     parts.append(f"temp={rule['temp']}")
                 label = escape(" ".join(parts))
                 author = await self._security_author_label(rule.get("by"))
-                rows.append(f'<code>{label}</code> {escape(author)} {delete(uid, None, "permissions", rule)}')
+                rows.append(
+                    f'<code>{label}</code> {escape(author)} {delete(uid, None, "permissions", rule)}'
+                )
 
-            heading = "view_tsec_blocks" if page == "tsec_blocks" else "view_permissions"
+            heading = (
+                "view_tsec_blocks" if page == "tsec_blocks" else "view_permissions"
+            )
             empty = "view_no_blocks" if page == "tsec_blocks" else "view_no_permissions"
             blocks.append(self._security_details(heading, rows, empty))
         elif page in roles:
-            blocks.append(f'<blockquote>{escape(self.strings[f"view_{page}_hint"])}</blockquote>')
+            blocks.append(
+                f'<blockquote>{escape(self.strings[f"view_{page}_hint"])}</blockquote>'
+            )
             if roles[page]:
                 blocks.append(await members(roles[page], role=page))
             else:
                 blocks.append(f'<p>{escape(self.strings[f"view_empty_{page}"])}</p>')
         else:
-            selected = custom_groups[index:index + 1] if page == "custom" else module_groups
+            selected = (
+                custom_groups[index : index + 1] if page == "custom" else module_groups
+            )
             for group in selected:
                 record = groups[group]
                 owner = record.get("module")
                 header = f'<aside><b>{escape(self.strings["view_group"])}:</b> <code>{escape(group)}</code></aside>'
-                rules = [f'<p>{self._security_rule_label(rule)} {delete(group, owner, "permissions", rule)}</p>'
-                         for rule in record.get("permissions", [])]
-                blocks.append(header + await members(record.get("users", []), group, owner)
-                              + self._security_details("view_permissions", rules, "view_no_permissions"))
+                rules = [
+                    f'<p>{self._security_rule_label(rule)} {delete(group, owner, "permissions", rule)}</p>'
+                    for rule in record.get("permissions", [])
+                ]
+                blocks.append(
+                    header
+                    + await members(record.get("users", []), group, owner)
+                    + self._security_details(
+                        "view_permissions", rules, "view_no_permissions"
+                    )
+                )
             if not selected:
                 empty = "view_no_custom" if page == "custom" else "view_no_groups"
-                blocks.append(f'<p>{escape(self.strings[empty])}</p>')
+                blocks.append(f"<p>{escape(self.strings[empty])}</p>")
         if removal and removal.pending:
             blocks.append(self._security_removal_notice(removal))
         return "<hr/>".join(blocks), buttons
 
     def _security_removal_notice(self, removal):
-        item = removal.value.get("target", "") if removal.field == "permissions" else removal.value
-        group = removal.group if removal.group is not None else self.strings[f"view_{removal.page}"]
+        item = (
+            removal.value.get("target", "")
+            if removal.field == "permissions"
+            else removal.value
+        )
+        group = (
+            removal.group
+            if removal.group is not None
+            else self.strings[f"view_{removal.page}"]
+        )
         message = escape(self.strings("view_removed", item=item, group=group))
-        actions = [self.Button.rich.inline(self.strings[label], self._security_finish_removal,
-                                           args=(removal, undo), style=style, html_tag=True)
-                   for label, undo, style in (("view_undo", True, "success"), ("view_dismiss", False, "primary"))]
+        actions = [
+            self.Button.rich.inline(
+                self.strings[label],
+                self._security_finish_removal,
+                args=(removal, undo),
+                style=style,
+                html_tag=True,
+            )
+            for label, undo, style in (
+                ("view_undo", True, "success"),
+                ("view_dismiss", False, "primary"),
+            )
+        ]
         return f'<blockquote><b>{message}</b><p>{" ".join(actions)}</p></blockquote>'
 
     async def _security_edit(self, call, page, index, removal=None):
@@ -472,8 +634,7 @@ class SecurityModule(ModuleBase):
             if not isinstance(stored, dict):
                 return defaults
             return {
-                key: stored.get(key, key == "aliases")
-                for key in SEC_ACCESS_CATEGORIES
+                key: stored.get(key, key == "aliases") for key in SEC_ACCESS_CATEGORIES
             }
         except Exception:
             return defaults
@@ -587,7 +748,8 @@ class SecurityModule(ModuleBase):
                     rule.get("type", "command"),
                     rule.get("target"),
                 )
-                for rule in fresh if isinstance(rule, dict)
+                for rule in fresh
+                if isinstance(rule, dict)
             }
             for key in sorted(granted - existing):
                 rule = {
@@ -643,9 +805,8 @@ class SecurityModule(ModuleBase):
         access: dict[str, bool],
         group_access: dict[str, Any] | None = None,
     ) -> str:
-        lines = [
-            self.strings("sec_access_title", user=escape(name))
-        ]
+        # pylint: disable-next=not-callable
+        lines = [self.strings("sec_access_title", user=escape(name))]
         body = []
         language = self.get_lang()
         for key, info in SEC_ACCESS_CATEGORIES.items():
@@ -705,46 +866,52 @@ class SecurityModule(ModuleBase):
                 )
             rows.append(buttons)
 
-        rows.append([
-            self.Button.inline(
-                self.strings["btn_cmds"],
-                self._sec_commands,
-                args=(user_id,),
-                ttl=self._SEC_MENU_TTL,
-                style="primary",
-            ),
-            self.Button.inline(
-                self.strings["btn_inline_cmds"],
-                self._sec_inline_commands,
-                args=(user_id,),
-                ttl=self._SEC_MENU_TTL,
-                style="primary",
-            ),
-        ])
-        rows.append([
-            self.Button.inline(
-                self.strings["btn_allow_all"],
-                self._sec_allow_all,
-                args=(user_id,),
-                ttl=self._SEC_MENU_TTL,
-                style="success",
-            ),
-            self.Button.inline(
-                self.strings["btn_deny_all"],
-                self._sec_deny_all,
-                args=(user_id,),
-                ttl=self._SEC_MENU_TTL,
-                style="danger",
-            ),
-        ])
-        rows.append([
-            self.Button.inline(
-                self.strings["btn_close"],
-                self._sec_close,
-                ttl=self._SEC_MENU_TTL,
-                style="primary",
-            ),
-        ])
+        rows.append(
+            [
+                self.Button.inline(
+                    self.strings["btn_cmds"],
+                    self._sec_commands,
+                    args=(user_id,),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                ),
+                self.Button.inline(
+                    self.strings["btn_inline_cmds"],
+                    self._sec_inline_commands,
+                    args=(user_id,),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                ),
+            ]
+        )
+        rows.append(
+            [
+                self.Button.inline(
+                    self.strings["btn_allow_all"],
+                    self._sec_allow_all,
+                    args=(user_id,),
+                    ttl=self._SEC_MENU_TTL,
+                    style="success",
+                ),
+                self.Button.inline(
+                    self.strings["btn_deny_all"],
+                    self._sec_deny_all,
+                    args=(user_id,),
+                    ttl=self._SEC_MENU_TTL,
+                    style="danger",
+                ),
+            ]
+        )
+        rows.append(
+            [
+                self.Button.inline(
+                    self.strings["btn_close"],
+                    self._sec_close,
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                ),
+            ]
+        )
         return rows
 
     async def _sec_access_view(self, user_id: int) -> tuple[str, list[list[Any]]]:
@@ -777,18 +944,18 @@ class SecurityModule(ModuleBase):
         page: int = 0,
     ) -> tuple[str, list[list[Any]]]:
         commands = self._sec_registered_commands()
-        total = max(1, (len(commands) + self._SEC_ITEMS_PER_PAGE - 1)
-                    // self._SEC_ITEMS_PER_PAGE)
+        total = max(
+            1,
+            (len(commands) + self._SEC_ITEMS_PER_PAGE - 1) // self._SEC_ITEMS_PER_PAGE,
+        )
         page = min(max(page, 0), total - 1)
         page_cmds = commands[
-            page * self._SEC_ITEMS_PER_PAGE:(page + 1) * self._SEC_ITEMS_PER_PAGE
+            page * self._SEC_ITEMS_PER_PAGE : (page + 1) * self._SEC_ITEMS_PER_PAGE
         ]
         lines = [self.strings("percmd_title", user=escape(name)), "<blockquote>"]
         for cmd in page_cmds:
             allowed = self._sec_command_allowed(cmd, access, cmd_access)
-            state = self.strings[
-                "access_allowed" if allowed else "access_denied"
-            ]
+            state = self.strings["access_allowed" if allowed else "access_denied"]
             lines.append(
                 f"{'✅' if allowed else '🚫'} <code>{escape(cmd)}</code> - "
                 f"<em>{state}</em>"
@@ -800,34 +967,51 @@ class SecurityModule(ModuleBase):
         rows = []
         for cmd in page_cmds:
             allowed = self._sec_command_allowed(cmd, access, cmd_access)
-            rows.append([
-                self.Button.inline(
-                    f"{'✅' if allowed else '🚫'} {cmd}",
-                    self._sec_toggle_command,
-                    args=(user_id, cmd, page),
-                    ttl=self._SEC_MENU_TTL,
-                    style="success" if allowed else "danger",
-                )
-            ])
+            rows.append(
+                [
+                    self.Button.inline(
+                        f"{'✅' if allowed else '🚫'} {cmd}",
+                        self._sec_toggle_command,
+                        args=(user_id, cmd, page),
+                        ttl=self._SEC_MENU_TTL,
+                        style="success" if allowed else "danger",
+                    )
+                ]
+            )
         nav = []
         if page > 0:
-            nav.append(self.Button.inline(
-                "<", self._sec_command_page, args=(user_id, page - 1),
-                ttl=self._SEC_MENU_TTL, style="primary",
-            ))
+            nav.append(
+                self.Button.inline(
+                    "<",
+                    self._sec_command_page,
+                    args=(user_id, page - 1),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                )
+            )
         if page + 1 < total:
-            nav.append(self.Button.inline(
-                ">", self._sec_command_page, args=(user_id, page + 1),
-                ttl=self._SEC_MENU_TTL, style="primary",
-            ))
+            nav.append(
+                self.Button.inline(
+                    ">",
+                    self._sec_command_page,
+                    args=(user_id, page + 1),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                )
+            )
         if nav:
             rows.append(nav)
-        rows.append([
-            self.Button.inline(
-                self.strings["percmd_back"], self._sec_back, args=(user_id,),
-                ttl=self._SEC_MENU_TTL, style="primary",
-            )
-        ])
+        rows.append(
+            [
+                self.Button.inline(
+                    self.strings["percmd_back"],
+                    self._sec_back,
+                    args=(user_id,),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                )
+            ]
+        )
         return "\n".join(lines), rows
 
     async def _sec_inline_allowed(self, user_id: int, cmd: str) -> bool:
@@ -840,11 +1024,13 @@ class SecurityModule(ModuleBase):
         self, user_id: int, name: str, page: int = 0
     ) -> tuple[str, list[list[Any]]]:
         commands = sorted(getattr(self.kernel, "inline_handlers", {}) or {})
-        total = max(1, (len(commands) + self._SEC_ITEMS_PER_PAGE - 1)
-                    // self._SEC_ITEMS_PER_PAGE)
+        total = max(
+            1,
+            (len(commands) + self._SEC_ITEMS_PER_PAGE - 1) // self._SEC_ITEMS_PER_PAGE,
+        )
         page = min(max(page, 0), total - 1)
         page_cmds = commands[
-            page * self._SEC_ITEMS_PER_PAGE:(page + 1) * self._SEC_ITEMS_PER_PAGE
+            page * self._SEC_ITEMS_PER_PAGE : (page + 1) * self._SEC_ITEMS_PER_PAGE
         ]
         states = {
             cmd: await self._sec_inline_allowed(user_id, cmd) for cmd in page_cmds
@@ -853,9 +1039,7 @@ class SecurityModule(ModuleBase):
         if not page_cmds:
             lines.append(self.strings["inlinecmd_empty"])
         for cmd in page_cmds:
-            state = self.strings[
-                "access_allowed" if states[cmd] else "access_denied"
-            ]
+            state = self.strings["access_allowed" if states[cmd] else "access_denied"]
             lines.append(
                 f"{'✅' if states[cmd] else '🚫'} <code>{escape(cmd)}</code> - "
                 f"<em>{state}</em>"
@@ -866,34 +1050,51 @@ class SecurityModule(ModuleBase):
 
         rows = []
         for cmd in page_cmds:
-            rows.append([
-                self.Button.inline(
-                    f"{'✅' if states[cmd] else '🚫'} {cmd}",
-                    self._sec_toggle_inline,
-                    args=(user_id, cmd, states[cmd], page),
-                    ttl=self._SEC_MENU_TTL,
-                    style="success" if states[cmd] else "danger",
-                )
-            ])
+            rows.append(
+                [
+                    self.Button.inline(
+                        f"{'✅' if states[cmd] else '🚫'} {cmd}",
+                        self._sec_toggle_inline,
+                        args=(user_id, cmd, states[cmd], page),
+                        ttl=self._SEC_MENU_TTL,
+                        style="success" if states[cmd] else "danger",
+                    )
+                ]
+            )
         nav = []
         if page > 0:
-            nav.append(self.Button.inline(
-                "<", self._sec_inline_page, args=(user_id, page - 1),
-                ttl=self._SEC_MENU_TTL, style="primary",
-            ))
+            nav.append(
+                self.Button.inline(
+                    "<",
+                    self._sec_inline_page,
+                    args=(user_id, page - 1),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                )
+            )
         if page + 1 < total:
-            nav.append(self.Button.inline(
-                ">", self._sec_inline_page, args=(user_id, page + 1),
-                ttl=self._SEC_MENU_TTL, style="primary",
-            ))
+            nav.append(
+                self.Button.inline(
+                    ">",
+                    self._sec_inline_page,
+                    args=(user_id, page + 1),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                )
+            )
         if nav:
             rows.append(nav)
-        rows.append([
-            self.Button.inline(
-                self.strings["percmd_back"], self._sec_back, args=(user_id,),
-                ttl=self._SEC_MENU_TTL, style="primary",
-            )
-        ])
+        rows.append(
+            [
+                self.Button.inline(
+                    self.strings["percmd_back"],
+                    self._sec_back,
+                    args=(user_id,),
+                    ttl=self._SEC_MENU_TTL,
+                    style="primary",
+                )
+            ]
+        )
         return "\n".join(lines), rows
 
     def _is_owner_user(self, user_id: Any) -> bool:
@@ -926,9 +1127,7 @@ class SecurityModule(ModuleBase):
             return
         user_id = await self._resolve_user(event)
         if not user_id:
-            await self.answer(
-                event, self.strings["sec_access_usage"], as_html=True
-            )
+            await self.answer(event, self.strings["sec_access_usage"], as_html=True)
             return
         text, buttons = await self._sec_access_view(user_id)
         await self.inline(
@@ -949,10 +1148,7 @@ class SecurityModule(ModuleBase):
         access = await self._sec_get_access(user_id)
         access[category] = not access.get(category, False)
         await self._sec_save_access(user_id, access)
-        changes = {
-            key: access[category]
-            for key in self._sec_category_rules(category)
-        }
+        changes = dict.fromkeys(self._sec_category_rules(category), access[category])
         await self._sec_apply_rules(user_id, changes, call.sender_id)
         await self._sec_edit_access(call, user_id)
 
@@ -961,9 +1157,7 @@ class SecurityModule(ModuleBase):
         if not self._is_owner_user(call.sender_id):
             await call.answer()
             return
-        await self._sec_save_access(
-            user_id, dict.fromkeys(SEC_ACCESS_CATEGORIES, True)
-        )
+        await self._sec_save_access(user_id, dict.fromkeys(SEC_ACCESS_CATEGORIES, True))
         await self._sec_apply_rules(
             user_id,
             {
@@ -1000,9 +1194,7 @@ class SecurityModule(ModuleBase):
         access = await self._sec_get_access(user_id)
         cmd_access = await self._sec_get_cmd_access(user_id)
         name = await self._sec_user_display(user_id)
-        text, rows = await self._sec_percmd_menu(
-            user_id, access, cmd_access, name
-        )
+        text, rows = await self._sec_percmd_menu(user_id, access, cmd_access, name)
         await call.edit(text, buttons=rows, parse_mode="html")
 
     @callback
@@ -1093,16 +1285,14 @@ class SecurityModule(ModuleBase):
 
     @command("id", doc_ru=".id <reply|username|id>", doc_en=".id <reply|username|id>")
     async def cmd_id(self, event: Event) -> None:
-        id = await self._resolve_user(event)
-        if id:
-            user_id = id
-        else:
-            user_id = getattr(event, 'sender_id', None)
-
+        user_id = await self._resolve_user(event)
+        if user_id is None:
+            user_id = event.sender_id
 
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
         names = {
-            name for name, group in groups.items()
+            name
+            for name, group in groups.items()
             if any(str(member) == str(user_id) for member in group.get("users", []))
         }
         sudo_users = await self._db_get_json(self.DB_KEY_SUDO, [])
@@ -1111,36 +1301,41 @@ class SecurityModule(ModuleBase):
             names.add("SUDO")
         if user_id is not None and str(user_id) in {str(uid) for uid in admin_users}:
             names.add("ADMIN")
-        if user_id is not None and str(user_id) == str(getattr(self.kernel, "ADMIN_ID", None)):
+        if user_id is not None and str(user_id) == str(
+            getattr(self.kernel, "ADMIN_ID", None)
+        ):
             names.discard("ADMIN")
             names.add("SUDO")
 
         if not names:
             names.add("nobody")
-        entity = await self.client.get_entity(user_id)
-        username_text = None
-        if entity:
-            username_text = f"({getattr(entity, 'username', None) or '?'})"
+        try:
+            entity = await self.client.get_entity(user_id)
+        except (ValueError, TypeError):
+            entity = None
+        username = getattr(entity, "username", None)
+        label = f"({escape(username)})" if username else ""
+        text = f"uid={user_id}{label} group={escape(','.join(sorted(names)))}"
+        message = getattr(event, "message", event)
+        if not getattr(message, "out", True):
+            await event.reply(f"<code>{text}</code>", parse_mode="html")
+            return
 
-        owner_prefixes = self.kernel.config.get(
-            'owner_prefixes',
-            {}
+        prefix = self.kernel.get_prefix_for_sender(user_id)
+        await self.answer(
+            event, f"<code>{text} prefix={escape(prefix)}</code>", as_html=True
         )
-        prefix = owner_prefixes.get(str(user_id))
-
-        if prefix is None:
-            prefix = self.kernel.custom_prefix
-
-        text = (
-            f"uid={escape(str(user_id or '?'))}{escape(username_text or '')} group={escape(','.join(sorted(names)))}"
-            f" prefix={prefix}"
-        )
-        result = f"<code>{text}</code>"
-        await self.answer(event, result, as_html=True)
 
     _ADMIN_RULE_EXCEPTIONS = (
-        "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "security", "sec",
-        "utsec", "tsec",
+        "addsudo",
+        "unsudo",
+        "addadmin",
+        "unadmin",
+        "sgroup",
+        "security",
+        "sec",
+        "utsec",
+        "tsec",
     )
 
     @staticmethod
@@ -1182,9 +1377,13 @@ class SecurityModule(ModuleBase):
                 continue
             if where != "all" and scope not in {where, "all"}:
                 continue
-            if namespace == other == "callback" and (grant["target"] == "callback") != (block["target"] == "callback"):
+            if namespace == other == "callback" and (grant["target"] == "callback") != (
+                block["target"] == "callback"
+            ):
                 continue
-            covers = (other == namespace or other == "all") and cls._rule_covers(mask, pattern)
+            covers = (other == namespace or other == "all") and cls._rule_covers(
+                mask, pattern
+            )
             if covers and where in {"all", scope}:
                 return None
             if covers or cls._rule_covers(pattern, mask) or namespace == "all":
@@ -1209,12 +1408,17 @@ class SecurityModule(ModuleBase):
         sudo = await self.kernel.is_sudo(user_id)
         admin = sudo or await self.kernel.is_admin_async(user_id)
         if admin and not sudo:
-            blocks.extend({"target": f"userbot:{name}"} for name in self._ADMIN_RULE_EXCEPTIONS)
+            blocks.extend(
+                {"target": f"userbot:{name}"} for name in self._ADMIN_RULE_EXCEPTIONS
+            )
         if admin:
             if not blocks:
                 grants = [{"target": "*"}]
             else:
-                grants = [{"target": f"{ns}:*"} for ns in ("userbot", "inline", "guest", "bot")]
+                grants = [
+                    {"target": f"{ns}:*"}
+                    for ns in ("userbot", "inline", "guest", "bot")
+                ]
                 grants.append({"target": "callback", "type": "button"})
 
         user_label = await self._rules_user_label(user_id)
@@ -1232,13 +1436,24 @@ class SecurityModule(ModuleBase):
                     authors[author] = await self._rules_user_label(author)
                 line += f" by={authors[author]}"
             for (category, where), names in blocked.items():
-                suffix = "" if category == namespace and where == scope else f"({category},{where})"
+                suffix = (
+                    ""
+                    if category == namespace and where == scope
+                    else f"({category},{where})"
+                )
                 line += f" blocked{suffix}=" + ",".join(names)
             lines[line] = None
-        body = "\n".join(f"<code>{escape(line)}</code>" for line in lines) or "<code>none</code>"
+        body = (
+            "\n".join(f"<code>{escape(line)}</code>" for line in lines)
+            or "<code>none</code>"
+        )
         return f"<code>uid={escape(user_label)}, granted rules</code>\n<blockquote>{body}</blockquote>"
 
-    @command("rules", doc_ru=".rules [reply|@username|ID]", doc_en=".rules [reply|@username|ID]")
+    @command(
+        "rules",
+        doc_ru=".rules [reply|@username|ID]",
+        doc_en=".rules [reply|@username|ID]",
+    )
     async def cmd_rules(self, event: Event) -> None:
         sender = event.sender_id
         args = self.args(event).args
@@ -1254,7 +1469,12 @@ class SecurityModule(ModuleBase):
             await self.answer(event, self.strings["not_owner"], as_html=True)
             return
         text, buttons = await self._security_view()
-        await self.subinline.rich_form(event.chat_id, text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
+        await self.subinline.rich_form(
+            event.chat_id,
+            text,
+            buttons=buttons,
+            reply_to=getattr(event, "reply_to", None),
+        )
 
     @callback
     async def _security_page(self, call: InlineMessage, page: str, index=0) -> None:
@@ -1276,12 +1496,19 @@ class SecurityModule(ModuleBase):
                 rules = await self._db_get_json(self.DB_KEY_EVERYONE, [])
                 return self.DB_KEY_EVERYONE, rules, rules
             personal = await self._db_get_json(self.DB_KEY_PERSONAL, {})
-            return self.DB_KEY_PERSONAL, personal, personal.setdefault(removal.group, [])
+            return (
+                self.DB_KEY_PERSONAL,
+                personal,
+                personal.setdefault(removal.group, []),
+            )
         if removal.page in self._ROLE_KEYS and removal.field == "users":
             key = self._ROLE_KEYS[removal.page]
             users = await self._db_get_json(key, [])
             return key, users, users
-        if removal.page in ("module", "custom") and removal.field in ("users", "permissions"):
+        if removal.page in ("module", "custom") and removal.field in (
+            "users",
+            "permissions",
+        ):
             groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
             record = groups.get(removal.group)
             if record is not None and record.get("module") == removal.owner:
@@ -1289,7 +1516,9 @@ class SecurityModule(ModuleBase):
         return None
 
     @callback
-    async def _security_delete(self, call: InlineMessage, page, index, group, owner, field, value) -> None:
+    async def _security_delete(
+        self, call: InlineMessage, page, index, group, owner, field, value
+    ) -> None:
         if not await self.kernel.is_sudo(call.sender_id):
             await call.answer()
             return
@@ -1308,12 +1537,16 @@ class SecurityModule(ModuleBase):
                 removal.author = authors.pop(str(value), None)
                 await self._db_set_json(meta_key, authors)
             elif isinstance(data.get(removal.group), dict):
-                removal.author = data[removal.group].get("user_meta", {}).pop(str(value), None)
+                removal.author = (
+                    data[removal.group].get("user_meta", {}).pop(str(value), None)
+                )
         await self._db_set_json(key, data)
         await self._security_edit(call, page, index, removal)
 
     @callback
-    async def _security_finish_removal(self, call: InlineMessage, removal: SecurityRemoval, undo: bool) -> None:
+    async def _security_finish_removal(
+        self, call: InlineMessage, removal: SecurityRemoval, undo: bool
+    ) -> None:
         if not await self.kernel.is_sudo(call.sender_id) or not removal.pending:
             await call.answer()
             return
@@ -1335,14 +1568,19 @@ class SecurityModule(ModuleBase):
                                 authors[str(removal.value)] = author
                                 await self._db_set_json(meta_key, authors)
                             elif isinstance(data.get(removal.group), dict):
-                                data[removal.group].setdefault("user_meta", {})[str(removal.value)] = author
+                                data[removal.group].setdefault("user_meta", {})[
+                                    str(removal.value)
+                                ] = author
                         await self._db_set_json(key, data)
             except Exception:
                 removal.pending = True
                 raise
         await self._security_edit(call, removal.page, removal.index)
+
     @staticmethod
-    async def _resolve_recipient(event: Event, client: Any, token: str | None = None, *, allow_all=False) -> int | str | None:
+    async def _resolve_recipient(
+        event: Event, client: Any, token: str | None = None, *, allow_all=False
+    ) -> int | str | None:
         if token is None and getattr(event, "is_reply", False):
             reply = await event.get_reply_message()
             sender_id = getattr(reply, "sender_id", None)
@@ -1389,23 +1627,49 @@ class SecurityModule(ModuleBase):
         if not registry:
             return namespace in {"callback", "input"}
         commands = getattr(self.kernel, registry, {}) or {}
-        return any(re.fullmatch(re.escape(name).replace(r"\*", ".*"), command) for command in commands)
+        return any(
+            re.fullmatch(re.escape(name).replace(r"\*", ".*"), command)
+            for command in commands
+        )
 
     def _validate_rule_target(self, rule: dict[str, Any]) -> bool:
         return rule.get("type") == "button" or self._target_registered(rule)
 
-    async def _role_group_prompt(self, call: InlineMessage, user_id: int, role: str) -> None:
+    async def _role_group_prompt(
+        self, call: InlineMessage, user_id: int, role: str
+    ) -> None:
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
-        names = sorted(name for name, group in groups.items() if not group.get("module"))
+        names = sorted(
+            name for name, group in groups.items() if not group.get("module")
+        )
         buttons = [
-            [self.Button.inline(name, self._on_add_role_group, args=(user_id, role, name))]
+            [
+                self.Button.inline(
+                    name, self._on_add_role_group, args=(user_id, role, name)
+                )
+            ]
             for name in names
         ]
-        buttons.append([self.Button.inline(self.strings["role_group_skip"], self._on_skip_role_group, args=(user_id, role))])
-        await call.edit(self.strings("role_group_prompt", user=user_id), buttons=buttons, parse_mode="html")
+        buttons.append(
+            [
+                self.Button.inline(
+                    self.strings["role_group_skip"],
+                    self._on_skip_role_group,
+                    args=(user_id, role),
+                )
+            ]
+        )
+        await call.edit(
+            # pylint: disable-next=not-callable
+            self.strings("role_group_prompt", user=user_id),
+            buttons=buttons,
+            parse_mode="html",
+        )
 
     @callback
-    async def _on_add_role_group(self, call: InlineMessage, user_id: int, role: str, group_name: str) -> None:
+    async def _on_add_role_group(
+        self, call: InlineMessage, user_id: int, role: str, group_name: str
+    ) -> None:
         if not await self.kernel.is_sudo(call.sender_id):
             await call.answer()
             return
@@ -1421,10 +1685,18 @@ class SecurityModule(ModuleBase):
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
 
         text_key = "sudo_added" if role == "sudo" else "admin_added"
-        await call.edit(self.strings(text_key, user=user_id) + "\n" + self.strings("role_group_added", group=group_name), parse_mode="html")
+        await call.edit(
+            # pylint: disable-next=not-callable
+            self.strings(text_key, user=user_id) + "\n"
+            # pylint: disable-next=not-callable
+            + self.strings("role_group_added", group=group_name),
+            parse_mode="html",
+        )
 
     @callback
-    async def _on_skip_role_group(self, call: InlineMessage, user_id: int, role: str) -> None:
+    async def _on_skip_role_group(
+        self, call: InlineMessage, user_id: int, role: str
+    ) -> None:
         if not await self.kernel.is_sudo(call.sender_id):
             await call.answer()
             return
@@ -1444,7 +1716,6 @@ class SecurityModule(ModuleBase):
         meta.setdefault(str(user_id), int(call.sender_id))
         await self._db_set_json(self._ROLE_META_KEYS["sudo"], meta)
         await self._role_group_prompt(call, user_id, "sudo")
-
 
     @callback
     async def _on_confirm_unsudo(self, call: InlineMessage, user_id: int) -> None:
@@ -1511,7 +1782,11 @@ class SecurityModule(ModuleBase):
             return
         await call.edit(self.strings["action_cancelled"], parse_mode="html")
 
-    @command("addsudo", doc_ru=".addsudo <reply|@username|ID>", doc_en=".addsudo <reply|@username|ID>")
+    @command(
+        "addsudo",
+        doc_ru=".addsudo <reply|@username|ID>",
+        doc_en=".addsudo <reply|@username|ID>",
+    )
     async def cmd_addsudo(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
@@ -1531,13 +1806,24 @@ class SecurityModule(ModuleBase):
         confirm_text = self.strings("confirm_sudo_title", user=user_id)
         buttons = [
             [
-                self.Button.inline(self.strings["btn_confirm"], self._on_confirm_sudo, args=(user_id,)),
+                self.Button.inline(
+                    self.strings["btn_confirm"], self._on_confirm_sudo, args=(user_id,)
+                ),
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
+        await self.inline(
+            event.chat_id,
+            confirm_text,
+            buttons=buttons,
+            reply_to=getattr(event, "reply_to", None),
+        )
 
-    @command("unsudo", doc_ru=".unsudo <reply|@username|ID>", doc_en=".unsudo <reply|@username|ID>")
+    @command(
+        "unsudo",
+        doc_ru=".unsudo <reply|@username|ID>",
+        doc_en=".unsudo <reply|@username|ID>",
+    )
     async def cmd_unsudo(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
@@ -1557,13 +1843,26 @@ class SecurityModule(ModuleBase):
         confirm_text = self.strings("confirm_unsudo_title", user=user_id)
         buttons = [
             [
-                self.Button.inline(self.strings["btn_confirm"], self._on_confirm_unsudo, args=(user_id,)),
+                self.Button.inline(
+                    self.strings["btn_confirm"],
+                    self._on_confirm_unsudo,
+                    args=(user_id,),
+                ),
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
+        await self.inline(
+            event.chat_id,
+            confirm_text,
+            buttons=buttons,
+            reply_to=getattr(event, "reply_to", None),
+        )
 
-    @command("addadmin", doc_ru=".addadmin <reply|@username|ID>", doc_en=".addadmin <reply|@username|ID>")
+    @command(
+        "addadmin",
+        doc_ru=".addadmin <reply|@username|ID>",
+        doc_en=".addadmin <reply|@username|ID>",
+    )
     async def cmd_addadmin(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
@@ -1583,13 +1882,26 @@ class SecurityModule(ModuleBase):
         confirm_text = self.strings("confirm_sadmin_title", user=user_id)
         buttons = [
             [
-                self.Button.inline(self.strings["btn_confirm"], self._on_confirm_sadmin, args=(user_id,)),
+                self.Button.inline(
+                    self.strings["btn_confirm"],
+                    self._on_confirm_sadmin,
+                    args=(user_id,),
+                ),
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
+        await self.inline(
+            event.chat_id,
+            confirm_text,
+            buttons=buttons,
+            reply_to=getattr(event, "reply_to", None),
+        )
 
-    @command("unadmin", doc_ru=".unadmin <reply|@username|ID>", doc_en=".unadmin <reply|@username|ID>")
+    @command(
+        "unadmin",
+        doc_ru=".unadmin <reply|@username|ID>",
+        doc_en=".unadmin <reply|@username|ID>",
+    )
     async def cmd_unadmin(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
@@ -1609,11 +1921,20 @@ class SecurityModule(ModuleBase):
         confirm_text = self.strings("confirm_unsadmin_title", user=user_id)
         buttons = [
             [
-                self.Button.inline(self.strings["btn_confirm"], self._on_confirm_unsadmin, args=(user_id,)),
+                self.Button.inline(
+                    self.strings["btn_confirm"],
+                    self._on_confirm_unsadmin,
+                    args=(user_id,),
+                ),
                 self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
             ]
         ]
-        await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
+        await self.inline(
+            event.chat_id,
+            confirm_text,
+            buttons=buttons,
+            reply_to=getattr(event, "reply_to", None),
+        )
 
     @staticmethod
     def _grant_rule(tokens, *, legacy=False, allow_buttons=False):
@@ -1622,26 +1943,59 @@ class SecurityModule(ModuleBase):
         target, *options = tokens
         explicit_command = target.startswith("command:")
         if explicit_command:
-            target = target[len("command:"):]
+            target = target[len("command:") :]
         prefix, sep, name = target.partition(":")
         callback_category = not explicit_command and target == "button:callback"
         if callback_category:
             target = "callback"
         elif sep:
-            if prefix not in {"inline", "userbot", "guest", "bot", "callback", "input", "module"} or not name:
+            if (
+                prefix
+                not in {
+                    "inline",
+                    "userbot",
+                    "guest",
+                    "bot",
+                    "callback",
+                    "input",
+                    "module",
+                }
+                or not name
+            ):
 
                 raise ValueError
         elif explicit_command or not legacy or not target or target.startswith("-"):
             raise ValueError
         elif target != "*":
             target = f"userbot:{target}"
-        kind = "button" if callback_category or (sep and prefix in {"callback", "input"}) else "command"
-        if kind == "button" and (explicit_command or not (callback_category or allow_buttons or legacy)):
+        kind = (
+            "button"
+            if callback_category or (sep and prefix in {"callback", "input"})
+            else "command"
+        )
+        if kind == "button" and (
+            explicit_command or not (callback_category or allow_buttons or legacy)
+        ):
             raise ValueError
         rule = {"type": kind, "target": target, "allow": "all"}
         block = False
         scope = None
-        if legacy and options and options[0] in {"all", "*", "chat", "pm", "group", "groups", "chats", "private", "personal messages"}:
+        if (
+            legacy
+            and options
+            and options[0]
+            in {
+                "all",
+                "*",
+                "chat",
+                "pm",
+                "group",
+                "groups",
+                "chats",
+                "private",
+                "personal messages",
+            }
+        ):
             scope = options.pop(0)
         while options:
             flag = options.pop(0)
@@ -1656,7 +2010,9 @@ class SecurityModule(ModuleBase):
                     if not match or match[1] in units:
                         raise ValueError
                     units[match[1]] = int(match[2])
-                seconds = sum(units.get(k, 0) * n for k, n in (("h", 3600), ("m", 60), ("s", 1)))
+                seconds = sum(
+                    units.get(k, 0) * n for k, n in (("h", 3600), ("m", 60), ("s", 1))
+                )
                 if not seconds:
                     raise ValueError
                 rule["temp"] = int(time.time()) + seconds
@@ -1667,7 +2023,11 @@ class SecurityModule(ModuleBase):
             rule["tag"] = "block"
         return rule
 
-    @command("tsec", doc_ru=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
+    @command(
+        "tsec",
+        doc_ru=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]",
+        doc_en=".tsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]",
+    )
     async def cmd_tsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -1687,7 +2047,9 @@ class SecurityModule(ModuleBase):
         if validate_target is not None and not validate_target(rule):
             await self.answer(event, self.strings["tsec_usage"], as_html=True)
             return
-        resolved = await self._resolve_recipient(event, self.client, recipient, allow_all=True)
+        resolved = await self._resolve_recipient(
+            event, self.client, recipient, allow_all=True
+        )
         if resolved == "all":
 
             key = self.DB_KEY_EVERYONE
@@ -1708,7 +2070,11 @@ class SecurityModule(ModuleBase):
             bucket.append(rule)
             await self._db_set_json(key, data)
 
-        await self.answer(event, f"<code>{recipient}</code>: <code>{escape(rule['target'])}</code> ({rule['allow']})", as_html=True)
+        await self.answer(
+            event,
+            f"<code>{recipient}</code>: <code>{escape(rule['target'])}</code> ({rule['allow']})",
+            as_html=True,
+        )
 
     @staticmethod
     def _same_grant(stored: Any, selector: dict[str, Any]) -> bool:
@@ -1719,7 +2085,12 @@ class SecurityModule(ModuleBase):
             and stored.get("allow", "all") == selector["allow"]
             and stored.get("tag") == selector.get("tag")
         )
-    @command("utsec", doc_ru=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]", doc_en=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]")
+
+    @command(
+        "utsec",
+        doc_ru=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]",
+        doc_en=".utsec [all|@username|ID|reply] <rule> [--chat|--pm] [--block] [--temp hN mN sN]",
+    )
     async def cmd_utsec(self, event: Event) -> None:
         if not await self.kernel.is_admin_async(event.sender_id):
             await self.answer(event, self.strings["not_owner"], as_html=True)
@@ -1735,7 +2106,9 @@ class SecurityModule(ModuleBase):
         except ValueError:
             await self.answer(event, self.strings["utsec_usage"], as_html=True)
             return
-        resolved = await self._resolve_recipient(event, self.client, recipient, allow_all=True)
+        resolved = await self._resolve_recipient(
+            event, self.client, recipient, allow_all=True
+        )
         if resolved == "all":
             key = self.DB_KEY_EVERYONE
             data = await self._db_get_json(key, [])
@@ -1757,11 +2130,19 @@ class SecurityModule(ModuleBase):
             await self.answer(event, self.strings["user_not_found"], as_html=True)
             return
 
-
         remaining = [r for r in bucket if not self._same_grant(r, selector)]
         removed = len(bucket) - len(remaining)
         if not removed:
-            await self.answer(event, self.strings("utsec_not_found", recipient=recipient or "?", target=escape(selector["target"])), as_html=True)
+            await self.answer(
+                event,
+                # pylint: disable-next=not-callable
+                self.strings(
+                    "utsec_not_found",
+                    recipient=recipient or "?",
+                    target=escape(selector["target"]),
+                ),
+                as_html=True,
+            )
             return
         if recipient == "all":
             data = remaining
@@ -1770,9 +2151,23 @@ class SecurityModule(ModuleBase):
             if not remaining:
                 data.pop(recipient, None)
         await self._db_set_json(key, data)
-        await self.answer(event, self.strings("utsec_removed", recipient=recipient or "?", target=escape(selector["target"]), count=removed), as_html=True)
+        await self.answer(
+            event,
+            # pylint: disable-next=not-callable
+            self.strings(
+                "utsec_removed",
+                recipient=recipient or "?",
+                target=escape(selector["target"]),
+                count=removed,
+            ),
+            as_html=True,
+        )
 
-    @command("sgroup", doc_ru=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant|deny <group> <rule>]", doc_en=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant|deny <group> <rule>]")
+    @command(
+        "sgroup",
+        doc_ru=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant|deny <group> <rule>]",
+        doc_en=".sgroup [create <group>|delete <group>|add <group> <user>|remove <group> <user>|grant|deny <group> <rule>]",
+    )
     async def cmd_sgroup(self, event: Event) -> None:
         sender_id = getattr(event, "sender_id", None)
         if hasattr(self.kernel, "is_sudo") and not await self.kernel.is_sudo(sender_id):
@@ -1785,7 +2180,9 @@ class SecurityModule(ModuleBase):
             if not groups:
                 await self.answer(
                     event,
-                    self.strings["sgroup_list_empty"] + chr(10) * 2 + self.strings["sgroup_args_hint"],
+                    self.strings["sgroup_list_empty"]
+                    + chr(10) * 2
+                    + self.strings["sgroup_args_hint"],
                     as_html=True,
                 )
                 return
@@ -1795,7 +2192,11 @@ class SecurityModule(ModuleBase):
                 u_count = len(g.get("users", []))
                 p_count = len(g.get("permissions", []))
                 lines.append(f"• <b>{name}</b>: {u_count} users, {p_count} rules")
-            await self.answer(event, "\n".join(lines) + "\n\n" + self.strings["sgroup_args_hint"], as_html=True)
+            await self.answer(
+                event,
+                "\n".join(lines) + "\n\n" + self.strings["sgroup_args_hint"],
+                as_html=True,
+            )
             return
 
         action = raw_args[0].lower()
@@ -1804,32 +2205,63 @@ class SecurityModule(ModuleBase):
         if action == "create" and len(raw_args) > 1:
             name = raw_args[1].lower()
             if name in groups:
-                await self.answer(event, self.strings("sgroup_already_exists", name=name), as_html=True)
+                await self.answer(
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_already_exists", name=name),
+                    as_html=True,
+                )
                 return
             groups[name] = {"users": [], "permissions": []}
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
-            await self.answer(event, self.strings("sgroup_created", name=name), as_html=True)
+            await self.answer(
+                event,
+                # pylint: disable-next=not-callable
+                self.strings("sgroup_created", name=name),
+                as_html=True,
+            )
 
         elif action == "delete" and len(raw_args) > 1:
             name = raw_args[1].lower()
             if name not in groups:
-                await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
+                await self.answer(
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
+                )
                 return
             confirm_text = self.strings("sgroup_confirm_delete", name=name)
             buttons = [
                 [
-                    self.Button.inline(self.strings["btn_confirm_delete"], self._on_confirm_delete_group, args=(name,)),
+                    self.Button.inline(
+                        self.strings["btn_confirm_delete"],
+                        self._on_confirm_delete_group,
+                        args=(name,),
+                    ),
                     self.Button.inline(self.strings["btn_cancel"], self._on_cancel),
                 ]
             ]
-            await self.inline(event.chat_id, confirm_text, buttons=buttons, reply_to=getattr(event, "reply_to", None))
+            await self.inline(
+                event.chat_id,
+                confirm_text,
+                buttons=buttons,
+                reply_to=getattr(event, "reply_to", None),
+            )
 
-        elif action == "add" and len(raw_args) > 1 and (
-            len(raw_args) > 2 or getattr(event, "is_reply", False)
+        elif (
+            action == "add"
+            and len(raw_args) > 1
+            and (len(raw_args) > 2 or getattr(event, "is_reply", False))
         ):
             name = raw_args[1].lower()
             if name not in groups:
-                await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
+                await self.answer(
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
+                )
                 return
             target_str = raw_args[2] if len(raw_args) > 2 else None
             uid = to_uid(target_str)
@@ -1839,19 +2271,33 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings["user_not_found"], as_html=True)
                 return
             if uid in groups[name]["users"]:
-                await self.answer(event, self.strings["sgroup_user_in_group"], as_html=True)
+                await self.answer(
+                    event, self.strings["sgroup_user_in_group"], as_html=True
+                )
                 return
             groups[name]["users"].append(uid)
             groups[name].setdefault("user_meta", {})[str(uid)] = int(sender_id)
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
-            await self.answer(event, self.strings("sgroup_user_added", user=uid, group=name), as_html=True)
+            await self.answer(
+                event,
+                # pylint: disable-next=not-callable
+                self.strings("sgroup_user_added", user=uid, group=name),
+                as_html=True,
+            )
 
-        elif action == "remove" and len(raw_args) > 1 and (
-            len(raw_args) > 2 or getattr(event, "is_reply", False)
+        elif (
+            action == "remove"
+            and len(raw_args) > 1
+            and (len(raw_args) > 2 or getattr(event, "is_reply", False))
         ):
             name = raw_args[1].lower()
             if name not in groups:
-                await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
+                await self.answer(
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
+                )
                 return
             target_str = raw_args[2] if len(raw_args) > 2 else None
             uid = to_uid(target_str)
@@ -1861,26 +2307,46 @@ class SecurityModule(ModuleBase):
                 await self.answer(event, self.strings["user_not_found"], as_html=True)
                 return
             if uid not in groups[name]["users"]:
-                await self.answer(event, self.strings["sgroup_user_not_in_group"], as_html=True)
+                await self.answer(
+                    event, self.strings["sgroup_user_not_in_group"], as_html=True
+                )
                 return
             groups[name]["users"].remove(uid)
             groups[name].setdefault("user_meta", {}).pop(str(uid), None)
             await self._db_set_json(self.DB_KEY_GROUPS, groups)
-            await self.answer(event, self.strings("sgroup_user_removed", user=uid, group=name), as_html=True)
+            await self.answer(
+                event,
+                # pylint: disable-next=not-callable
+                self.strings("sgroup_user_removed", user=uid, group=name),
+                as_html=True,
+            )
 
         elif action in {"grant", "deny"} and len(raw_args) > 2:
             name = raw_args[1].lower()
             if name not in groups:
-                await self.answer(event, self.strings("sgroup_not_found", name=name), as_html=True)
+                await self.answer(
+                    event,
+                    # pylint: disable-next=not-callable
+                    self.strings("sgroup_not_found", name=name),
+                    as_html=True,
+                )
                 return
             try:
-                rule = self._grant_rule(shlex.split(get_args_raw(event))[2:] + (["--block"] if action == "deny" else []), legacy=True)
+                rule = self._grant_rule(
+                    shlex.split(get_args_raw(event))[2:]
+                    + (["--block"] if action == "deny" else []),
+                    legacy=True,
+                )
             except ValueError:
                 await self.answer(event, self.strings["sgroup_usage"], as_html=True)
                 return
             if rule not in groups[name]["permissions"]:
                 groups[name]["permissions"].append(rule)
                 await self._db_set_json(self.DB_KEY_GROUPS, groups)
-            await self.answer(event, f"<code>{escape(name)}</code>: <code>{escape(rule['target'])}</code> ({rule['allow']})", as_html=True)
+            await self.answer(
+                event,
+                f"<code>{escape(name)}</code>: <code>{escape(rule['target'])}</code> ({rule['allow']})",
+                as_html=True,
+            )
         else:
             await self.answer(event, self.strings["sgroup_usage"], as_html=True)

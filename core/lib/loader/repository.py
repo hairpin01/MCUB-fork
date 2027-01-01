@@ -214,7 +214,7 @@ class RepositoryManager:
                     chunks.append(chunk)
 
                 return b"".join(chunks).decode(errors="replace")
-        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        except (TimeoutError, aiohttp.ClientError) as e:
             self.k.logger.debug(f"[RepoManager] _fetch_text error {url}: {e}")
             return None
 

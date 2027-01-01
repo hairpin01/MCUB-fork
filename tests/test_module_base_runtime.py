@@ -481,7 +481,8 @@ class TestModuleBaseRuntime:
             "loaded_modules",
             "command_handlers",
             "inline_callback_map",
-            "loader",
+            "load_module_from_file",
+            "_loader",
         ):
             with pytest.raises(CallInsecure) as exc_info:
                 getattr(proxy, name)

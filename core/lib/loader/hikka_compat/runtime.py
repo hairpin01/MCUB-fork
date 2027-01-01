@@ -1806,6 +1806,8 @@ class InlineProxy:
             unit = self._units.get(unit_id)
             if isinstance(unit, dict):
                 add(unit.get("allow_user"))
+                if always_allow is None:
+                    add(unit.get("always_allow"))
 
         add(allow_user)
         add(always_allow)
@@ -1827,10 +1829,10 @@ class InlineProxy:
         btn: dict,
         *,
         unit_id: str | None = None,
-        force_me: bool = False,
+        force_me: bool | None = None,
         always_allow=None,
         allow_user=None,
-        disable_security: bool = False,
+        disable_security: bool | None = None,
     ) -> str | None:
         cb = btn.get("callback")
         if not callable(cb):
@@ -1854,11 +1856,30 @@ class InlineProxy:
         if not isinstance(raw_kwargs, dict):
             raw_kwargs = {}
 
+        effective_unit_id = unit_id or btn.get("unit_id")
+        unit = self._units.get(effective_unit_id) if effective_unit_id else None
+        if isinstance(unit, dict):
+            if force_me is None:
+                force_me = bool(unit.get("force_me", False))
+            if disable_security is None:
+                disable_security = bool(unit.get("disable_security", False))
+            if always_allow is None:
+                always_allow = unit.get("always_allow")
+
+        effective_force_me = bool(
+            btn.get("force_me", False if force_me is None else force_me)
+        )
+        effective_disable_security = bool(
+            btn.get(
+                "disable_security",
+                False if disable_security is None else disable_security,
+            )
+        )
         effective_allow_user = btn.get("allow_user", allow_user)
         effective_always_allow = btn.get("always_allow", always_allow)
         if effective_allow_user is None:
             effective_allow_user = self._resolve_allow_user(
-                unit_id=unit_id,
+                unit_id=effective_unit_id,
                 allow_user=None,
                 always_allow=effective_always_allow,
             )
@@ -1869,9 +1890,9 @@ class InlineProxy:
             "kwargs": dict(raw_kwargs),
             "always_allow": effective_always_allow or [],
             "allow_user": effective_allow_user,
-            "force_me": bool(btn.get("force_me", force_me)),
-            "disable_security": bool(btn.get("disable_security", disable_security)),
-            "unit_id": unit_id or btn.get("unit_id"),
+            "force_me": effective_force_me,
+            "disable_security": effective_disable_security,
+            "unit_id": effective_unit_id,
         }
 
         cb_map = getattr(self._kernel, "inline_callback_map", None)
@@ -1879,7 +1900,12 @@ class InlineProxy:
             cb_map = {}
             self._kernel.inline_callback_map = cb_map
 
-        ttl = getattr(self, "_current_form_ttl", 3600)
+        unit_ttl = unit.get("ttl") if isinstance(unit, dict) else None
+        ttl = (
+            unit_ttl
+            if unit_ttl is not None
+            else getattr(self, "_current_form_ttl", 3600)
+        )
         from .inline_types import InlineCall
 
         cb_handler = cb
@@ -1892,7 +1918,7 @@ class InlineProxy:
             _a=cb_args,
             _k=cb_kwargs,
             _proxy=self,
-            _unit_id=unit_id or btn.get("unit_id"),
+            _unit_id=effective_unit_id,
         ):
             from .inline_types import _unwrap_original_event
 
@@ -1931,9 +1957,9 @@ class InlineProxy:
             "args": (),
             "kwargs": {},
             "expires_at": time.time() + ttl if ttl else None,
-            "unit_id": unit_id or btn.get("unit_id"),
+            "unit_id": effective_unit_id,
             "allow_user": effective_allow_user,
-            "allow_all": bool(btn.get("disable_security", disable_security)),
+            "allow_all": effective_disable_security,
         }
         return cb_data
 
@@ -1942,12 +1968,24 @@ class InlineProxy:
         markup,
         *,
         unit_id: str | None = None,
-        force_me: bool = False,
+        force_me: bool | None = None,
         always_allow=None,
         allow_user=None,
-        disable_security: bool = False,
+        disable_security: bool | None = None,
     ):
         rows = self._normalize_markup(markup)
+        unit = self._units.get(unit_id) if unit_id else None
+        if isinstance(unit, dict):
+            if force_me is None:
+                force_me = bool(unit.get("force_me", False))
+            if disable_security is None:
+                disable_security = bool(unit.get("disable_security", False))
+            if always_allow is None:
+                always_allow = unit.get("always_allow")
+        if force_me is None:
+            force_me = False
+        if disable_security is None:
+            disable_security = False
         if always_allow is None:
             always_allow = []
         allow_user = self._resolve_allow_user(
@@ -2131,7 +2169,7 @@ class InlineProxy:
             result.append(new_row)
         return result
 
-    def _to_telethon_buttons(self, markup):
+    def _to_telethon_buttons(self, markup, *, unit_id: str | None = None):
         if not markup:
             return None
         try:
@@ -2226,7 +2264,10 @@ class InlineProxy:
                         button.get("data", button.get("callback", "")),
                     )
                     if callable(data):
-                        cb_key = self._register_hikka_callback_button(button)
+                        cb_key = self._register_hikka_callback_button(
+                            button,
+                            unit_id=unit_id,
+                        )
                         if not cb_key:
                             cb_key = _rand_token(12)
                             self._custom_map[cb_key] = {
@@ -2920,6 +2961,12 @@ class InlineProxy:
             return False
 
         unit_id = found_id
+        if "force_me" in kwargs:
+            unit["force_me"] = bool(kwargs.pop("force_me"))
+        if "always_allow" in kwargs:
+            unit["always_allow"] = kwargs.pop("always_allow") or []
+        if "disable_security" in kwargs:
+            unit["disable_security"] = bool(kwargs.pop("disable_security"))
         if text is not None:
             unit["text"] = text
         if reply_markup is not None:

@@ -42,6 +42,7 @@ from .decorators import (
     tag,
     tds,
     translatable_docstring,
+    get_translatable_doc,
     watcher,
 )
 from .dependencies import VALID_PIP_PACKAGES
@@ -2676,13 +2677,19 @@ async def load_hikka_module(
                 or getattr(method, "ru_doc", None)
             )
             doc_dict = getattr(method, "doc", None)
-
+            marker_docs = get_translatable_doc(cls, f"_cmd_doc_{cmd_name}")
+            if isinstance(doc_dict, dict):
+                marker_docs.update(doc_dict)
+            elif isinstance(doc_dict, str):
+                marker_docs.setdefault("en", doc_dict)
             if doc:
                 if isinstance(doc, dict):
-                    doc_dict = doc
-                    doc = None
-                else:
-                    doc_dict = {"en": doc}
+                    marker_docs.update(doc)
+                elif isinstance(doc, str):
+                    marker_docs.setdefault("en", doc)
+            doc_dict = marker_docs or None
+            doc_en = doc_en or marker_docs.get("en")
+            doc_ru = doc_ru or marker_docs.get("ru")
 
             kernel.register.command(
                 cmd_name, doc=doc_dict, doc_en=doc_en, doc_ru=doc_ru

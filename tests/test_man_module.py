@@ -207,18 +207,14 @@ def _configure_man_list_instance(module_instance, monkeypatch):
     module_instance.kernel.get_module_inline_commands = lambda name: (
         [("search", "Search")] if name == "demo" else []
     )
-    module_instance.config = {"man_modules_per_page": 10}
+    module_instance.config = {"man_modules_per_page": 10, "man_emoji": "🛠️"}
     module_instance.strings.update(
         {
             "module_list_title": "Module catalogue",
             "modules_available": "Available modules",
             "built_in_modules": "Built-in",
             "additional_modules": "Additional",
-            "commands": "Commands",
-            "command_type_userbot": "Userbot label",
-            "command_type_inline": "Inline label",
-            "command_type_bot": "Bot label",
-            "command_type_guest": "Guest label",
+            "description": "Summary",
             "page": "page",
             "of": "of",
             "close": "Close",
@@ -265,17 +261,24 @@ async def test_module_list_shows_command_count_and_localized_description(monkeyp
 
     text, buttons = await module_instance._get_paginated_data(0)
 
-    assert "<h1>" in text
-    assert "Module catalogue" in text
+    assert "<h1>🛠️ Module catalogue</h1>" in text
     assert "Available modules" in text
     assert "<summary>Built-in</summary>" in text
     assert "<summary>Additional</summary>" in text
     assert "<table bordered striped compact>" in text
-    assert "<tg-pill>0</tg-pill>: Описание системного модуля" in text
-    assert "<tg-pill>4</tg-pill>: Русское описание первой строк…" in text
-    assert "\\n" not in text
+    assert "<th align='center' valign='middle'>Module</th>" in text
+    assert "<th align='center' valign='middle'>Summary</th>" in text
+    assert (
+        "<tg-pill>0</tg-pill></td><td valign='middle'>"
+        "Описание системного модуля</td>"
+    ) in text
+    assert (
+        "<tg-pill>4</tg-pill></td><td valign='middle'>"
+        "Русское описание первой строк…</td>"
+    ) in text
+    assert "\n" not in text
     assert "fallback description" not in text
-    assert "<th" not in text
+    assert ": Русское" not in text
     assert len(button_calls) == 2
     assert all(call[1]["style"] == "success" for call in button_calls)
     assert len(buttons) == 1
@@ -498,7 +501,7 @@ async def test_guest_man_list_single_page_has_no_buttons():
     inst = _guest_man_instance(n_modules=2, per_page=10)
     event = _GuestEvent("")
     await inst.guest_man(event)
-    event.reply.assert_awaited_once_with("LIST")
+    event.reply.assert_awaited_once_with("LIST", parse_mode="html")
 
 
 @pytest.mark.asyncio
@@ -506,7 +509,7 @@ async def test_guest_man_list_paginates_with_buttons():
     inst = _guest_man_instance(n_modules=5, per_page=2)
     event = _GuestEvent("")
     await inst.guest_man(event)
-    event.reply.assert_awaited_once_with("LIST", buttons=["btn"])
+    event.reply.assert_awaited_once_with("LIST", parse_mode="html", buttons=["btn"])
 
 
 @pytest.mark.asyncio

@@ -156,6 +156,56 @@ def _make_kernel(*, with_bot: bool = True):
 
 
 class TestWatchersAndLifecycleParity:
+    @pytest.mark.asyncio
+    async def test_tds_applies_and_registers_translatable_docs(self, tmp_path) -> None:
+        module_path = tmp_path / "doc_module.py"
+        module_path.write_text(
+            '''
+from .. import loader
+
+@loader.tds
+class DocModule(loader.Module):
+    """English module description."""
+    strings = {"name": "DocModule", "_cmd_doc_ping": "Base ping doc"}
+    strings_en = {
+        "_cls_doc": "English module description",
+        "_cmd_doc_ping": "English ping doc",
+        "_ihandle_doc_info": "English inline doc",
+    }
+    strings_ru = {
+        "_cls_doc": "Описание модуля",
+        "_cmd_doc_ping": "Описание команды",
+        "_ihandle_doc_info": "Описание inline-обработчика",
+    }
+
+    def config_complete(self):
+        self.configured = True
+
+    @loader.command()
+    async def ping(self, message):
+        """Fallback ping doc."""
+
+    @loader.inline_handler(pattern="info")
+    async def info_inline_handler(self, call):
+        """Fallback inline doc."""
+''',
+            encoding="utf-8",
+        )
+
+        kernel = _make_kernel()
+        ok, _, _ = await load_hikka_module(kernel, str(module_path), "doc_module")
+
+        assert ok is True
+        instance = kernel.loaded_modules["doc_module"]
+        assert instance.configured is True
+        assert instance.__doc__ == "English module description"
+        assert instance.ping.__doc__ == "English ping doc"
+        assert instance.info_inline_handler.__doc__ == "English inline doc"
+        assert kernel.registered_meta["ping"]["doc"] == {
+            "en": "English ping doc",
+            "ru": "Описание команды",
+        }
+
     def test_watcher_distinguishes_sender_vs_chat_ids_and_editable_rules(self) -> None:
         @tag(
             "no_commands",

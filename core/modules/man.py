@@ -1122,8 +1122,8 @@ class ManModule(ModuleBase):
             return (
                 "<tr><td valign='middle'>"
                 f"{emoji} {module_button}{hidden_mark} "
-                f"<tg-pill>{command_count}</tg-pill>: {escape(description)}"
-                "</td></tr>"
+                f"<tg-pill>{command_count}</tg-pill></td>"
+                f"<td valign='middle'>{escape(description)}</td></tr>"
             )
 
         async def render_module_table(
@@ -1137,6 +1137,12 @@ class ManModule(ModuleBase):
             return (
                 f"<details><summary>{escape(title)}</summary>"
                 "<table bordered striped compact>"
+                "<tr>"
+                f"<th align='center' valign='middle'>"
+                f"{escape(str(s.get('module', 'Module')))}</th>"
+                f"<th align='center' valign='middle'>"
+                f"{escape(str(s.get('description', 'Description')))}</th>"
+                "</tr>"
                 f"{''.join(rows)}</table></details>"
             )
 
@@ -1154,7 +1160,7 @@ class ManModule(ModuleBase):
         total_pages = max(1, len(usr_chunks))
         page = max(0, min(page, total_pages - 1))
         header = (
-            '<h1><tg-emoji emoji-id="5352856614753840338">🧩</tg-emoji> '
+            f"<h1>{cfg.get('man_emoji') or CUSTOM_EMOJI['crystal']} "
             f"{escape(str(s.get('module_list_title', 'Module list')))}</h1>"
             f"<p><b>{escape(str(s.get('modules_available', 'Modules available')))}: </b>"
             f"<tg-pill>{len(sys_modules) + len(usr_modules)}</tg-pill></p>"

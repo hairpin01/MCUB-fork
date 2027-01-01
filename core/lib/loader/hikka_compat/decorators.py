@@ -3,16 +3,160 @@
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import time
+from functools import wraps
 
-from .types import StopLoop
+from .types import StopLoop, get_commands, get_inline_handlers
 
 logger = logging.getLogger(__name__)
 
 
+def get_translatable_doc(cls, marker: str) -> dict[str, str]:
+    docs = {}
+    for owner in reversed(cls.__mro__):
+        strings = vars(owner).get("strings", {})
+        value = strings.get(marker) if isinstance(strings, dict) else None
+        if isinstance(value, str) and value:
+            docs.setdefault("en", value)
+        elif isinstance(value, dict):
+            for locale, text in value.items():
+                if isinstance(locale, str) and isinstance(text, str) and text:
+                    docs[locale.lower()] = text
+
+        for name, locale_strings in vars(owner).items():
+            if not name.startswith("strings_") or not isinstance(locale_strings, dict):
+                continue
+            locale = name[len("strings_") :].lower()
+            text = locale_strings.get(marker)
+            if locale and isinstance(text, str) and text:
+                docs[locale] = text
+    return docs
+
+
 def tds(cls):
     cls.__hikka_module__ = True
+
+    def class_members(ending, attribute):
+        members = {}
+        for method_name in dir(cls):
+            method = getattr(cls, method_name, None)
+            if isinstance(method, property) or not callable(method):
+                continue
+            matches_ending = method_name.endswith(ending)
+            if not matches_ending and not getattr(method, attribute, False):
+                continue
+            key = method_name.rsplit(ending, maxsplit=1)[0] if matches_ending else method_name
+            members[key.lower() or method_name.lower()] = method
+        return members
+
+    strings = cls.__dict__.get("strings")
+    if not isinstance(strings, dict):
+        inherited_strings = getattr(cls, "strings", {})
+        strings = dict(inherited_strings) if isinstance(inherited_strings, dict) else {}
+        cls.strings = strings
+
+    def add_method_docs(members, marker_prefix):
+        for name, method in members.items():
+            marker = f"{marker_prefix}{name}"
+            method_doc = inspect.getdoc(method)
+            if method_doc and marker not in strings:
+                strings[marker] = method_doc
+
+            for attr_name in dir(method):
+                if not attr_name.endswith("_doc") or attr_name.count("_") != 1:
+                    continue
+                value = getattr(method, attr_name, None)
+                if not isinstance(value, str):
+                    continue
+                if attr_name.startswith("doc_"):
+                    locale = attr_name[4:]
+                else:
+                    locale = attr_name.split("_", maxsplit=1)[0]
+                locale = locale.strip().lower()
+                if not locale:
+                    continue
+                strings_name = f"strings_{locale}"
+                locale_strings = cls.__dict__.get(strings_name)
+                if not isinstance(locale_strings, dict):
+                    inherited = getattr(cls, strings_name, {})
+                    locale_strings = (
+                        dict(inherited) if isinstance(inherited, dict) else {}
+                    )
+                    setattr(cls, strings_name, locale_strings)
+                locale_strings.setdefault(marker, value)
+
+    add_method_docs(class_members("cmd", "is_command"), "_cmd_doc_")
+    add_method_docs(
+        class_members("_inline_handler", "is_inline_handler"), "_ihandle_doc_"
+    )
+    class_doc = inspect.getdoc(cls)
+    if class_doc and "_cls_doc" not in strings:
+        strings["_cls_doc"] = class_doc
+
+    original_config_complete = getattr(cls, "config_complete", None)
+    if callable(original_config_complete) and not cls.__dict__.get(
+        "__hikka_tds_wrapped__", False
+    ):
+
+        def apply_docs(instance):
+            instance_strings = getattr(instance, "strings", None)
+            if instance_strings is None:
+                return
+
+            for name, method in get_commands(instance).items():
+                try:
+                    doc = instance_strings[f"_cmd_doc_{name}"]
+                except (KeyError, TypeError):
+                    continue
+                if not isinstance(doc, str) or doc.startswith("Unknown strings:"):
+                    continue
+                try:
+                    method.__doc__ = doc
+                except (AttributeError, TypeError):
+                    method.__func__.__doc__ = doc
+
+            for name, method in get_inline_handlers(instance).items():
+                try:
+                    doc = instance_strings[f"_ihandle_doc_{name}"]
+                except (KeyError, TypeError):
+                    continue
+                if not isinstance(doc, str) or doc.startswith("Unknown strings:"):
+                    continue
+                try:
+                    method.__doc__ = doc
+                except (AttributeError, TypeError):
+                    method.__func__.__doc__ = doc
+
+            try:
+                doc = instance_strings["_cls_doc"]
+            except (KeyError, TypeError):
+                return
+            if isinstance(doc, str) and not doc.startswith("Unknown strings:"):
+                instance.__doc__ = doc
+
+        if inspect.iscoroutinefunction(original_config_complete):
+
+            @wraps(original_config_complete)
+            async def config_complete(instance, *args, **kwargs):
+                apply_docs(instance)
+                if kwargs.pop("reload_dynamic_translate", None):
+                    return True
+                return await original_config_complete(instance, *args, **kwargs)
+
+        else:
+
+            @wraps(original_config_complete)
+            def config_complete(instance, *args, **kwargs):
+                apply_docs(instance)
+                if kwargs.pop("reload_dynamic_translate", None):
+                    return True
+                return original_config_complete(instance, *args, **kwargs)
+
+        cls.config_complete = config_complete
+        cls.__hikka_tds_wrapped__ = True
+
     return cls
 
 

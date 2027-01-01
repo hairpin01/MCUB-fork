@@ -232,11 +232,11 @@ class SecurityChats:
     """Unified security authority for chats, users, groups and action permissions."""
 
     LOG_CACHE_LIMIT = 2048
-    DB_KEY_SUDO = "sudo_users"
-    DB_KEY_ADMIN = "admin_users"
-    DB_KEY_GROUPS = "groups"
-    DB_KEY_PERSONAL = "personal_rules"
-    DB_KEY_EVERYONE = "everyone_rules"
+    DB_KEY_SUDO = "sudo_users"  # pragma: allowlist secret
+    DB_KEY_ADMIN = "admin_users"  # pragma: allowlist secret
+    DB_KEY_GROUPS = "groups"  # pragma: allowlist secret
+    DB_KEY_PERSONAL = "personal_rules"  # pragma: allowlist secret
+    DB_KEY_EVERYONE = "everyone_rules"  # pragma: allowlist secret
     DB_MOD = "security"
 
     def __init__(self, kernel: Any | None = None) -> None:

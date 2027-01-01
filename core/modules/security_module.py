@@ -221,13 +221,13 @@ class SecurityModule(ModuleBase):
     strings = {"name": "security_chats"}
 
     DB_MOD = "security"
-    DB_KEY_SUDO = "sudo_users"
-    DB_KEY_ADMIN = "admin_users"
-    DB_KEY_GROUPS = "groups"
-    DB_KEY_PERSONAL = "personal_rules"
-    DB_KEY_EVERYONE = "everyone_rules"
-    DB_KEY_TRUSTED_ACCESS = "trusted_access"
-    DB_KEY_TRUSTED_CMD_ACCESS = "trusted_cmd_access"
+    DB_KEY_SUDO = "sudo_users"  # pragma: allowlist secret
+    DB_KEY_ADMIN = "admin_users"  # pragma: allowlist secret
+    DB_KEY_GROUPS = "groups"  # pragma: allowlist secret
+    DB_KEY_PERSONAL = "personal_rules"  # pragma: allowlist secret
+    DB_KEY_EVERYONE = "everyone_rules"  # pragma: allowlist secret
+    DB_KEY_TRUSTED_ACCESS = "trusted_access"  # pragma: allowlist secret
+    DB_KEY_TRUSTED_CMD_ACCESS = "trusted_cmd_access"  # pragma: allowlist secret
     _SEC_RULE_MARKER = "sec_access"
     _SEC_MENU_TTL = 600
     _SEC_ITEMS_PER_PAGE = 10

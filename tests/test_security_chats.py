@@ -159,6 +159,7 @@ async def test_dispatch_checks_addsudo_before_invoking_as_owner(
     dispatcher = CommandDispatcher(role_kernel)
     admin_event = _event(sender_id=42, text=f".{command} 99")
     sudo_event = _event(sender_id=43, text=f".{command} 99")
+    admin_event.message.out = sudo_event.message.out = False
 
     assert await dispatcher.process_command(admin_event)
     role_kernel.register.invoke.assert_not_awaited()
@@ -489,3 +490,22 @@ async def test_member_removal_undo_restores_original_author(
             assert store[meta_key]["42"] == 7
         else:
             assert "42" not in store[meta_key]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply_id", [None, 77])
+async def test_incoming_command_keeps_reply_target(role_kernel, reply_id):
+    sent = SimpleNamespace(id=8)
+    role_kernel.client = SimpleNamespace(send_message=AsyncMock(return_value=sent))
+    role_kernel._mark_command_event_processed = MagicMock()
+    role_kernel.command_handlers["ping"] = AsyncMock()
+    role_kernel.command_owners["ping"] = "ping_module"
+    event = _event(sender_id=42, text=".ping")
+    event.message.out = False
+    event.message.reply_to_msg_id = reply_id
+    assert await CommandDispatcher(role_kernel).process_command(event)
+    role_kernel.client.send_message.assert_awaited_once_with(
+        100, ".ping", reply_to=reply_id or event.message.id, parse_mode=None
+    )
+    role_kernel._mark_command_event_processed.assert_called_once_with(sent)
+    role_kernel.command_handlers["ping"].assert_awaited_once_with(sent)

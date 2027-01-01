@@ -75,9 +75,9 @@ async def test_id_command_shows_user_id_and_default_security_groups(user_id, exp
     from unittest.mock import AsyncMock
 
     module = SimpleNamespace(
-        DB_KEY_GROUPS="groups",
-        DB_KEY_SUDO="sudo_users",
-        DB_KEY_ADMIN="admin_users",
+        DB_KEY_GROUPS=SecurityModule.DB_KEY_GROUPS,
+        DB_KEY_SUDO=SecurityModule.DB_KEY_SUDO,
+        DB_KEY_ADMIN=SecurityModule.DB_KEY_ADMIN,
         kernel=SimpleNamespace(ADMIN_ID=1, get_prefix_for_sender=lambda _: "."),
         _resolve_user=AsyncMock(return_value=None),
         client=SimpleNamespace(get_entity=AsyncMock(return_value=None)),

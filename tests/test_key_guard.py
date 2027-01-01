@@ -53,7 +53,7 @@ class TestRealKey:
     def test_pinned_values_are_the_published_ones(self):
         assert (
             kg.EXPECTED_SHA256
-            == "0343d03f26bbd8a66e3db60ddd8cb7f258c9192c1b218ddf77efcdfd22ae3e53"
+            == "0343d03f26bbd8a66e3db60ddd8cb7f258c9192c1b218ddf77efcdfd22ae3e53"  # pragma: allowlist secret
         )
         assert kg.EXPECTED_FINGERPRINTS == (
             "SHA256:Bz5Taj8nd4MGItbqLSEF8ZxWfog/5OJlMiOgh4lrNQE",

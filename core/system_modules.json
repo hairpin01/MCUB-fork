@@ -16,7 +16,7 @@
     },
     "config": {
       "path": "core/modules/config.py",
-      "sha256": "35f1117c5f28c851baf269d3b1ced2863d14af7be218b477d79b9542aedf81cf"
+      "sha256": "7228d015a8c7b7d55ab35a58b30c9a95d5eafcf266e1ffb6e3d7d8ccd877c31b"
     },
     "evaluator": {
       "path": "core/modules/evaluator.py",

@@ -147,6 +147,29 @@ class TestConfigModule:
         assert hasattr(config_module, "TYPE_EMOJIS")
         assert isinstance(config_module.TYPE_EMOJIS, dict)
 
+    def test_module_config_reveal_uses_ephemeral_message(self):
+        """Revealed module values are shown and closed in an ephemeral message."""
+        import inspect
+
+        import core.modules.config as config_module
+
+        source = inspect.getsource(config_module)
+        reveal_start = source.index('elif data.startswith("cfg_module_reveal_"):')
+        reveal_end = source.index("    def _set_event_command_text", reveal_start)
+        reveal_handler = source[reveal_start:reveal_end]
+        callback_handler = source[
+            source.index("async def config_callback_handler(cb_event):") : reveal_end
+        ]
+
+        assert 'await cb_event.answer("Key is empty", alert=True)' in reveal_handler
+        assert 'await cb_event.answer("Show in ephemeral")' in reveal_handler
+        assert "await cb_event.rich_answer_ephemeral(" in reveal_handler
+        assert 'Button.copy("Copy", copy_text=value_text)' in reveal_handler
+        assert "html.escape(value_text)" in reveal_handler
+        assert 'data=b"cfg_ephemeral_close"' in reveal_handler
+        assert "await cb_event.delete()" in callback_handler
+        assert 'register_callback_handler("cfg_ephemeral_close"' in source
+
     def test_config_result_handler_handles_validation_error_in_form(self):
         """ValidationError in inline config result must edit form, not global error."""
         import inspect

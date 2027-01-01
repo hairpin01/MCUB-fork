@@ -284,6 +284,17 @@ updates:
   stopping: <tg-emoji emoji-id="5372892693024218813">🧲</tg-emoji> <b>Твій <i>{mcub}</i> зупиняється...</b> {emoji}
   backup_not_found: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Бекап не знайдено</b>
 man:
+  module_list_title: Список модулів
+  modules_available: Модулів доступно
+  built_in_modules: Вбудовані модулі
+  additional_modules: Додаткові модулі
+  commands: Команди
+  command_type_userbot: Юзербот
+  command_type_inline: Інлайн
+  command_type_bot: Бот
+  command_type_guest: Гість
+  page: сторінка
+  of: з
   module: Модуль
   description: Опис
   version: Версія

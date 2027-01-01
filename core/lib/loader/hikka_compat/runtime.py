@@ -120,6 +120,16 @@ def _make_compat_kernel_proxy():
                 "__dir__",
             }:
                 return object.__getattribute__(self, name)
+            if name == "_loader":
+                kernel = kernel_map[self]
+                if getattr(kernel, "_loader", None) is None:
+                    return None
+                return _CompatLoaderProxy(kernel)
+            if name == "_module_sources":
+                return getattr(kernel_map[self], name)
+            if name in {"loaded_modules", "system_modules"}:
+                registry = getattr(kernel_map[self], name, {}) or {}
+                return {str(module_name): str(module_name) for module_name in registry}
             if name.startswith("__") and name.endswith("__"):
                 raise AttributeError(name)
             if name.startswith("_"):
@@ -1644,6 +1654,15 @@ class _CompatRemoteStorage:
         return None
 
 
+def _call_compat_loader(proxy, method_name: str, *args, **kwargs):
+    kernel = _get_raw_kernel(proxy)
+    loader = getattr(kernel, "_loader", None)
+    method = getattr(loader, method_name, None)
+    if not callable(method):
+        raise AttributeError(method_name)
+    return method(*args, **kwargs)
+
+
 class _CompatLoaderProxy:
     def __init__(self, kernel, module=None):
         _remember_raw_kernel(self, kernel)
@@ -1669,6 +1688,48 @@ class _CompatLoaderProxy:
         if self._module is not None and hasattr(self._module, name):
             return getattr(self._module, name)
         raise AttributeError(name)
+
+    def _sanitize_module_name(self, module_name):
+        return _call_compat_loader(self, "_sanitize_module_name", module_name)
+
+    def _parse_module_name_from_code(self, code: str):
+        return _call_compat_loader(self, "_parse_module_name_from_code", code)
+
+    def get_module_path(self, module_name: str) -> str:
+        return _call_compat_loader(self, "get_module_path", module_name)
+
+    def get_user_module_install_path(self, module_name: str) -> str:
+        return _call_compat_loader(self, "get_user_module_install_path", module_name)
+
+    def parse_requires(self, code: str) -> list:
+        return _call_compat_loader(self, "parse_requires", code)
+
+    def remove_module_aliases(self, module_name: str, commands_removed=None) -> None:
+        return _call_compat_loader(
+            self, "remove_module_aliases", module_name, commands_removed
+        )
+
+    async def pre_install_requirements(self, code: str, module_name: str) -> None:
+        return await _call_compat_loader(
+            self, "pre_install_requirements", code, module_name
+        )
+
+    async def load_module_from_file(
+        self,
+        file_path: str,
+        module_name: str | None,
+        is_system: bool = False,
+        is_reload: bool = False,
+        **kwargs,
+    ):
+        if is_system or kwargs.get("system_token") is not None:
+            logger.warning(
+                "[hikka_compat] denied system trust request for module %s",
+                module_name,
+            )
+        return await _call_compat_loader(
+            self, "load_module_from_file", file_path, module_name, False, is_reload
+        )
 
     async def load_module(
         self,
@@ -3491,7 +3552,8 @@ class _AllModulesStub:
         return ClientProxy(bc, module_name="allmodules")
 
     def lookup(self, name: str):
-        _, inst = _find_kernel_module(self._kernel, name)
+        kernel = _get_raw_kernel(self) or self._kernel
+        _, inst = _find_kernel_module(kernel, name)
         if inst is not None:
             lowered = str(name).lower()
             if lowered in {"loader", "Loader".lower()}:
@@ -3551,7 +3613,8 @@ class _AllModulesStub:
 
     @property
     def modules(self) -> list:
-        return [inst for _, inst in _iter_kernel_module_items(self._kernel)]
+        kernel = _get_raw_kernel(self) or self._kernel
+        return [inst for _, inst in _iter_kernel_module_items(kernel)]
 
     @property
     def libraries(self) -> list:
@@ -3648,7 +3711,8 @@ class _AllModulesStub:
         from .fake_package import load_hikka_module
         from .types import LoadError
 
-        ok, err, _ = await load_hikka_module(self._kernel, str(tmp_path), stem)
+        kernel = _get_raw_kernel(self) or self._kernel
+        ok, err, _ = await load_hikka_module(kernel, str(tmp_path), stem)
         if not ok:
             raise LoadError(err or f"Failed to register module {stem}")
         return self.lookup(stem)
@@ -3657,7 +3721,8 @@ class _AllModulesStub:
         try:
             from .fake_package import unload_hikka_module
 
-            return await unload_hikka_module(self._kernel, module_name)
+            kernel = _get_raw_kernel(self) or self._kernel
+            return await unload_hikka_module(kernel, module_name)
         except Exception:
             return False
 
@@ -3922,7 +3987,8 @@ class Module:
         return [self.get_prefix()]
 
     def lookup(self, module_name: str) -> Module | None:
-        _, inst = _find_kernel_module(self._kernel, module_name)
+        kernel = _get_raw_kernel(self) or self._kernel
+        _, inst = _find_kernel_module(kernel, module_name)
         if inst is not None:
             if str(module_name).lower() == "loader":
                 raw_kernel = _get_raw_kernel(self) or self._kernel

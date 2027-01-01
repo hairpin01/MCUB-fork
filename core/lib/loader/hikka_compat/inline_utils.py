@@ -9,6 +9,8 @@ import time
 import types
 import typing
 
+EMOJI_ALT_MAP: dict[int | str, str] = {}
+
 VALID_BUTTON_STYLES = {"danger", "primary", "success"}
 _SUPPORTED_OBJECT_BUTTON_FIELDS = {
     "text",

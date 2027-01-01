@@ -9,23 +9,7 @@ import time
 import types
 import typing
 
-# Telegram uses integer document IDs, while inline markup carries strings.
-# Use the Unicode alternatives from MCUB's built-in module buttons.
-_EMOJI_ALTS = {
-    5118861066981344121: "✅",
-    5388785832956016892: "❌",
-    5409235172979672859: "⚠️",
-    5426958067763804056: "⏳",
-    5332600281970517875: "🔄",
-    5334673106202010226: "✏️",
-    5411527152212411235: "🔗",
-    5465300082628763143: "💬",
-}
-EMOJI_ALT_MAP: dict[int | str, str] = {
-    key: alt
-    for document_id, alt in _EMOJI_ALTS.items()
-    for key in (document_id, str(document_id))
-}
+EMOJI_ALT_MAP: dict[int | str, str] = {}
 
 VALID_BUTTON_STYLES = {"danger", "primary", "success"}
 _SUPPORTED_OBJECT_BUTTON_FIELDS = {

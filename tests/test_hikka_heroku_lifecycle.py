@@ -223,6 +223,34 @@ class TestWatchersAndLifecycleParity:
         )
 
     @pytest.mark.asyncio
+    async def test_inline_emoji_alt_map_relative_import(self, tmp_path) -> None:
+        path = tmp_path / "emoji_lookup.py"
+        path.write_text(
+            """
+from .. import loader
+from ..inline.utils import EMOJI_ALT_MAP
+
+@loader.tds
+class EmojiLookupMod(loader.Module):
+    strings = {"name": "EmojiLookup"}
+    alternatives = EMOJI_ALT_MAP
+""",
+            encoding="utf-8",
+        )
+        kernel = _make_kernel()
+        ok, message, _ = await load_hikka_module(kernel, str(path), "emoji_lookup")
+        assert ok, message
+        try:
+            mapping = kernel.loaded_modules["emoji_lookup"].alternatives
+            for prefix in ("heroku", "hikka"):
+                utils = importlib.import_module(f"{prefix}.inline.utils")
+                assert utils.EMOJI_ALT_MAP is mapping
+            assert isinstance(mapping, dict)
+            assert mapping.get("unknown", "fallback") == "fallback"
+        finally:
+            await unload_hikka_module(kernel, "emoji_lookup")
+
+    @pytest.mark.asyncio
     async def test_rollback(self, tmp_path) -> None:
         mod_boom = tmp_path / "mod_boom.py"
         mod_boom.write_text(

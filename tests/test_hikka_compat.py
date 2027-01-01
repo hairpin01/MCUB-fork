@@ -1149,6 +1149,78 @@ class TestRuntimeLibraryCompat:
         assert allmodules.lookup("evaluator") is evaluator
         kernel.logger.error.assert_not_called()
 
+    def test_kernel_loader_access_returns_compat_proxy(self):
+        from core.lib.loader.hikka_compat.runtime import Module, _CompatLoaderProxy
+
+        raw_loader = types.SimpleNamespace(
+            _sanitize_module_name=lambda name: f"safe-{name}",
+            _parse_module_name_from_code=lambda code: "from_source",
+        )
+        kernel = self.make_kernel()
+        kernel._loader = raw_loader
+        module = Module()
+        module._mcub_bind(kernel, module_name="LoaderAccess")
+
+        loader_proxy = module._kernel._loader
+
+        assert isinstance(loader_proxy, _CompatLoaderProxy)
+        assert loader_proxy is not raw_loader
+        assert loader_proxy._kernel is not kernel
+        assert loader_proxy._sanitize_module_name("name") == "safe-name"
+        assert loader_proxy._parse_module_name_from_code("source") == "from_source"
+
+    @pytest.mark.asyncio
+    async def test_kernel_loader_proxy_forces_user_module_load(self, caplog):
+        from core.lib.loader.hikka_compat.runtime import Module
+
+        raw_loader = types.SimpleNamespace(
+            load_module_from_file=AsyncMock(return_value=(True, "loaded"))
+        )
+        kernel = self.make_kernel()
+        kernel._loader = raw_loader
+        module = Module()
+        module._mcub_bind(kernel, module_name="LoaderAccess")
+
+        result = await module._kernel._loader.load_module_from_file(
+            "/tmp/module.py", "module", is_system=True
+        )
+
+        assert result == (True, "loaded")
+        raw_loader.load_module_from_file.assert_awaited_once_with(
+            "/tmp/module.py", "module", False, False
+        )
+        assert "denied system trust request for module module" in caplog.text
+
+    def test_kernel_proxy_exposes_loaded_and_system_modules(self):
+        from core.lib.loader.hikka_compat.runtime import Module
+
+        kernel = self.make_kernel()
+        kernel.loaded_modules["user_module"] = object()
+        kernel.system_modules["system_module"] = object()
+        kernel._module_sources = {}
+        module = Module()
+        module._mcub_bind(kernel, module_name="ModuleMapAccess")
+
+        proxy = module._kernel
+
+        assert proxy.loaded_modules == {"user_module": "user_module"}
+        assert proxy.system_modules == {"system_module": "system_module"}
+        assert proxy.loaded_modules is not kernel.loaded_modules
+        assert proxy.system_modules is not kernel.system_modules
+        assert all(isinstance(name, str) for name in proxy.loaded_modules.values())
+        assert all(isinstance(name, str) for name in proxy.system_modules.values())
+        assert proxy._module_sources is kernel._module_sources
+        proxy._module_sources["user_module"] = {"url": "https://example.test/module.py"}
+        assert kernel._module_sources["user_module"]["url"].endswith("module.py")
+
+    def test_kernel_loader_access_preserves_missing_loader(self):
+        from core.lib.loader.hikka_compat.runtime import Module
+
+        module = Module()
+        module._mcub_bind(self.make_kernel(), module_name="NoLoader")
+
+        assert module._kernel._loader is None
+
     def test_lookup_loader_proxy_uses_raw_kernel_without_security_violation(self):
         from core.lib.loader.hikka_compat.runtime import Module, _CompatLoaderProxy
         from core.lib.utils.exceptions import CallInsecure

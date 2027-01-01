@@ -14,7 +14,12 @@ if typing.TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _normalize_edit_reply_markup(kwargs: dict, inline_proxy=None) -> dict:
+def _normalize_edit_reply_markup(
+    kwargs: dict,
+    inline_proxy=None,
+    *,
+    unit_id: str | None = None,
+) -> dict:
     """Translate Hikka-style reply_markup= to Telethon buttons= in-place."""
     if "reply_markup" not in kwargs:
         return kwargs
@@ -24,13 +29,22 @@ def _normalize_edit_reply_markup(kwargs: dict, inline_proxy=None) -> dict:
         return kwargs
 
     buttons = reply_markup
-    if inline_proxy and hasattr(inline_proxy, "_to_telethon_buttons"):
-        try:
-            converted = inline_proxy._to_telethon_buttons(reply_markup)
-            if converted is not None:
-                buttons = converted
-        except Exception:
-            pass
+    if inline_proxy is not None:
+        if hasattr(inline_proxy, "_prepare_markup"):
+            try:
+                reply_markup = inline_proxy._prepare_markup(
+                    reply_markup,
+                    unit_id=unit_id,
+                )
+            except Exception:
+                pass
+        if hasattr(inline_proxy, "_to_telethon_buttons"):
+            try:
+                converted = inline_proxy._to_telethon_buttons(reply_markup)
+                if converted is not None:
+                    buttons = converted
+            except Exception:
+                pass
 
     kwargs["buttons"] = buttons
     return kwargs
@@ -107,7 +121,11 @@ class CompatCallbackQuery:
         if "parse_mode" not in kwargs:
             kwargs["parse_mode"] = "html"
 
-        _normalize_edit_reply_markup(kwargs, self._inline_proxy)
+        _normalize_edit_reply_markup(
+            kwargs,
+            self._inline_proxy,
+            unit_id=self.unit_id or None,
+        )
         # Use the raw Telethon event.edit() - it carries the already-resolved
         # InputPeer from the callback update, bypassing entity-resolution
         # failures that affect bot_client.edit_message(chat_id, msg_id).
@@ -184,6 +202,7 @@ class CompatMessage:
         _normalize_edit_reply_markup(
             kwargs,
             self._inline_proxy or getattr(self._message, "_inline_proxy", None),
+            unit_id=self.unit_id or None,
         )
 
         inline_proxy = self._inline_proxy or getattr(
@@ -237,6 +256,20 @@ def _resolve_inline_manager(inline_proxy):
     return inline_proxy
 
 
+def _form_snapshot(units: dict, unit_id: str, message_id: int | None) -> dict:
+    """Expose the same form metadata on messages and button callbacks."""
+    if not unit_id or unit_id not in units:
+        return {}
+    form = dict(units[unit_id])
+    form.setdefault("uid", unit_id)
+    form.setdefault("id", unit_id)
+    if message_id is None:
+        message_id = form.get("message_id")
+    form.setdefault("message", message_id)
+    form.setdefault("top_msg_id", message_id)
+    return form
+
+
 class InlineMessage:
     """Inline message adapter for Heroku-compatible modules."""
 
@@ -258,15 +291,8 @@ class InlineMessage:
         self.message_id = message_id
         self.inline_manager = _resolve_inline_manager(inline_proxy)
         self._units = getattr(self.inline_manager, "_units", {})
-        self.form = {}
+        self.form = _form_snapshot(self._units, unit_id, message_id)
         self._default_parse_mode: str | None = "html"
-        if unit_id and unit_id in self._units:
-            unit = dict(self._units[unit_id])
-            unit.setdefault("uid", unit_id)
-            unit.setdefault("id", unit_id)
-            unit.setdefault("message", message_id)
-            unit.setdefault("top_msg_id", message_id)
-            self.form = unit
 
     @property
     def default_parse_mode(self) -> str | None:
@@ -286,6 +312,18 @@ class InlineMessage:
             kwargs["parse_mode"] = self._default_parse_mode
 
         reply_markup = kwargs.pop("reply_markup", None)
+        force_me = kwargs.pop("force_me", None)
+        always_allow = kwargs.pop("always_allow", None)
+        disable_security = kwargs.pop("disable_security", None)
+
+        unit = self._units.get(self.unit_id) if self.unit_id and self._units else None
+        if isinstance(unit, dict):
+            if force_me is not None:
+                unit["force_me"] = bool(force_me)
+            if always_allow is not None:
+                unit["always_allow"] = always_allow or []
+            if disable_security is not None:
+                unit["disable_security"] = bool(disable_security)
 
         # Resolve {placeholders} in the message text via the native system.
         try:
@@ -308,9 +346,18 @@ class InlineMessage:
                 proxy = self._inline_proxy
                 if proxy is not None and hasattr(proxy, "_prepare_markup"):
                     try:
+                        prepare_kwargs: dict[str, typing.Any] = {
+                            "unit_id": self.unit_id,
+                        }
+                        if force_me is not None:
+                            prepare_kwargs["force_me"] = bool(force_me)
+                        if always_allow is not None:
+                            prepare_kwargs["always_allow"] = always_allow
+                        if disable_security is not None:
+                            prepare_kwargs["disable_security"] = bool(disable_security)
                         prepared_markup = proxy._prepare_markup(
                             reply_markup,
-                            unit_id=self.unit_id,
+                            **prepare_kwargs,
                         )
                         converted = proxy._to_telethon_buttons(prepared_markup)
                         if converted is not None:
@@ -359,6 +406,12 @@ class InlineMessage:
         edit_unit = getattr(manager, "_edit_unit", None) if manager else None
         if callable(edit_unit):
             try:
+                if force_me is not None:
+                    kwargs["force_me"] = bool(force_me)
+                if always_allow is not None:
+                    kwargs["always_allow"] = always_allow
+                if disable_security is not None:
+                    kwargs["disable_security"] = bool(disable_security)
                 result = await edit_unit(
                     *args,
                     unit_id=self.unit_id,
@@ -423,15 +476,8 @@ class BotMessage:
         self._inline_proxy = inline_proxy
         self.inline_manager = _resolve_inline_manager(inline_proxy)
         self._units = getattr(self.inline_manager, "_units", {})
-        self.form = {}
+        self.form = _form_snapshot(self._units, unit_id, message_id)
         self._default_parse_mode: str | None = "html"
-        if unit_id and unit_id in self._units:
-            unit = dict(self._units[unit_id])
-            unit.setdefault("uid", unit_id)
-            unit.setdefault("id", unit_id)
-            unit.setdefault("message", message_id)
-            unit.setdefault("top_msg_id", message_id)
-            self.form = unit
 
     @property
     def default_parse_mode(self) -> str | None:
@@ -449,7 +495,11 @@ class BotMessage:
         if "parse_mode" not in kwargs and self._default_parse_mode is not None:
             kwargs["parse_mode"] = self._default_parse_mode
 
-        _normalize_edit_reply_markup(kwargs, getattr(self, "_inline_proxy", None))
+        _normalize_edit_reply_markup(
+            kwargs,
+            getattr(self, "_inline_proxy", None),
+            unit_id=self.unit_id or None,
+        )
 
         manager = self.inline_manager
         edit_unit = getattr(manager, "_edit_unit", None) if manager else None
@@ -526,6 +576,8 @@ class InlineCall:
             event_chat_id, event_message_id = _event_message_ids(original_call)
             chat_id = chat_id if chat_id is not None else event_chat_id
             message_id = message_id if message_id is not None else event_message_id
+        self._units = getattr(self.inline_manager, "_units", {})
+        self.form = _form_snapshot(self._units, unit_id, message_id)
         self.message = (
             BotMessage(chat_id, message_id, inline_proxy=inline_proxy, unit_id=unit_id)
             if chat_id is not None and message_id is not None

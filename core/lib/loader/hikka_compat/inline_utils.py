@@ -359,7 +359,6 @@ def _register_input_button(
 
     args = button.get("args", ())
     kwargs = button.get("kwargs", {})
-    placeholder = str(button.get("input", "")).strip() or "..."
 
     async def _hikka_input_wrapper(event, query_args, _data=None):
         msg_id = getattr(event, "msg_id", None)
@@ -517,7 +516,6 @@ def sanitise_text(text: str | None) -> str:
 
     text = str(text)
     text = text.replace("\x00", "")
-    text = re.sub(r"<tg-emoji[^>]*>(.*?)</tg-emoji>", r"\1", text, flags=re.I | re.S)
     text = re.sub(r"</?emoji[^>]*>", "", text, flags=re.I)
     return text.strip()
 

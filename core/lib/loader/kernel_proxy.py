@@ -53,8 +53,6 @@ PROTECTED_KERNEL_NAMES = frozenset(
         "_inline_temp_map",
         "_inline_temp_uuids",
         "_class_module_instances",
-        "_loader",
-        "loader",
         "load_module_from_file",
         "load_system_modules",
         "load_user_modules",

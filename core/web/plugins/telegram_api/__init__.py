@@ -727,7 +727,7 @@ async def exec_telegram(request: web.Request) -> web.Response:
             return_val = await asyncio.wait_for(
                 local_vars["__exec"](), timeout=timeout_s
             )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return _json_error(
             f"Execution timed out after {timeout_s}s",
             code="TIMEOUT",

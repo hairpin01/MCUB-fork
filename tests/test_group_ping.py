@@ -35,6 +35,7 @@ from unittest.mock import AsyncMock, MagicMock
 @pytest.mark.asyncio
 async def test_sgroup_user_resolver_uses_reply_sender():
     module = SimpleNamespace(
+        _resolve_recipient=SecurityModule._resolve_recipient,
         args=lambda event: SimpleNamespace(args=["add", "operators"]),
         client=MagicMock(),    )
     event = SimpleNamespace(
@@ -48,6 +49,7 @@ async def test_sgroup_user_resolver_uses_reply_sender():
 @pytest.mark.asyncio
 async def test_sgroup_user_resolver_without_target_or_reply_is_safe():
     module = SimpleNamespace(
+        _resolve_recipient=SecurityModule._resolve_recipient,
         args=lambda event: SimpleNamespace(args=["add", "operators"]),
         client=MagicMock(),
     )
@@ -60,7 +62,7 @@ async def test_sgroup_user_resolver_without_target_or_reply_is_safe():
 @pytest.mark.parametrize("user_id, expected", [
     (42, "uid=42 group=ADMIN,SUDO,helper,tester"),
     (1, "uid=1 group=SUDO"),
-    (99, "uid=99 group="),
+    (99, "uid=99 group=nobody"),
 ])
 async def test_id_command_shows_user_id_and_default_security_groups(user_id, expected):
     from unittest.mock import AsyncMock
@@ -68,7 +70,9 @@ async def test_id_command_shows_user_id_and_default_security_groups(user_id, exp
         DB_KEY_GROUPS="groups",
         DB_KEY_SUDO="sudo_users",
         DB_KEY_ADMIN="admin_users",
-        kernel=SimpleNamespace(ADMIN_ID=1),
+        kernel=SimpleNamespace(ADMIN_ID=1, get_prefix_for_sender=lambda _: "."),
+        _resolve_user=AsyncMock(return_value=None),
+        client=SimpleNamespace(get_entity=AsyncMock(return_value=None)),
         _db_get_json=AsyncMock(side_effect=[
             {
                 "tester": {"users": [42]},
@@ -85,7 +89,7 @@ async def test_id_command_shows_user_id_and_default_security_groups(user_id, exp
     await SecurityModule.cmd_id(module, event)
 
     module.answer.assert_awaited_once_with(
-        event, f"<code>{expected}</code>", as_html=True
+        event, f"<code>{expected} prefix=.</code>", as_html=True
     )
 
 

@@ -91,7 +91,7 @@ class KernelMeta:
     description: str = ""
 
     @classmethod
-    def from_module(cls, mod: ModuleType) -> "KernelMeta":
+    def from_module(cls, mod: ModuleType) -> KernelMeta:
         """Read ``__kernel_meta__`` from an imported module."""
         raw = getattr(mod, "__kernel_meta__", None)
         if raw is None:
@@ -105,7 +105,7 @@ class KernelMeta:
         return cls()
 
     @classmethod
-    def from_dict(cls, data: dict) -> "KernelMeta":
+    def from_dict(cls, data: dict) -> KernelMeta:
         """Build from a plain dict (e.g. parsed ``__meta__.json``)."""
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 

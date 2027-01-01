@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from mcub_utils.core.lib.utils import key_guard as kg
+import mcub_utils
+from core.lib.utils import key_guard as kg
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HAS_SSH_KEYGEN = shutil.which("ssh-keygen") is not None
@@ -269,7 +270,7 @@ def boot(cwd: Path):
         capture_output=True,
         text=True,
         timeout=60,
-        env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"},
+        env={"PYTHONPATH": str(Path(mcub_utils.__file__).resolve().parent.parent), "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"},
     )
 
 

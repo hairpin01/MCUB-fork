@@ -38,7 +38,7 @@ def make_kernel(aliases: dict, command_handlers: dict | None = None):
     kernel.logger_name = "test"
     kernel.aliases = dict(aliases)
     kernel.command_handlers = dict(command_handlers or {})
-    kernel.command_owners = {name: "mod" for name in kernel.command_handlers}
+    kernel.command_owners = dict.fromkeys(kernel.command_handlers, "mod")
     kernel.config = {"piped": True}
     kernel.should_deliver_module_event = MagicMock(return_value=True)
     kernel.handle_error = AsyncMock()

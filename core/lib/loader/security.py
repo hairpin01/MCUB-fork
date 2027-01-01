@@ -474,14 +474,9 @@ class SecurityChats:
                 return False
 
         # ADMIN group can do everything EXCEPT modifying security_module
-        if (
-            not is_owner
-            and await self.is_admin(user_id)
-            and not await self.is_sudo(user_id)
-        ):
-            if self._is_admin_command_restricted(call_target):
-                return False
-            return True
+        admin = not is_owner and await self.is_admin(user_id) and not await self.is_sudo(user_id)
+        if admin and self._is_admin_command_restricted(call_target):
+            return False
 
         await self._ensure_cache_loaded()
         granted = False
@@ -498,6 +493,8 @@ class SecurityChats:
                         continue
                     return False
                 granted = True
+        if admin:
+            return True
         # Explicit matching security blocks beat callback-specific grants.
         if call_type == "button" and allow_user is not None:
             if allow_user == "all":

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import html
 import json
 import os
@@ -316,7 +315,7 @@ class SettingsModule(ModuleBase):
                         async with session.get(args, timeout=10) as resp:
                             resp.raise_for_status()
                             data = await resp.text()
-                except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeError) as exc:
+                except (TimeoutError, aiohttp.ClientError, UnicodeError) as exc:
                     self.log.debug("Alias import fetch failed: %s", exc)
                     await self.edit(
                         event,

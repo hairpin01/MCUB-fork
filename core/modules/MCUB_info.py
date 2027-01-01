@@ -407,7 +407,7 @@ class MCUBInfoMod(ModuleBase):
                         reply_to=getattr(event, "reply_to", None),
                     )
                     return
-                except Exception as e:
+                except Exception:
                     import traceback
 
                     self.log.error(f"Info error: {traceback.format_exc()}")

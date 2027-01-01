@@ -949,10 +949,7 @@ class SecurityModule(ModuleBase):
         access = await self._sec_get_access(user_id)
         access[category] = not access.get(category, False)
         await self._sec_save_access(user_id, access)
-        changes = {
-            key: access[category]
-            for key in self._sec_category_rules(category)
-        }
+        changes = dict.fromkeys(self._sec_category_rules(category), access[category])
         await self._sec_apply_rules(user_id, changes, call.sender_id)
         await self._sec_edit_access(call, user_id)
 
@@ -1093,12 +1090,9 @@ class SecurityModule(ModuleBase):
 
     @command("id", doc_ru=".id <reply|username|id>", doc_en=".id <reply|username|id>")
     async def cmd_id(self, event: Event) -> None:
-        id = await self._resolve_user(event)
-        if id:
-            user_id = id
-        else:
-            user_id = getattr(event, 'sender_id', None)
-
+        user_id = await self._resolve_user(event)
+        if user_id is None:
+            user_id = event.sender_id
 
         groups = await self._db_get_json(self.DB_KEY_GROUPS, {})
         names = {
@@ -1117,26 +1111,20 @@ class SecurityModule(ModuleBase):
 
         if not names:
             names.add("nobody")
-        entity = await self.client.get_entity(user_id)
-        username_text = None
-        if entity:
-            username_text = f"({getattr(entity, 'username', None) or '?'})"
+        try:
+            entity = await self.client.get_entity(user_id)
+        except (ValueError, TypeError):
+            entity = None
+        username = getattr(entity, "username", None)
+        label = f"({escape(username)})" if username else ""
+        text = f"uid={user_id}{label} group={escape(','.join(sorted(names)))}"
+        message = getattr(event, "message", event)
+        if not getattr(message, "out", True):
+            await event.reply(f"<code>{text}</code>", parse_mode="html")
+            return
 
-        owner_prefixes = self.kernel.config.get(
-            'owner_prefixes',
-            {}
-        )
-        prefix = owner_prefixes.get(str(user_id))
-
-        if prefix is None:
-            prefix = self.kernel.custom_prefix
-
-        text = (
-            f"uid={escape(str(user_id or '?'))}{escape(username_text or '')} group={escape(','.join(sorted(names)))}"
-            f" prefix={prefix}"
-        )
-        result = f"<code>{text}</code>"
-        await self.answer(event, result, as_html=True)
+        prefix = self.kernel.get_prefix_for_sender(user_id)
+        await self.answer(event, f"<code>{text} prefix={escape(prefix)}</code>", as_html=True)
 
     _ADMIN_RULE_EXCEPTIONS = (
         "addsudo", "unsudo", "addadmin", "unadmin", "sgroup", "security", "sec",

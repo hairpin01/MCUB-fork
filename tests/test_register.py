@@ -54,7 +54,7 @@ async def test_invoke_resolves_outgoing_account_prefix(admin_id, override, expec
         "ping", args="arg", chat_id=123, prefix=override, original_event=original_event
     ) is sent
 
-    client.send_message.assert_awaited_once_with(123, f"{expected}ping arg", reply_to=None)
+    client.send_message.assert_awaited_once_with(123, f"{expected}ping arg", reply_to=None, parse_mode=None)
     kernel.process_command.assert_awaited_once()
     assert kernel.process_command.call_args.args[0].sender_id == 10
     assert client.get_me.await_count == (1 if admin_id is None else 0)

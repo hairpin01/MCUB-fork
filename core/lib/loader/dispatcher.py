@@ -717,6 +717,7 @@ class CommandDispatcher:
 
             # Unified security_v2 permission check for userbot command
             sender_id = getattr(event, "sender_id", None)
+            message = getattr(event, "message", event)
             is_allowed = True
             if hasattr(self.kernel, "is_allow"):
                 is_allowed = await self.kernel.is_allow(
@@ -732,9 +733,9 @@ class CommandDispatcher:
                 return True
 
             handler_event = event
-            message = event.message if hasattr(event, "message") else event
-            if hasattr(message, "out") and not message.out:
-                reply_to = message.reply_to if message.is_reply else event.id
+            # Security commands must see the actual caller and reply target.
+            if _mod != "security_module" and not getattr(message, "out", True):
+                reply_to = getattr(message, "reply_to_msg_id", None) or message.id
                 sent_message = await self.kernel.client.send_message(
                     event.chat_id,
                     message.raw_text,

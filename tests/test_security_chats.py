@@ -146,10 +146,8 @@ async def test_dispatch_checks_addsudo_before_invoking_as_owner(role_kernel, com
     handler.assert_not_awaited()
 
     assert await dispatcher.process_command(sudo_event)
-    role_kernel.register.invoke.assert_awaited_once_with(
-        "addsudo", args="99", chat_id=100, reply_to=None, prefix=".",
-        original_event=sudo_event,
-    )
+    handler.assert_awaited_once_with(sudo_event)
+    role_kernel.register.invoke.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -159,9 +157,8 @@ async def test_admin_can_still_dispatch_commands_from_other_modules(role_kernel)
     event = _event(sender_id=42, text=".ping")
 
     assert await CommandDispatcher(role_kernel).process_command(event)
-    role_kernel.register.invoke.assert_awaited_once_with(
-        "ping", args="", chat_id=100, reply_to=None, prefix=".", original_event=event,
-    )
+    role_kernel.command_handlers["ping"].assert_awaited_once_with(event)
+    role_kernel.register.invoke.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -173,6 +170,7 @@ async def test_tsec_id_grant_replies_to_original_sender(role_kernel, recipient):
     role_kernel.is_admin_async = role_kernel.security.is_admin
     module = SimpleNamespace(
         kernel=role_kernel,
+        _resolve_recipient=SecurityModule._resolve_recipient,
         db=role_kernel.db,
         answer=AsyncMock(),
         args=lambda event: parse_arguments(event.message.raw_text, prefix="."),

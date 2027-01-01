@@ -45,11 +45,11 @@ def test_core_inline_and_kernel_imports_do_not_eagerly_load_aiogram():
             importlib.import_module(mod_name)
         assert "aiogram" not in sys.modules
 
-        # Also exercise _wrap_aiogram_inline_query with aiogram unloaded.
+        # Exercise the Telethon query path without aiogram.
         handlers_mod = sys.modules["core_inline.handlers"]
         handler = object.__new__(handlers_mod.InlineHandlers)
-        sentinel = object()
-        assert handler._wrap_aiogram_inline_query(sentinel) is sentinel
+        event = SimpleNamespace(query=SimpleNamespace(query_id=123))
+        assert handler._inline_query_dedup_key(event, "test") == "123"
         assert "aiogram" not in sys.modules
     finally:
         for name in list(sys.modules):

@@ -1457,9 +1457,7 @@ def register(kernel):
                     tl_types.TextPlain(os.path.basename(path)),
                     tl_types.TextPlain(""),
                 )
-                msg.blocks = list(msg.blocks) + [
-                    tl_types.PageBlockDocument(doc.id, caption)
-                ]
+                msg.blocks = [*list(msg.blocks), tl_types.PageBlockDocument(doc.id, caption)]
                 return msg
             except Exception as e:
                 logger.debug(f"terminal: cannot embed the file ({e})")

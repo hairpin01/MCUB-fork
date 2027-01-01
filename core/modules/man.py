@@ -848,7 +848,6 @@ class ManModule(ModuleBase):
         bot_commands = self._get_module_bot_commands(name)
         if bot_commands:
             bot_emoji = self.config.get("man_emoji_bot") or CUSTOM_EMOJI["bot"]
-            bot_title = s.get("bot_commands", "Bot commands")
             bot_lines = []
             for cmd, desc in bot_commands:
                 line = f"{bot_emoji} <code>/{cmd}</code>"
@@ -881,7 +880,7 @@ class ManModule(ModuleBase):
                     line += f" | {s['aliases']}: {alias_text}"
                 guest_lines.append(line)
             msg += (
-                f"<details><summary>Guest command</summary>" + "<br>".join(guest_lines) + "\n</details>"
+                "<details><summary>Guest command</summary>" + "<br>".join(guest_lines) + "\n</details>"
             )
 
         inline_commands = self.kernel.get_module_inline_commands(name)
@@ -1017,9 +1016,6 @@ class ManModule(ModuleBase):
                             break
 
             if match is None:
-                error_emoji = (
-                    self.config.get("man_emoji_error") or CUSTOM_EMOJI["blocked"]
-                )
                 await cb_event.answer(
                     f"{self.strings.get('module_not_found')}",
                     alert=True,
@@ -1364,7 +1360,10 @@ class ManModule(ModuleBase):
                 # Accounts without Premium cannot render <tg-emoji> tags -
                 # rewrite them as tg://emoji links.
                 msg = await downgrade_tg_emoji(msg, client)
-                await event.rich_reply(msg)
+                if hasattr(event, "rich_reply"):
+                    await event.rich_reply(msg)
+                else:
+                    await event.reply(msg, parse_mode="html")
                 return
 
             hidden = await self._get_hidden_modules()
@@ -1387,7 +1386,7 @@ class ManModule(ModuleBase):
             )
             msg = await downgrade_tg_emoji(msg, client)
             kwargs = {"buttons": buttons} if paginate else {}
-            await event.reply(msg, **kwargs)
+            await event.reply(msg, parse_mode="html", **kwargs)
         except Exception as e:
             await self.kernel.handle_error(e, message="Man guest error", event=event)
 

@@ -14,7 +14,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+_root = str(Path(__file__).parent.parent)
+if not sys.path or sys.path[0] != _root:
+    sys.path.insert(0, _root)
 
 
 def _log(message, boot=False, flush=False):

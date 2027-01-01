@@ -272,10 +272,18 @@ class VersionManager:
             own_session = True
 
         try:
-            timeout = aiohttp.ClientTimeout(total=5)
-            async with session.get(url, timeout=timeout) as response:
-                response.raise_for_status()
-                data = await response.json()
+            # Startup can briefly stall the event loop during module imports.
+            # Retry only a timeout, with a larger budget for the second GET.
+            for attempt, budget in enumerate((10, 15)):
+                try:
+                    timeout = aiohttp.ClientTimeout(total=budget)
+                    async with session.get(url, timeout=timeout) as response:
+                        response.raise_for_status()
+                        data = await response.json()
+                    break
+                except TimeoutError:
+                    if attempt == 1:
+                        raise
 
             latest_version_str = data["info"]["version"]
             current = parse(version)

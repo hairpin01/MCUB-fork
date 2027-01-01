@@ -1802,9 +1802,11 @@ def _ensure_fake_package() -> str:
     return _FAKE_PKG_NAME
 
 
+_COMPAT_TYPES = ("hikka", "geek", "old_mcub")
+
+
 def is_hikka_module(source_code: str) -> bool:
-    module_type = _detect_module_type(source_code)
-    return module_type in ("hikka", "geek", "old_mcub")
+    return _detect_module_type(source_code) in _COMPAT_TYPES
 
 
 def _create_system_stub(pkg_name: str) -> None:
@@ -1997,9 +1999,7 @@ def _normalize_watcher_tags(method: Callable) -> dict:
         elif mapped == "chat_id":
             chat_ids: set[Any] = set()
             items = (
-                value
-                if isinstance(value, (list, tuple, set, frozenset))
-                else (value,)
+                value if isinstance(value, (list, tuple, set, frozenset)) else (value,)
             )
             for item in items:
                 chat_ids.add(item)
@@ -2037,9 +2037,7 @@ def _chat_id_matches(actual: Any, expected: Any) -> bool:
     if actual is None:
         return False
     expected_set = (
-        expected
-        if isinstance(expected, (set, frozenset, list, tuple))
-        else (expected,)
+        expected if isinstance(expected, (set, frozenset, list, tuple)) else (expected,)
     )
     if actual in expected_set:
         return True
@@ -2234,6 +2232,29 @@ async def load_hikka_module(
     file_path: str,
     module_name: str,
 ) -> tuple[bool, str, dict]:
+    try:
+        source = Path(file_path).read_text(encoding="utf-8")
+    except OSError as e:
+        return False, f"Cannot read {file_path}: {e}", {}
+
+    module_type = _detect_module_type(source)
+    return await _load_hikka_source(kernel, file_path, module_name, source, module_type)
+
+
+async def try_load_hikka_source(
+    kernel, file_path: str, module_name: str, source: str
+) -> tuple[bool, str, dict] | None:
+    """Load a compatible module from the startup snapshot, or defer to MCUB."""
+    module_type = _detect_module_type(source)
+    if module_type not in _COMPAT_TYPES:
+        return None
+    kernel.set_loading_module(module_name, "user")
+    return await _load_hikka_source(kernel, file_path, module_name, source, module_type)
+
+
+async def _load_hikka_source(
+    kernel, file_path: str, module_name: str, source: str, module_type: str
+) -> tuple[bool, str, dict]:
     from . import geek as _geek_compat
     from . import inline_types
 
@@ -2249,12 +2270,6 @@ async def load_hikka_module(
     sys.modules["inline"] = inline_mod
     sys.modules["inline.types"] = inline_types_mod
 
-    try:
-        source = Path(file_path).read_text(encoding="utf-8")
-    except OSError as e:
-        return False, f"Cannot read {file_path}: {e}", {}
-
-    module_type = _detect_module_type(source)
     if module_type == "geek":
         kernel.logger.info(
             f"[hikka_compat] Detected GeekTG module '{module_name}', applying compatibility transform"
@@ -3137,7 +3152,9 @@ async def unload_hikka_module(kernel, module_name: str) -> bool:
     managed_tasks = getattr(instance, "_managed_tasks", None)
     if isinstance(managed_tasks, set):
         current = asyncio.current_task()
-        to_cancel = [t for t in list(managed_tasks) if t is not current and not t.done()]
+        to_cancel = [
+            t for t in list(managed_tasks) if t is not current and not t.done()
+        ]
         for task in to_cancel:
             with contextlib.suppress(Exception):
                 task.cancel()

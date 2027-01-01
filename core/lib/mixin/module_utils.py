@@ -8,20 +8,24 @@ import io
 import os
 import re
 import tokenize
+import unicodedata
+from collections import deque
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     pass
+
 
 def has_scop_flag(code: str, flag: str) -> bool:
     """Check if module source declares a specific # scop: flag."""
     for line in code.splitlines():
         stripped = line.strip()
         if stripped.startswith("# scop:"):
-            parts = stripped[len("# scop:"):].strip().split()
+            parts = stripped[len("# scop:") :].strip().split()
             if flag in parts:
                 return True
     return False
+
 
 def is_archive_url(url: str) -> bool:
     """Check if URL points to an archive file."""
@@ -177,7 +181,16 @@ def _parse_class_dependencies(code: str) -> list[str]:
         return []
 
     deps: list[str] = []
-    for node in ast.walk(tree):
+    # Class definitions can be nested in statement blocks, never expressions.
+    # Preserve ast.walk order without traversing large literals and call trees.
+    pending: deque[ast.AST] = deque([tree])
+    while pending:
+        node = pending.popleft()
+        pending.extend(
+            child
+            for child in ast.iter_child_nodes(node)
+            if not isinstance(child, ast.expr)
+        )
         if not isinstance(node, ast.ClassDef):
             continue
 
@@ -214,6 +227,31 @@ def _parse_class_dependencies(code: str) -> list[str]:
     return deps
 
 
+_REQUIRES = re.compile(r"#[^\S\n]*requires[^\S\n]*:", re.IGNORECASE)
+
+
+def _requirement_comments(code: str) -> list[str]:
+    """Read plain header comments directly, tokenize ambiguous directives."""
+    if not _REQUIRES.search(code):
+        return []
+    header = []
+    offset = 0
+    for line in io.StringIO(code):
+        stripped = line.lstrip(" \t\f")
+        if stripped.startswith("#"):
+            header.append(stripped)
+        elif stripped != "\n":
+            break
+        offset += len(line)
+    if not _REQUIRES.search(code, offset):
+        return header
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(code).readline)
+        return [t.string for t in tokens if t.type == tokenize.COMMENT]
+    except tokenize.TokenError:
+        return []
+
+
 def parse_requires(code: str) -> list:
     """Parse dependency declarations from module source.
 
@@ -229,13 +267,7 @@ def parse_requires(code: str) -> list:
         List of requirement strings.
     """
     reqs = []
-    try:
-        tokens = tokenize.generate_tokens(io.StringIO(code).readline)
-        comments = [token.string for token in tokens if token.type == tokenize.COMMENT]
-    except tokenize.TokenError:
-        comments = []
-
-    for comment in comments:
+    for comment in _requirement_comments(code):
         match = re.match(r"^#\s*requires\s*:\s*(.*)$", comment, re.IGNORECASE)
         if match is None:
             continue
@@ -248,7 +280,14 @@ def parse_requires(code: str) -> list:
             token.strip() for token in re.split(r"[,\s]+", reqs_line) if token.strip()
         ]
         reqs.extend(parts)
-    reqs.extend(_parse_class_dependencies(code))
+    # Python normalizes non-ASCII identifiers before building the AST.
+    if "class" in code and (
+        "dependencies" in code
+        or (
+            not code.isascii() and "dependencies" in unicodedata.normalize("NFKC", code)
+        )
+    ):
+        reqs.extend(_parse_class_dependencies(code))
 
     seen: set[str] = set()
     result: list[str] = []

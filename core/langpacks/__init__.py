@@ -88,7 +88,8 @@ def _load_yaml(file_path: Path, *, icon_syntax: bool = False) -> dict[str, Any]:
         text = file_path.read_text(encoding="utf-8")
         if icon_syntax:
             text = _quote_unquoted_premium_emoji(text)
-        data = yaml.safe_load(text) or {}
+        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+        data = yaml.load(text, Loader=loader) or {}
         return data if isinstance(data, dict) else {}
     except ImportError:
         return {}

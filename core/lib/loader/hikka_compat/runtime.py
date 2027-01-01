@@ -120,6 +120,11 @@ def _make_compat_kernel_proxy():
                 "__dir__",
             }:
                 return object.__getattribute__(self, name)
+            if name == "_loader":
+                kernel = kernel_map[self]
+                if getattr(kernel, "_loader", None) is None:
+                    return None
+                return _CompatLoaderProxy(kernel)
             if name.startswith("__") and name.endswith("__"):
                 raise AttributeError(name)
             if name.startswith("_"):

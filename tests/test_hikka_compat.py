@@ -1151,6 +1151,7 @@ class TestRuntimeLibraryCompat:
 
     def test_lookup_loader_proxy_uses_raw_kernel_without_security_violation(self):
         from core.lib.loader.hikka_compat.runtime import Module, _CompatLoaderProxy
+        from core.lib.utils.exceptions import CallInsecure
 
         kernel = self.make_kernel()
         module = Module()
@@ -1163,6 +1164,13 @@ class TestRuntimeLibraryCompat:
         assert isinstance(module_loader_proxy, _CompatLoaderProxy)
         assert loader_proxy.allmodules is module.allmodules
         assert module_loader_proxy.allmodules is module.allmodules
+        assert loader_proxy._kernel is not kernel
+        assert module_loader_proxy._kernel is not kernel
+        for proxy in (loader_proxy, module_loader_proxy):
+            with pytest.raises(CallInsecure):
+                proxy._kernel.client.session
+            with pytest.raises(CallInsecure):
+                proxy._storage._kernel.client.session
         kernel.logger.error.assert_not_called()
 
     def test_allmodules_client_tg_id_falls_back_to_kernel_admin_id(self):

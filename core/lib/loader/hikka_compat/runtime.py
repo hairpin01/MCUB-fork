@@ -1446,11 +1446,13 @@ def _find_kernel_module(kernel, name: str):
 
 class _CompatRemoteStorage:
     def __init__(self, kernel):
-        self._kernel = kernel
+        _remember_raw_kernel(self, kernel)
+        self._kernel = CompatKernelProxy(kernel, module_name="loader")
 
     async def fetch(self, url: str, auth: str | None = None) -> str:
         url = _normalize_source_url(str(url))
-        session = getattr(self._kernel, "session", None)
+        kernel = _get_raw_kernel(self)
+        session = getattr(kernel, "session", None)
         own_session = session is None or getattr(session, "closed", False)
         if own_session:
             session = aiohttp.ClientSession()
@@ -1474,7 +1476,8 @@ class _CompatRemoteStorage:
 
 class _CompatLoaderProxy:
     def __init__(self, kernel, module=None):
-        self._kernel = kernel
+        _remember_raw_kernel(self, kernel)
+        self._kernel = CompatKernelProxy(kernel, module_name="loader")
         self._module = module
         self._storage = getattr(module, "_storage", None) or _CompatRemoteStorage(
             kernel
@@ -1507,7 +1510,8 @@ class _CompatLoaderProxy:
         is_system: bool = False,
         **kwargs,
     ):
-        loader = getattr(self._kernel, "_loader", None)
+        kernel = _get_raw_kernel(self)
+        loader = getattr(kernel, "_loader", None)
         if loader is not None and hasattr(loader, "load_module_from_file"):
             if is_system:
                 logger.warning(

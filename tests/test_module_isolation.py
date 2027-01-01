@@ -141,7 +141,7 @@ class TestModuleKernelProxy:
         from core.lib.loader.kernel_proxy import ModuleKernelProxy
 
         kernel = make_kernel()
-        dep_instance = SimpleNamespace(name="DepMod")
+        dep_instance = SimpleNamespace(name="DepMod", kernel=kernel)
         dep_module = SimpleNamespace(
             __name__="dep_module", _class_instance=dep_instance
         )
@@ -152,13 +152,17 @@ class TestModuleKernelProxy:
 
         proxy = ModuleKernelProxy(kernel, "caller")
 
-        assert proxy.lookup_module("DepMod") is dep_instance
-        assert proxy.lookup_module("DepMod", all_loaded=True) is dep_instance
-        assert (
-            proxy.get_loaded_module("OnlyConstructed")
-            is kernel._class_module_instances["OnlyConstructed"]
-        )
+        dep_proxy = proxy.lookup_module("DepMod")
+        assert dep_proxy is not dep_instance
+        assert dep_proxy.name == "DepMod"
+        assert proxy.lookup_module("DepMod", all_loaded=True).name == "DepMod"
+        assert proxy.get_loaded_module("OnlyConstructed").name == "OnlyConstructed"
         assert proxy.get_loaded_module("OnlyConstructed", all_loaded=True) is None
+
+        from core.lib.utils.exceptions import CallInsecure
+
+        with pytest.raises(CallInsecure):
+            _ = dep_proxy.kernel.client.session
 
         view = proxy.loaded_modules_view
         from types import MappingProxyType

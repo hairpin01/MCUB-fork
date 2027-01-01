@@ -24,11 +24,14 @@ from core.lib.rich_buttons import (
 from core.lib.types.event import Event
 
 try:
-    from core.lib.loader.kernel_proxy import wrap_event_for_module
+    from core.lib.loader.kernel_proxy import get_allmodules_proxy, wrap_event_for_module
 except ImportError:
 
     def wrap_event_for_module(e: Any, *a: Any, **kw: Any) -> Any:
         return e
+
+    def get_allmodules_proxy(kernel: Any, owner_name: str) -> Any:
+        return None
 
 
 if TYPE_CHECKING:
@@ -81,6 +84,16 @@ class ModuleBase(ABC):
     _inline_temp_registry: list = []
 
     def __getattribute__(self, name: str) -> Any:
+        if name == "allmodules":
+            try:
+                proxy = object.__getattribute__(self, "_allmodules_proxy")
+            except AttributeError:
+                proxy = get_allmodules_proxy(
+                    object.__getattribute__(self, "kernel"),
+                    object.__getattribute__(self, "name"),
+                )
+                object.__setattr__(self, "_allmodules_proxy", proxy)
+            return proxy
         if name == "config":
             try:
                 return object.__getattribute__(self, "_get_config")()

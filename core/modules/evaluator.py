@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextvars
 import html
 import io
+import keyword
 import os
 import pprint
 import tempfile
@@ -46,7 +48,7 @@ LANG_EMOJI = {
 _NO_RETURN = object()
 
 
-def _compile_eval_function(code: str):
+def _compile_function(code: str, name: str, *, with_arguments: bool = False):
     tree = ast.parse(code or "pass", mode="exec")
     body = list(tree.body)
     if body and isinstance(body[-1], ast.Expr):
@@ -54,14 +56,14 @@ def _compile_eval_function(code: str):
     body.append(ast.Return(value=ast.Name(id="_NO_RETURN", ctx=ast.Load())))
 
     fn = ast.AsyncFunctionDef(
-        name="__exec",
+        name=name,
         args=ast.arguments(
             posonlyargs=[],
             args=[],
-            vararg=None,
+            vararg=ast.arg(arg="args") if with_arguments else None,
             kwonlyargs=[],
             kw_defaults=[],
-            kwarg=None,
+            kwarg=ast.arg(arg="kwargs") if with_arguments else None,
             defaults=[],
         ),
         body=body,
@@ -70,6 +72,122 @@ def _compile_eval_function(code: str):
     module = ast.Module(body=[fn], type_ignores=[])
     ast.fix_missing_locations(module)
     return compile(module, "<evaluator>", "exec")
+
+
+def _compile_eval_function(code: str):
+    return _compile_function(code, "__exec")
+
+
+class _EvalFunctionStore:
+    """Persistent Python functions exposed to evaluator code as ``function``."""
+
+    # Keep this outside the evaluator module config: module config schemas may
+    # discard unknown keys, and saved functions are intentionally not UI config.
+    _CONFIG_KEY = "evaluator_functions"
+
+    def __init__(self, owner: EvalModule) -> None:
+        self._owner = owner
+        self._code: dict[str, str] = {}
+        self._compiled: dict[str, Any] = {}
+        self._scope: contextvars.ContextVar[dict[str, Any] | None] = (
+            contextvars.ContextVar("evaluator_function_scope", default=None)
+        )
+
+    async def load(self) -> None:
+        stored = await self._owner.kernel.get_module_config(self._CONFIG_KEY, {})
+        if not isinstance(stored, dict):
+            return
+        for name, code in stored.items():
+            if not isinstance(name, str) or not isinstance(code, str):
+                continue
+            try:
+                self._validate_name(name)
+                compiled = _compile_function(
+                    code, "__stored_function", with_arguments=True
+                )
+            except (SyntaxError, ValueError):
+                self._owner.kernel.logger.warning(
+                    "evaluator: ignoring invalid stored function %r", name
+                )
+                continue
+            self._code[name] = code
+            self._compiled[name] = compiled
+
+    def bind(self, scope: dict[str, Any]) -> None:
+        self._scope.set(scope)
+
+    def list(self) -> list[str]:
+        return list(self._code)
+
+    async def add(self, name: str, code: str):
+        self._validate_name(name)
+        if not isinstance(code, str):
+            raise TypeError("function code must be a string")
+        compiled = _compile_function(code, "__stored_function", with_arguments=True)
+        previous_code = self._code.get(name)
+        previous_compiled = self._compiled.get(name)
+        self._code[name] = code
+        self._compiled[name] = compiled
+        try:
+            if not await self._save():
+                raise RuntimeError("could not save evaluator function")
+        except Exception:
+            if previous_code is None:
+                self._code.pop(name, None)
+                self._compiled.pop(name, None)
+            else:
+                self._code[name] = previous_code
+                self._compiled[name] = previous_compiled
+            raise
+        return self(name)
+
+    async def delete(self, name: str) -> bool:
+        if name not in self._code:
+            return False
+        code = self._code.pop(name)
+        compiled = self._compiled.pop(name)
+        try:
+            if not await self._save():
+                raise RuntimeError("could not save evaluator functions")
+        except Exception:
+            self._code[name] = code
+            self._compiled[name] = compiled
+            raise
+        return True
+
+    def __getattr__(self, name: str):
+        # ``function.del(...)`` cannot be parsed by Python because ``del`` is a
+        # keyword, but getattr(function, "del")(...) remains usable.
+        if name == "del":
+            return self.delete
+        raise AttributeError(name)
+
+    def __call__(self, name: str):
+        if name not in self._compiled:
+            raise KeyError(f"unknown evaluator function: {name}")
+        compiled = self._compiled[name]
+
+        async def invoke(*args, **kwargs):
+            scope = dict(self._scope.get() or {})
+            scope.update({"args": args, "kwargs": kwargs, "function": self})
+            exec(compiled, scope)
+            return await scope["__stored_function"](*args, **kwargs)
+
+        return invoke
+
+    async def _save(self) -> bool:
+        return await self._owner.kernel.save_module_config(
+            self._CONFIG_KEY, dict(self._code)
+        )
+
+    @staticmethod
+    def _validate_name(name: str) -> None:
+        if (
+            not isinstance(name, str)
+            or not name.isidentifier()
+            or keyword.iskeyword(name)
+        ):
+            raise ValueError("function name must be a valid Python identifier")
 
 
 def _format_eval_value(value: Any) -> str:
@@ -143,6 +261,8 @@ class EvalModule(loader.ModuleBase):
         config_dict = await self.kernel.get_module_config(self.name, defaults)
         self.config.from_dict(config_dict)
         self.kernel.store_module_config_schema(self.name, self.config)
+        self._functions = _EvalFunctionStore(self)
+        await self._functions.load()
         clean = {k: v for k, v in self.config.to_dict().items() if v is not None}
         if clean:
             await self.kernel.save_module_config(self.name, clean)
@@ -207,7 +327,9 @@ class EvalModule(loader.ModuleBase):
             "pipe_input": pipe_input,
             "_": pipe_input,
             "_NO_RETURN": _NO_RETURN,
+            "function": self._functions,
         }
+        self._functions.bind(local_vars)
 
         _tb_raw: str | None = None
         import contextlib
@@ -496,7 +618,10 @@ class EvalModule(loader.ModuleBase):
             caption = tl_types.PageCaption(
                 tl_types.TextPlain(os.path.basename(path)), tl_types.TextPlain("")
             )
-            msg.blocks = list(msg.blocks) + [tl_types.PageBlockDocument(doc.id, caption)]
+            msg.blocks = [
+                *list(msg.blocks),
+                tl_types.PageBlockDocument(doc.id, caption),
+            ]
             return msg
         except Exception as err:
             self.kernel.logger.debug(f"eval: cannot embed the file ({err})")

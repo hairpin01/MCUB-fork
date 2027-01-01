@@ -232,6 +232,141 @@ class ModuleRegisterProxy:
         return f"<ModuleRegisterProxy module={self.module_name!r}>"
 
 
+class _ModuleObjectProxy:
+    """Read-only facade for a module exposed through ``ModuleBase.allmodules``."""
+
+    __slots__ = ("_module_name", "_target")
+
+    def __init__(self, target: Any, module_name: str) -> None:
+        object.__setattr__(self, "_target", target)
+        object.__setattr__(self, "_module_name", module_name)
+
+    def __getattribute__(self, name: str) -> Any:
+        module_name = object.__getattribute__(self, "_module_name")
+        if name == "__class__":
+            return object.__getattribute__(self, "_target").__class__
+        if name.startswith("_"):
+            _raise_insecure(name, module_name)
+        value = getattr(object.__getattribute__(self, "_target"), name)
+        if name == "kernel":
+            if isinstance(value, ModuleKernelProxy):
+                value = object.__getattribute__(value, "_kernel")
+            return ModuleKernelProxy(value, module_name)
+        return value
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        _raise_insecure(name, object.__getattribute__(self, "_module_name"))
+
+    def __delattr__(self, name: str) -> None:
+        _raise_insecure(name, object.__getattribute__(self, "_module_name"))
+
+    def __dir__(self) -> list[str]:
+        return sorted(
+            name
+            for name in dir(object.__getattribute__(self, "_target"))
+            if not name.startswith("_")
+        )
+
+    def __repr__(self) -> str:
+        module_name = object.__getattribute__(self, "_module_name")
+        return f"<ModuleObjectProxy module={module_name!r}>"
+
+
+class _AllModulesProxy:
+    """Read-only collection of proxied loaded module objects."""
+
+    def __init__(self, kernel: Any, owner_name: str) -> None:
+        self._kernel = kernel
+        self._owner_name = owner_name
+        self._proxies: dict[int, _ModuleObjectProxy] = {}
+
+    def _targets(self):
+        kernel = object.__getattribute__(self, "_kernel")
+        class_instances = getattr(kernel, "_class_module_instances", {}) or {}
+        seen: set[int] = set()
+
+        for name, instance in class_instances.items():
+            if instance is not None and id(instance) not in seen:
+                seen.add(id(instance))
+                yield str(name), instance
+
+        for collection_name in ("loaded_modules", "system_modules"):
+            collection = getattr(kernel, collection_name, {}) or {}
+            for name, module in collection.items():
+                target = getattr(module, "_class_instance", None) or module
+                if target is not None and id(target) not in seen:
+                    seen.add(id(target))
+                    yield str(name), target
+
+    def _find(self, name: str) -> tuple[str, Any] | None:
+        needle = str(name).lower()
+        targets = object.__getattribute__(self, "_targets")
+        for registered_name, target in targets():
+            names = {
+                registered_name.lower(),
+                str(getattr(target, "name", "")).lower(),
+                str(getattr(target, "__name__", "")).lower(),
+                type(target).__name__.lower(),
+            }
+            if needle in names:
+                return registered_name, target
+        return None
+
+    def lookup(self, name: str) -> _ModuleObjectProxy | None:
+        found = object.__getattribute__(self, "_find")(name)
+        if found is None:
+            return None
+        registered_name, target = found
+        proxies = object.__getattribute__(self, "_proxies")
+        proxy = proxies.get(id(target))
+        if proxy is None:
+            proxy = _ModuleObjectProxy(target, registered_name)
+            proxies[id(target)] = proxy
+        return proxy
+
+    def __getattribute__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return object.__getattribute__(self, name)
+
+    def __getattr__(self, name: str) -> _ModuleObjectProxy:
+        module = self.lookup(name)
+        if module is None:
+            raise AttributeError(f"module {name!r} is not loaded")
+        return module
+
+    def __getitem__(self, name: str) -> _ModuleObjectProxy:
+        module = self.lookup(name)
+        if module is None:
+            raise KeyError(name)
+        return module
+
+    def __iter__(self):
+        return iter(self.keys())
+
+    def __len__(self) -> int:
+        targets = object.__getattribute__(self, "_targets")
+        return sum(1 for _ in targets())
+
+    def keys(self) -> list[str]:
+        targets = object.__getattribute__(self, "_targets")
+        return [name for name, _ in targets()]
+
+    def values(self) -> list[_ModuleObjectProxy]:
+        return [self[name] for name in self.keys()]
+
+    def items(self) -> list[tuple[str, _ModuleObjectProxy]]:
+        return [(name, self[name]) for name in self.keys()]
+
+    @property
+    def modules(self) -> MappingProxyType:
+        return MappingProxyType({name: self[name] for name in self.keys()})
+
+    def __repr__(self) -> str:
+        owner_name = object.__getattribute__(self, "_owner_name")
+        return f"<AllModulesProxy owner={owner_name!r} count={len(self)}>"
+
+
 class ModuleKernelProxy:
     """Safe kernel facade for native user modules.
 
@@ -243,6 +378,7 @@ class ModuleKernelProxy:
     _LOCAL_NAMES = frozenset(
         {
             "module_name",
+            "allmodules",
             "ensure_security_group",
             "register",
             "is_protected",
@@ -279,10 +415,19 @@ class ModuleKernelProxy:
         object.__setattr__(self, "_bot_client_proxy", None)
         object.__setattr__(self, "_config_proxy", None)
         object.__setattr__(self, "_module_state", {})
+        object.__setattr__(self, "_allmodules_proxy", None)
 
     @property
     def module_name(self) -> str:
         return object.__getattribute__(self, "_module_name")
+
+    @property
+    def allmodules(self):
+        cached = object.__getattribute__(self, "_allmodules_proxy")
+        if cached is None:
+            cached = get_allmodules_proxy(self, self.module_name)
+            object.__setattr__(self, "_allmodules_proxy", cached)
+        return cached
 
     async def ensure_security_group(self, name: str) -> str:
         """Create or refresh a named group after registering this module's commands.
@@ -361,7 +506,7 @@ class ModuleKernelProxy:
                     str(name).lower() == needle
                     or str(getattr(instance, "name", "")).lower() == needle
                 ):
-                    return instance
+                    return _ModuleObjectProxy(instance, self.module_name)
 
         for collection_name in ("loaded_modules", "system_modules"):
             for name, module in getattr(kernel, collection_name, {}).items():
@@ -373,7 +518,7 @@ class ModuleKernelProxy:
                     str(getattr(module, "__name__", "")).lower(),
                 }
                 if needle in names:
-                    return target
+                    return _ModuleObjectProxy(target, self.module_name)
 
         compat_allmodules = getattr(kernel, "_hikka_compat_allmodules_proxy", None)
         if (
@@ -381,7 +526,9 @@ class ModuleKernelProxy:
             and compat_allmodules is not None
             and hasattr(compat_allmodules, "lookup")
         ):
-            return compat_allmodules.lookup(module_name)
+            module = compat_allmodules.lookup(module_name)
+            if module is not None:
+                return _ModuleObjectProxy(module, self.module_name)
 
         return None
 
@@ -551,6 +698,7 @@ class ModuleKernelProxy:
         names.update(
             {
                 "module_name",
+                "allmodules",
                 "register",
                 "client",
                 "bot_client",
@@ -942,6 +1090,13 @@ class DatabaseProxy:
 
     def __repr__(self) -> str:
         return f"<DatabaseProxy module={self.module_name!r}>"
+
+
+def get_allmodules_proxy(kernel: Any, owner_name: str) -> _AllModulesProxy:
+    """Build an all-modules view without exposing raw module objects."""
+    if isinstance(kernel, ModuleKernelProxy):
+        kernel = object.__getattribute__(kernel, "_kernel")
+    return _AllModulesProxy(kernel, owner_name)
 
 
 def get_module_kernel(kernel: Kernel, module_name: str, is_system: bool) -> Any:

@@ -287,6 +287,17 @@ updates:
   backup_not_found: '<tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>ENOENT: backup not found</b>'
 
 man:
+  module_list_title: Package list
+  modules_available: Packages available
+  built_in_modules: Built-in packages
+  additional_modules: Additional packages
+  commands: Commands
+  command_type_userbot: Userbot
+  command_type_inline: Inline
+  command_type_bot: Bot
+  command_type_guest: Guest
+  page: page
+  of: of
   module: Package
   description: Description
   version: Version

@@ -848,7 +848,6 @@ class ManModule(ModuleBase):
         bot_commands = self._get_module_bot_commands(name)
         if bot_commands:
             bot_emoji = self.config.get("man_emoji_bot") or CUSTOM_EMOJI["bot"]
-            bot_title = s.get("bot_commands", "Bot commands")
             bot_lines = []
             for cmd, desc in bot_commands:
                 line = f"{bot_emoji} <code>/{cmd}</code>"
@@ -881,7 +880,7 @@ class ManModule(ModuleBase):
                     line += f" | {s['aliases']}: {alias_text}"
                 guest_lines.append(line)
             msg += (
-                f"<details><summary>Guest command</summary>" + "<br>".join(guest_lines) + "\n</details>"
+                "<details><summary>Guest command</summary>" + "<br>".join(guest_lines) + "\n</details>"
             )
 
         inline_commands = self.kernel.get_module_inline_commands(name)
@@ -950,7 +949,7 @@ class ManModule(ModuleBase):
     async def _man_page_cb(self, cb_event: InlineMessage, page: int) -> None:
         try:
             hidden = await self._get_hidden_modules()
-            msg, buttons = self._get_paginated_data(
+            msg, buttons = await self._get_paginated_data(
                 page,
                 hidden_list=hidden,
                 page_cb=self._man_page_cb,
@@ -1017,9 +1016,6 @@ class ManModule(ModuleBase):
                             break
 
             if match is None:
-                error_emoji = (
-                    self.config.get("man_emoji_error") or CUSTOM_EMOJI["blocked"]
-                )
                 await cb_event.answer(
                     f"{self.strings.get('module_not_found')}",
                     alert=True,
@@ -1037,7 +1033,7 @@ class ManModule(ModuleBase):
                 e, message="cb_open_about_mod failed", event=cb_event
             )
 
-    def _get_paginated_data(
+    async def _get_paginated_data(
         self,
         page: int,
         hidden_list: list[str] | None = None,
@@ -1061,59 +1057,76 @@ class ManModule(ModuleBase):
         sys_modules = sorted(filter_modules(list(kernel.system_modules.keys())))
         usr_modules = sorted(filter_modules(list(kernel.loaded_modules.keys())))
 
-        def render_module_line(name: str) -> str:
-            module_obj = kernel.loaded_modules.get(name)
+        async def render_module_row(name: str, is_system: bool) -> str:
+            modules = kernel.system_modules if is_system else kernel.loaded_modules
+            module_obj = modules.get(name)
             class_instance = getattr(module_obj, "_class_instance", None)
-            if class_instance is not None:
-                display_name = getattr(type(class_instance), "name", name)
-            else:
-                display_name = name
-            if name in sys_modules:
-                emoji = cfg.get("man_emoji_system_list", "▫️")
-            else:
-                emoji = cfg.get("man_emoji_user_list", "▪️")
-            commands, aliases_info, _ = self._get_module_commands(name)
+            display_name = (
+                getattr(type(class_instance), "name", name)
+                if class_instance is not None
+                else name
+            )
+            display_name = str(display_name)
+            emoji = cfg.get(
+                "man_emoji_system_list" if is_system else "man_emoji_user_list",
+                "▫️" if is_system else "▪️",
+            )
             hidden_mark = (
                 f" {CUSTOM_EMOJI['eye_off']}"
-                if (show_hidden and name in hidden_list)
+                if show_hidden and name in hidden_list
                 else ""
             )
+            module_button = self.Button.rich.inline(
+                display_name,
+                self.cb_open_about_mod,
+                style="success",
+                data=name,
+                html_tag=True,
+            )
+
+            userbot_commands, _, _ = self._get_module_commands(name)
             inline_commands = kernel.get_module_inline_commands(name)
+            bot_commands = self._get_module_bot_commands(name)
+            guest_commands = self._get_module_guest_commands(name)
+            command_count = (
+                len(userbot_commands)
+                + len(inline_commands)
+                + len(bot_commands)
+                + len(guest_commands)
+            )
 
-            if commands:
-                cmd_display = []
-                for cmd in commands[:3]:
-                    display_cmd = f"<code>{kernel.custom_prefix}{cmd}</code>"
-                    if cmd in aliases_info:
-                        aliases = aliases_info[cmd]
-                        if isinstance(aliases, list):
-                            alias_text = ", ".join(
-                                f"<code>{kernel.custom_prefix}{a}</code>"
-                                for a in aliases[:2]
-                            )
-                            if len(aliases) > 2:
-                                alias_text += f" (+{len(aliases) - 2})"
-                            display_cmd += f" [{alias_text}]"
-                        elif isinstance(aliases, str):
-                            display_cmd += f" [{kernel.custom_prefix}{aliases}]"
-                    cmd_display.append(display_cmd)
+            metadata = await self._load_module_metadata(
+                name, "system" if is_system else "user"
+            )
+            description = kernel._loader.pick_localized_text(
+                metadata.get("description_i18n"),
+                self.get_lang(),
+                metadata.get("description") or s["no_description"],
+            )
+            description = re.sub(r"\s+", " ", str(description)).strip()
+            if len(description) > 30:
+                description = f"{description[:29].rstrip()}…"
 
-                cmd_text = ", ".join(cmd_display)
-                if len(commands) > 3:
-                    cmd_text += f" (+{len(commands) - 3})"
+            return (
+                "<tr><td valign='middle'>"
+                f"{emoji} {module_button}{hidden_mark} "
+                f"<tg-pill>{command_count}</tg-pill>: {escape(description)}"
+                "</td></tr>"
+            )
 
-                if inline_commands:
-                    cmd_text += f" {self._format_inline_cmds(inline_commands)}"
-
-                return f"<p>{emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {hidden_mark}: {cmd_text}</p>\n"
-            elif inline_commands:
-                inline_cmds = self._format_inline_cmds(inline_commands)
-                return f"<p>{emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {hidden_mark}: {inline_cmds}</p>\n"
-            else:
-                no_cmd_emoji = (
-                    cfg.get("man_emoji_no_command") or CUSTOM_EMOJI["snowflake"]
-                )
-                return f"<p>{no_cmd_emoji} {self.Button.rich.inline(display_name, self.cb_open_about_mod, style='success', data=display_name, html_tag=True)} {display_name} {hidden_mark}: <i>{s.get('no_commands', 'no commands')}</i></p>\n"
+        async def render_module_table(
+            title: str, names: list[str], *, is_system: bool
+        ) -> str:
+            if not names:
+                return ""
+            rows = []
+            for name in names:
+                rows.append(await render_module_row(name, is_system))
+            return (
+                f"<details><summary>{escape(title)}</summary>"
+                "<table bordered striped compact>"
+                f"{''.join(rows)}</table></details>"
+            )
 
         def get_modules_per_page() -> int:
             try:
@@ -1125,112 +1138,121 @@ class ManModule(ModuleBase):
             per_page = get_modules_per_page()
             return [items[i : i + per_page] for i in range(0, len(items), per_page)]
 
-        emoji_man = cfg.get("man_emoji", CUSTOM_EMOJI["crystal"])
         usr_chunks = chunk_by_modules(usr_modules)
         total_pages = max(1, len(usr_chunks))
         page = max(0, min(page, total_pages - 1))
+        header = (
+            '<h1><tg-emoji emoji-id="5352856614753840338">🧩</tg-emoji> '
+            f"{escape(str(s.get('module_list_title', 'Module list')))}</h1>"
+            f"<p><b>{escape(str(s.get('modules_available', 'Modules available')))}: </b>"
+            f"<tg-pill>{len(sys_modules) + len(usr_modules)}</tg-pill></p>"
+        )
+        if total_pages > 1:
+            header += (
+                f"<p>{escape(str(s.get('additional_modules', 'Additional modules')))} · "
+                f"{escape(str(s.get('page', 'page')))} "
+                f"<tg-pill>{page + 1}</tg-pill> "
+                f"{escape(str(s.get('of', 'of')))} "
+                f"<tg-pill>{total_pages}</tg-pill></p>"
+            )
 
         if page == 0:
-            msg = f"<p>{emoji_man}  {self.Button.rich.text(s['system_modules'], html_tag=True, style='danger')}: <code>{len(sys_modules)}</code> | <code>{len(usr_modules)}</code></p>"
-            if sys_modules:
-                # <blockquote expandable> поменять на <details><summary></...>/</...> (везде, blockquote без expandable не менять)
-                msg += "<details><summary>System</summary>"
-                for name in sys_modules:
-                    msg += render_module_line(name)
-                msg += "</details>"
+            msg = header
+            msg += await render_module_table(
+                s.get("built_in_modules", "Built-in modules"),
+                sys_modules,
+                is_system=True,
+            )
             if usr_chunks:
-                msg += "<details><summary>User</summary>"
-                for name in usr_chunks[0]:
-                    msg += render_module_line(name)
-
-                if len(usr_chunks) > 1:
-                    remaining = sum(len(c) for c in usr_chunks[1:])
-                    msg += f"<p><i>... <mark>+{remaining}</mark></i></p>"
-                msg += "</details>"
-
+                msg += await render_module_table(
+                    s.get("additional_modules", "Additional modules"),
+                    usr_chunks[0],
+                    is_system=False,
+                )
         else:
             current_chunk = usr_chunks[page] if page < len(usr_chunks) else []
-            msg = f"<p>{emoji_man} {self.Button.rich.text(s['user_modules_page'].format(page=page + 1, count=len(usr_modules), style='success'), html_tag=True)} </p>"
-            msg += "<details><summary>User</summary>"
-            for name in current_chunk:
-                msg += render_module_line(name)
-            msg += "</details>"
+            msg = header
+            msg += await render_module_table(
+                s.get("additional_modules", "Additional modules"),
+                current_chunk,
+                is_system=False,
+            )
 
         buttons = []
-        page_buttons = []
+        if total_pages > 1:
+            page_buttons = []
+            prev_page = max(0, page - 1)
+            next_page = min(total_pages - 1, page + 1)
+            if page_cb:
+                page_buttons.append(
+                    self.Button.inline("<", page_cb, args=[prev_page], ttl=ttl)
+                )
+            else:
+                page_buttons.append(Button.inline("<", data=f"man_page_{prev_page}"))
 
-        prev_page = max(0, page - 1)
-        next_page = min(total_pages - 1, page + 1)
-        if page_cb:
-            page_buttons.append(
-                self.Button.inline("<", page_cb, args=[prev_page], ttl=ttl)
-            )
-        else:
-            page_buttons.append(Button.inline("<", data=f"man_page_{prev_page}"))
-
-        max_page_buttons = 7
-        if total_pages <= max_page_buttons:
-            for i in range(total_pages):
-                text = "•" if i == page else str(i + 1)
-                if page_cb:
-                    page_buttons.append(
-                        self.Button.inline(text, page_cb, args=[i], ttl=ttl)
-                    )
-                else:
-                    page_buttons.append(Button.inline(text, data=f"man_page_{i}"))
-        else:
-            start_idx = max(0, page - 3)
-            end_idx = min(total_pages, start_idx + max_page_buttons)
-            if end_idx - start_idx < max_page_buttons:
-                start_idx = max(0, end_idx - max_page_buttons)
-
-            if start_idx > 0:
-                if page_cb:
-                    page_buttons.append(
-                        self.Button.inline("1", page_cb, args=[0], ttl=ttl)
-                    )
-                else:
-                    page_buttons.append(Button.inline("1", data="man_page_0"))
-                if start_idx > 1:
-                    page_buttons.append(Button.inline("...", data="noop"))
-
-            for i in range(start_idx, end_idx):
-                text = "•" if i == page else str(i + 1)
-                if page_cb:
-                    page_buttons.append(
-                        self.Button.inline(text, page_cb, args=[i], ttl=ttl)
-                    )
-                else:
-                    page_buttons.append(Button.inline(text, data=f"man_page_{i}"))
-
-            if end_idx < total_pages:
-                if end_idx < total_pages - 1:
-                    page_buttons.append(Button.inline("...", data="noop"))
-                if page_cb:
-                    page_buttons.append(
-                        self.Button.inline(
-                            str(total_pages),
-                            page_cb,
-                            args=[total_pages - 1],
-                            ttl=ttl,
-                            allow_user=None,
+            max_page_buttons = 7
+            if total_pages <= max_page_buttons:
+                for i in range(total_pages):
+                    text = "•" if i == page else str(i + 1)
+                    if page_cb:
+                        page_buttons.append(
+                            self.Button.inline(text, page_cb, args=[i], ttl=ttl)
                         )
-                    )
-                else:
-                    page_buttons.append(
-                        Button.inline(
-                            str(total_pages), data=f"man_page_{total_pages - 1}"
+                    else:
+                        page_buttons.append(Button.inline(text, data=f"man_page_{i}"))
+            else:
+                start_idx = max(0, page - 3)
+                end_idx = min(total_pages, start_idx + max_page_buttons)
+                if end_idx - start_idx < max_page_buttons:
+                    start_idx = max(0, end_idx - max_page_buttons)
+
+                if start_idx > 0:
+                    if page_cb:
+                        page_buttons.append(
+                            self.Button.inline("1", page_cb, args=[0], ttl=ttl)
                         )
-                    )
+                    else:
+                        page_buttons.append(Button.inline("1", data="man_page_0"))
+                    if start_idx > 1:
+                        page_buttons.append(Button.inline("...", data="noop"))
 
-        if page_cb:
-            page_buttons.append(
-                self.Button.inline(">", page_cb, args=[next_page], ttl=ttl)
-            )
-        else:
-            page_buttons.append(Button.inline(">", data=f"man_page_{next_page}"))
+                for i in range(start_idx, end_idx):
+                    text = "•" if i == page else str(i + 1)
+                    if page_cb:
+                        page_buttons.append(
+                            self.Button.inline(text, page_cb, args=[i], ttl=ttl)
+                        )
+                    else:
+                        page_buttons.append(Button.inline(text, data=f"man_page_{i}"))
 
-        buttons.append(page_buttons)
+                if end_idx < total_pages:
+                    if end_idx < total_pages - 1:
+                        page_buttons.append(Button.inline("...", data="noop"))
+                    if page_cb:
+                        page_buttons.append(
+                            self.Button.inline(
+                                str(total_pages),
+                                page_cb,
+                                args=[total_pages - 1],
+                                ttl=ttl,
+                                allow_user=None,
+                            )
+                        )
+                    else:
+                        page_buttons.append(
+                            Button.inline(
+                                str(total_pages), data=f"man_page_{total_pages - 1}"
+                            )
+                        )
+
+            if page_cb:
+                page_buttons.append(
+                    self.Button.inline(">", page_cb, args=[next_page], ttl=ttl)
+                )
+            else:
+                page_buttons.append(Button.inline(">", data=f"man_page_{next_page}"))
+
+            buttons.append(page_buttons)
 
         if close_cb:
             buttons.append([self.Button.inline("❌ " + s["close"], close_cb, ttl=ttl)])
@@ -1276,9 +1298,12 @@ class ManModule(ModuleBase):
 
             if not clean_args:
                 hidden = await self._get_hidden_modules()
-                msg, buttons = self._get_paginated_data(
-                    0, hidden_list=hidden, show_hidden=show_hidden,
-                    page_cb=self._man_page_cb, close_cb=self._man_close_cb,
+                msg, buttons = await self._get_paginated_data(
+                    0,
+                    hidden_list=hidden,
+                    show_hidden=show_hidden,
+                    page_cb=self._man_page_cb,
+                    close_cb=self._man_close_cb,
                 )
                 banner = None
             else:
@@ -1378,7 +1403,7 @@ class ManModule(ModuleBase):
             )
             paginate = len(visible) > per_page
 
-            msg, buttons = self._get_paginated_data(
+            msg, buttons = await self._get_paginated_data(
                 0,
                 hidden_list=hidden,
                 show_hidden=show_hidden,

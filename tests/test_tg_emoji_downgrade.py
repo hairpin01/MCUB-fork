@@ -106,7 +106,7 @@ def _guest_man_instance(text, premium):
     inst.client = _client(premium=premium)
     inst.config = {"man_modules_per_page": 10}
     inst._get_hidden_modules = AsyncMock(return_value=[])
-    inst._get_paginated_data = lambda page, **kw: (text, ["btn"])
+    inst._get_paginated_data = AsyncMock(return_value=(text, ["btn"]))
     inst._generate_detailed_page = AsyncMock(return_value=(text, None))
     return inst
 

@@ -160,7 +160,12 @@ def _make_man_instance(**kernel_overrides):
         _hikka_compat_libraries=[],
         config={"language": "ru"},
         custom_prefix=".",
-        _loader=SimpleNamespace(_module_type_cache={}),
+        _loader=SimpleNamespace(
+            _module_type_cache={},
+            pick_localized_text=lambda values, lang, fallback: (
+                values.get(lang) or values.get("en") or fallback
+            ),
+        ),
         get_module_inline_commands=lambda name: [],
     )
     for key, value in kernel_overrides.items():
@@ -191,6 +196,105 @@ def _make_man_instance(**kernel_overrides):
         }
     )
     return module_instance
+
+
+def _configure_man_list_instance(module_instance, monkeypatch):
+    module_instance.kernel.system_modules = {"system": object()}
+    module_instance.kernel.loaded_modules = {"demo": object()}
+    module_instance.kernel.custom_prefix = "."
+    module_instance.kernel.load_kernel = None
+    module_instance.kernel.config["inline_bot_username"] = "helper_bot"
+    module_instance.kernel.get_module_inline_commands = lambda name: (
+        [("search", "Search")] if name == "demo" else []
+    )
+    module_instance.config = {"man_modules_per_page": 10}
+    module_instance.strings.update(
+        {
+            "module_list_title": "Module catalogue",
+            "modules_available": "Available modules",
+            "built_in_modules": "Built-in",
+            "additional_modules": "Additional",
+            "commands": "Commands",
+            "command_type_userbot": "Userbot label",
+            "command_type_inline": "Inline label",
+            "command_type_bot": "Bot label",
+            "command_type_guest": "Guest label",
+            "page": "page",
+            "of": "of",
+            "close": "Close",
+        }
+    )
+    module_instance._get_module_commands = lambda name: (
+        (["run"], {}, {}) if name == "demo" else ([], {}, {})
+    )
+    module_instance._get_module_bot_commands = lambda name: (
+        [("status", "Status")] if name == "demo" else []
+    )
+    module_instance._get_module_guest_commands = lambda name: (
+        [("hello", "Hello", ["hi"])] if name == "demo" else []
+    )
+    module_instance._load_module_metadata = AsyncMock(
+        side_effect=lambda name, _kind: {
+            "description": "fallback description",
+            "description_i18n": {
+                "ru": (
+                    "Русское описание первой строки\n"
+                    "и второй строки длинной"
+                )
+                if name == "demo"
+                else "Описание системного модуля"
+            },
+        }
+    )
+
+    rich_button_calls = []
+
+    def rich_inline(text, handler, **kwargs):
+        rich_button_calls.append((text, kwargs))
+        return f"<tg-button>{text}</tg-button>"
+
+    button = SimpleNamespace(rich=SimpleNamespace(inline=rich_inline))
+    monkeypatch.setattr(man.ManModule, "Button", property(lambda self: button))
+    return rich_button_calls
+
+
+@pytest.mark.asyncio
+async def test_module_list_shows_command_count_and_localized_description(monkeypatch):
+    module_instance = _make_man_instance()
+    button_calls = _configure_man_list_instance(module_instance, monkeypatch)
+
+    text, buttons = await module_instance._get_paginated_data(0)
+
+    assert "<h1>" in text
+    assert "Module catalogue" in text
+    assert "Available modules" in text
+    assert "<summary>Built-in</summary>" in text
+    assert "<summary>Additional</summary>" in text
+    assert "<table bordered striped compact>" in text
+    assert "<tg-pill>0</tg-pill>: Описание системного модуля" in text
+    assert "<tg-pill>4</tg-pill>: Русское описание первой строк…" in text
+    assert "\\n" not in text
+    assert "fallback description" not in text
+    assert "<th" not in text
+    assert len(button_calls) == 2
+    assert all(call[1]["style"] == "success" for call in button_calls)
+    assert len(buttons) == 1
+
+
+@pytest.mark.asyncio
+async def test_module_list_shows_pagination_only_for_multiple_pages(monkeypatch):
+    module_instance = _make_man_instance()
+    _configure_man_list_instance(module_instance, monkeypatch)
+    module_instance.kernel.loaded_modules = {
+        "one": object(),
+        "two": object(),
+        "three": object(),
+    }
+    module_instance.config["man_modules_per_page"] = 2
+
+    _, buttons = await module_instance._get_paginated_data(0)
+
+    assert len(buttons) == 2
 
 
 def test_module_type_text_for_native_styles():
@@ -364,6 +468,7 @@ class _GuestEvent:
     def __init__(self, args=""):
         self.guest_args = args
         self.reply = AsyncMock()
+        self.rich_reply = AsyncMock()
 
 
 def _guest_man_instance(n_modules=2, per_page=10):
@@ -374,7 +479,7 @@ def _guest_man_instance(n_modules=2, per_page=10):
     )
     inst.config = {"man_modules_per_page": per_page}
     inst._get_hidden_modules = AsyncMock(return_value=[])
-    inst._get_paginated_data = lambda page, **kw: ("LIST", ["btn"])
+    inst._get_paginated_data = AsyncMock(return_value=("LIST", ["btn"]))
     inst._generate_detailed_page = AsyncMock(return_value=("DETAIL", None))
     inst._man_page_cb = object()
     inst._man_close_cb = object()
@@ -393,7 +498,7 @@ async def test_guest_man_list_single_page_has_no_buttons():
     inst = _guest_man_instance(n_modules=2, per_page=10)
     event = _GuestEvent("")
     await inst.guest_man(event)
-    event.reply.assert_awaited_once_with("LIST", parse_mode="html")
+    event.reply.assert_awaited_once_with("LIST")
 
 
 @pytest.mark.asyncio
@@ -401,7 +506,7 @@ async def test_guest_man_list_paginates_with_buttons():
     inst = _guest_man_instance(n_modules=5, per_page=2)
     event = _GuestEvent("")
     await inst.guest_man(event)
-    event.reply.assert_awaited_once_with("LIST", parse_mode="html", buttons=["btn"])
+    event.reply.assert_awaited_once_with("LIST", buttons=["btn"])
 
 
 @pytest.mark.asyncio
@@ -410,7 +515,7 @@ async def test_guest_man_detail_by_name():
     event = _GuestEvent("terminal -f")
     await inst.guest_man(event)
     inst._generate_detailed_page.assert_awaited_once_with("terminal", show_hidden=True)
-    event.reply.assert_awaited_once_with("DETAIL", parse_mode="html")
+    event.rich_reply.assert_awaited_once_with("DETAIL")
 
 
 @pytest.mark.asyncio

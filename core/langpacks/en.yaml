@@ -313,6 +313,17 @@ updates:
   backup_not_found: <tg-emoji emoji-id="5388785832956016892">❌</tg-emoji> <b>Backup
     not found</b>
 man:
+  module_list_title: Module list
+  modules_available: Modules available
+  built_in_modules: Built-in modules
+  additional_modules: Additional modules
+  commands: Commands
+  command_type_userbot: Userbot
+  command_type_inline: Inline
+  command_type_bot: Bot
+  command_type_guest: Guest
+  page: page
+  of: of
   module: Module
   description: Description
   version: Version

@@ -3109,6 +3109,11 @@ def register(kernel):
     async def config_callback_handler(cb_event):
         data = cb_event.data.decode()
 
+        if data == "cfg_ephemeral_close":
+            await cb_event.answer()
+            await cb_event.delete()
+            return
+
         if data == "cfg_close":
             try:
                 peer = cb_event.input_chat
@@ -3708,7 +3713,6 @@ def register(kernel):
                 module_name, key, page, parent_group_key = unpack_module_key_cache(
                     cached
                 )
-                msg_manager.save_event(key_id, cb_event)
                 module_config = await get_writable_module_config(module_name, key)
 
                 is_new_format = is_module_config_like(module_config) or (
@@ -3727,100 +3731,34 @@ def register(kernel):
                         return
                     value = module_config[key]
 
-                value_type = type(value).__name__
-                type_emoji = get_type_emoji(value_type)
+                if value is None or value == "" or value == [] or value == {}:
+                    await cb_event.answer("Key is empty", alert=True)
+                    return
 
-                # Show revealed value
                 if isinstance(value, (dict, list)):
-                    formatted_value = json.dumps(value, ensure_ascii=False, indent=2)
-                    display_value = f"<pre>{html.escape(formatted_value)}</pre>"
-                    display_value = wrap_long_display_value(
-                        display_value, formatted_value
-                    )
+                    value_text = json.dumps(value, ensure_ascii=False, indent=2)
                 elif value is None:
-                    display_value = "<code>null</code>"
-                elif isinstance(value, bool):
-                    display_value = (
-                        "✔️ <code>true</code>" if value else "✖️ <code>false</code>"
-                    )
-                elif isinstance(value, str):
-                    escaped_value = html.escape(value)
-                    display_value = f"<code>{escaped_value}</code>"
-                    display_value = wrap_long_display_value(display_value, value)
+                    value_text = "null"
                 else:
-                    raw_value = str(value)
-                    display_value = f"<code>{html.escape(raw_value)}</code>"
-                    display_value = wrap_long_display_value(display_value, raw_value)
+                    value_text = str(value)
 
-                text = t(
-                    "key_view",
-                    note=emoji_provider["📝"],
-                    key=key,
-                    type_emoji=type_emoji,
-                    value_type=value_type,
-                    display_value=display_value,
+                ephemeral_text = (
+                    f"<h1>Key <tg-pill style='success'>{html.escape(str(key))}</tg-pill> "
+                    f"of <tg-pill style='danger'>{html.escape(str(module_name))}</tg-pill> module</h1>\n"
+                    f"<pre><code>{html.escape(value_text)}</code></pre>"
                 )
-
-                buttons = []
-
-                # Bool toggle button
-                if value_type == "bool":
-                    toggle_text = t("toggle_false") if value else t("toggle_true")
-                    toggle_style = "danger" if value else "success"
-                    bool_id = generate_key_id(f"{module_name}__{key}", page, "bool")
-                    kernel.cache.set(
-                        f"module_bool_{bool_id}",
-                        module_key_cache_value(
-                            module_name, key, page, parent_group_key
-                        ),
-                        ttl=86400,
-                    )
-                    buttons.append(
+                await cb_event.answer("Show in ephemeral")
+                await cb_event.rich_answer_ephemeral(
+                    ephemeral_text,
+                    buttons=[
+                        [Button.copy("Copy", copy_text=value_text)],
                         [
                             Button.inline(
-                                toggle_text,
-                                data=f"cfg_modules_bool_{bool_id}".encode(),
-                                style=toggle_style,
+                                "Close", data=b"cfg_ephemeral_close", style="danger"
                             )
-                        ]
-                    )
-                elif value_type != "dict":
-                    # Edit button
-                    buttons.append(
-                        [
-                            Button.switch_inline(
-                                text=t("btn_edit"),
-                                query=f"fcfg module {module_name} set {key_id} ",
-                                same_peer=True,
-                                style="primary",
-                            )
-                        ]
-                    )
-
-                # List/Dict operation buttons
-                if value_type in ("list", "dict"):
-                    _append_module_list_dict_buttons(
-                        buttons, module_name, key_id, value_type
-                    )
-
-                # Navigation buttons
-                buttons.append(
-                    [
-                        Button.inline(
-                            t("btn_back_simple"),
-                            data=_make_back_data(module_name, page, parent_group_key),
-                        ),
-                        Button.inline(
-                            "🔄", data=f"cfg_module_reveal_{key_id}".encode()
-                        ),
-                    ]
+                        ],
+                    ],
                 )
-                buttons.append(
-                    [Button.inline("❌ Close", data=b"cfg_close", style="danger")]
-                )
-
-                await cb_event.edit(text, buttons=buttons, parse_mode="html")
-                await cb_event.answer("👁️ Знaчeниe pacкpытo", alert=False)
 
             except Exception as e:
                 await cb_event.answer(str(e)[:50], alert=True)
@@ -4533,6 +4471,7 @@ def register(kernel):
     kernel.register_callback_handler("cfg_delete_", config_callback_handler)
     kernel.register_callback_handler("cfg_reveal_", config_callback_handler)
     kernel.register_callback_handler("cfg_module_reveal_", config_callback_handler)
+    kernel.register_callback_handler("cfg_ephemeral_close", config_callback_handler)
     kernel.register_callback_handler("cfg_module_choice_", config_callback_handler)
     kernel.register_callback_handler("cfg_module_reset_", config_callback_handler)
     kernel.register_callback_handler("cfg_close", config_callback_handler)

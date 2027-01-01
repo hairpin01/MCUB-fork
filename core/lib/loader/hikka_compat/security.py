@@ -326,7 +326,9 @@ class SecurityChecker:
             elif is_admin or rights:
                 flags |= GROUP_ADMIN | GROUP_MEMBER
                 for name, flag in _ADMIN_RIGHTS.items():
-                    if getattr(rights, name, False) or getattr(participant, name, False):
+                    if getattr(rights, name, False) or getattr(
+                        participant, name, False
+                    ):
                         flags |= flag
             else:
                 flags |= GROUP_MEMBER

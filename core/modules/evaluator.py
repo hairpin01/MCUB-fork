@@ -75,7 +75,8 @@ def _is_guest(event: Any) -> bool:
 
 
 def _clean_code(raw: str) -> str:
-    text = html.unescape(raw).replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
+    text = html.unescape(raw).replace("\u00a0", " ").replace(
+        "\r\n", "\n").replace("\r", "\n")
     return textwrap.dedent(text.strip("\n")).rstrip()
 
 
@@ -94,7 +95,7 @@ def _clip_tail(raw: str, cap: int) -> str:
     tail = raw[-cap:]
     nl = tail.find("\n")
     if 0 <= nl < cap // 4:
-        tail = tail[nl + 1 :]
+        tail = tail[nl + 1:]
     return "…\n" + tail
 
 
@@ -111,7 +112,8 @@ def _compile_function(code: str, name: str, *, with_arguments: bool = False):
     tree = ast.parse(code or "pass", mode="exec")
     body = list(tree.body)
     if body and isinstance(body[-1], ast.Expr):
-        body[-1] = ast.copy_location(ast.Return(value=body[-1].value), body[-1])
+        body[-1] = ast.copy_location(
+            ast.Return(value=body[-1].value), body[-1])
     body.append(ast.Return(value=ast.Name(id="_NO_RETURN", ctx=ast.Load())))
 
     fn = ast.AsyncFunctionDef(
@@ -182,7 +184,8 @@ class _EvalFunctionStore:
         self._validate_name(name)
         if not isinstance(code, str):
             raise TypeError("function code must be a string")
-        compiled = _compile_function(code, "__stored_function", with_arguments=True)
+        compiled = _compile_function(
+            code, "__stored_function", with_arguments=True)
         previous_code = self._code.get(name)
         previous_compiled = self._compiled.get(name)
         self._code[name] = code
@@ -324,55 +327,8 @@ class EvalModule(loader.ModuleBase):
         self._premium: bool | None = None
         self._direct_off = False
         self._direct_badges = True
-
-        defaults = {
-            "rich_mode": False,
-            "rich_direct": False,
-            "rich_big_output": False,
-            "error_pills": False,
-            "copy_buttons": False,
-            "output_file": False,
-            "timeout": 30,
-            "max_lines": 0,
-        }
-        self.kernel.store_module_config_schema(self.name, self.config)
-        config_dict = await self.kernel.get_module_config(self.name, defaults)
-        self.config.from_dict(config_dict)
         self._functions = _EvalFunctionStore(self)
         await self._functions.load()
-        clean = {k: v for k, v in self.config.to_dict().items() if v is not None}
-        if clean:
-            await self.kernel.save_module_config(self.name, clean)
-
-        self._register_guest_command(
-            "py",
-            self._guest_cmd_py,
-            doc_ru="<кoд> выпoлнить Python кoд",
-            doc_en="<code> execute Python code",
-            doc_uk="<код> виконати Python код",
-        )
-
-    def _register_guest_command(self, cmd: str, handler, **kwargs: Any) -> None:
-        reg = self.kernel.register
-        if not hasattr(reg, "guest_command"):
-            return
-        # on_load runs after sync module registration clears current_loading_module.
-        prev_mod = getattr(self.kernel, "current_loading_module", None)
-        prev_type = getattr(self.kernel, "current_loading_module_type", None)
-        if prev_mod is None:
-            mod_type = (
-                "system"
-                if self.name in getattr(self.kernel, "system_modules", {})
-                else "user"
-            )
-            self.kernel.current_loading_module = self.name
-            self.kernel.current_loading_module_type = mod_type
-        try:
-            reg.guest_command(cmd, **kwargs)(handler)
-        finally:
-            if prev_mod is None:
-                self.kernel.current_loading_module = prev_mod
-                self.kernel.current_loading_module_type = prev_type
 
     def _cfg(self, key: str, default: Any = False) -> Any:
         live = getattr(self.kernel, "_live_module_configs", {}).get(self.name)
@@ -386,18 +342,17 @@ class EvalModule(loader.ModuleBase):
     def _caps(self) -> tuple[int, ...]:
         return _RICH_CAPS if self._cfg("rich_big_output") else (_PLAIN_CAP,)
 
-    async def _guest_cmd_py(self, event: Event) -> None:
-        command_text = event.raw_text
-        try:
-            message = await event.reply("🤔")
-        except Exception as err:
-            self.kernel.logger.error(f"eval: guest reply failed: {err}")
-            await self.kernel.handle_error(err, message="eval guest reply failed")
-            return
-        if message is None or not hasattr(message, "edit"):
-            return
-
-        # Assign raw_text (not .text) so markdown parsing does not mangle code.
+    @loader.guest_command(
+        "py",
+        doc_ru="<кoд> выпoлнить Python кoд",
+        doc_en="<code> execute Python code",
+        doc_uk="<код> виконати Python код",
+    )
+    async def guest_cmd_py(self, event: Event) -> None:
+        command_text = event.guest_args
+        message = await event.reply(
+            "🤔"
+        )
         message.raw_text = command_text
         message.guest_mode = True
         try:
@@ -405,10 +360,9 @@ class EvalModule(loader.ModuleBase):
         except Exception as err:
             self.kernel.logger.error(f"eval: guest run failed: {err}")
             await self.kernel.handle_error(err, message="eval guest run failed")
-            with contextlib.suppress(Exception):
-                await message.edit(
-                    f"⚠️ <code>{html.escape(str(err))}</code>", parse_mode="html"
-                )
+            await message.edit(
+                f"⚠️ <code>{html.escape(str(err))}</code>", parse_mode="html"
+            )
 
     @loader.command(
         "py",
@@ -474,12 +428,14 @@ class EvalModule(loader.ModuleBase):
         max_lines = int(self._cfg("max_lines", 0) or 0)
 
         if tb_raw:
-            tb_clean = tb_raw.replace("Traceback (most recent call last):\n", "", 1)
+            tb_clean = tb_raw.replace(
+                "Traceback (most recent call last):\n", "", 1)
             tb_lines = [line for line in tb_clean.split("\n") if line]
             if len(tb_lines) > 1:
                 stack_part = "\n".join(tb_lines[:-1])
                 error_part = tb_lines[-1]
-                result_text = ErrorFormatter.format_full_traceback(stack_part) + "\n"
+                result_text = ErrorFormatter.format_full_traceback(
+                    stack_part) + "\n"
             else:
                 error_part = tb_lines[0] if tb_lines else "Unknown error"
                 result_text = ""
@@ -489,17 +445,21 @@ class EvalModule(loader.ModuleBase):
             result_header = s["result_header_error"]
         else:
             result_parts = []
-            stdout_text = _truncate_lines(_normalize_output(stdout_text), max_lines)
+            stdout_text = _truncate_lines(
+                _normalize_output(stdout_text), max_lines)
             if stdout_text:
                 result_parts.append(
                     f'{CUSTOM_EMOJI["🧬"]} <b>{s["result_header_stdout"]}</b>\n'
-                    f"<blockquote expandable><pre><code>{html.escape(stdout_text)}</code></pre></blockquote>"
+                    f"<blockquote expandable><code>{
+                        html.escape(stdout_text)}</code></blockquote>"
                 )
             if return_val is not _NO_RETURN and return_val is not None:
-                ret_text = _truncate_lines(_format_eval_value(return_val), max_lines)
+                ret_text = _truncate_lines(
+                    _format_eval_value(return_val), max_lines)
                 result_parts.append(
                     f'{CUSTOM_EMOJI["🧬"]} <b>{s["result_header_return"]}</b>\n'
-                    f"<blockquote expandable><pre><code>{html.escape(ret_text)}</code></pre></blockquote>"
+                    f"<blockquote expandable><code>{
+                        html.escape(ret_text)}</code></blockquote>"
                 )
             result_text = "\n".join(result_parts)
             result_header = ""
@@ -519,7 +479,8 @@ class EvalModule(loader.ModuleBase):
         ):
             return
 
-        code_display = html.escape(code[:1000]) + ("..." if len(code) > 1000 else "")
+        code_display = html.escape(
+            code[:1000]) + ("..." if len(code) > 1000 else "")
         if len(result_text) > 4600:
             await self._deliver_plain_file(
                 event,
@@ -541,7 +502,8 @@ class EvalModule(loader.ModuleBase):
 
         parts = [
             f'{LANG_EMOJI["py"]} <b>{s["code"]}</b>',
-            f'<blockquote expandable><pre><code class="language-python">{code_display}</code></pre></blockquote>',
+            f'<blockquote expandable><code class="language-python">{
+                code_display}</code></blockquote>',
         ]
         if result_output:
             parts.append(result_output)
@@ -572,7 +534,8 @@ class EvalModule(loader.ModuleBase):
         s = self.strings
         response = await self._emo(
             f'{lang_emoji} <b>{s["code"]}</b>\n'
-            f"<blockquote expandable><pre><code>{code_display}</code></pre></blockquote>\n"
+            f"<blockquote expandable><pre><code>{
+                code_display}</code></pre></blockquote>\n"
             f'{CUSTOM_EMOJI["🧬"]} <b>{s["result_file"]}</b>\n'
             f'<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> '
             f'<code>{elapsed}{s["ms"]}</code></blockquote>'
@@ -582,11 +545,13 @@ class EvalModule(loader.ModuleBase):
             snippet = html.escape(file_content[-3000:])
             await self._edit_plain(
                 event,
-                f"{response}\n<blockquote expandable><code>{snippet}</code></blockquote>",
+                f"{response}\n<blockquote expandable><code>{
+                    snippet}</code></blockquote>",
             )
             return
 
-        result_file = io.BytesIO(file_content.encode("utf-8", errors="replace"))
+        result_file = io.BytesIO(
+            file_content.encode("utf-8", errors="replace"))
         result_file.name = filename
         try:
             await self.edit(
@@ -695,7 +660,8 @@ class EvalModule(loader.ModuleBase):
 
                 st = bd(good, "success") if ok else bd(bad, "danger")
                 parts = [
-                    f"<blockquote>{icon} {bd(lang, 'primary')} {st}</blockquote>",
+                    f"<blockquote>{icon} {bd(lang, 'primary')} {
+                        st}</blockquote>",
                     block("code", shown_code, cap, bd, lang.lower()),
                 ]
                 parts.extend(block(t, raw, cap, bd) for t, raw in sections)
@@ -706,7 +672,8 @@ class EvalModule(loader.ModuleBase):
                     def copy_pill(label: str, value: str) -> str:
                         safe = html.escape(value[:_COPY_LIMIT], quote=True)
                         return (
-                            f'<tg-button type="copy_text" style="link" text="{safe}">'
+                            f'<tg-button type="copy_text" style="link" text="{
+                                safe}">'
                             f"{label}</tg-button>"
                         )
 
@@ -772,9 +739,11 @@ class EvalModule(loader.ModuleBase):
                 "out", path, "document"
             )
             doc = uploaded.document
-            msg = richparser.html_to_input_rich_message(html_text, documents=[doc])
+            msg = richparser.html_to_input_rich_message(
+                html_text, documents=[doc])
             caption = tl_types.PageCaption(
-                tl_types.TextPlain(os.path.basename(path)), tl_types.TextPlain("")
+                tl_types.TextPlain(os.path.basename(
+                    path)), tl_types.TextPlain("")
             )
             msg.blocks = [
                 *list(msg.blocks),
@@ -940,7 +909,8 @@ class EvalModule(loader.ModuleBase):
                     compile_proc.kill()
                     await compile_proc.wait()
                     return "", f"⏱ rustc timeout ({timeout}s)", round((time.time() - start) * 1000, 2)
-                cerr_text = _normalize_output(cerr.decode("utf-8", errors="replace"))
+                cerr_text = _normalize_output(
+                    cerr.decode("utf-8", errors="replace"))
                 if compile_proc.returncode != 0:
                     return "", cerr_text or "Rust compilation failed", round((time.time() - start) * 1000, 2)
                 if not os.path.isfile(exe):
@@ -1010,7 +980,8 @@ class EvalModule(loader.ModuleBase):
             return
 
         if error:
-            result_text = f'{CUSTOM_EMOJI["❌"]} <code>{html.escape(error)}</code>'
+            result_text = f'{CUSTOM_EMOJI["❌"]} <code>{
+                html.escape(error)}</code>'
             result_header = s["result_header_error"]
         elif output:
             result_text = (
@@ -1023,7 +994,8 @@ class EvalModule(loader.ModuleBase):
             result_text = ""
             result_header = s["result_header_empty"]
 
-        code_display = html.escape(code[:1000]) + ("..." if len(code) > 1000 else "")
+        code_display = html.escape(
+            code[:1000]) + ("..." if len(code) > 1000 else "")
         if len(result_text) > 4000:
             await self._deliver_plain_file(
                 event,
@@ -1042,7 +1014,8 @@ class EvalModule(loader.ModuleBase):
         )
         response = (
             f'{lang_emoji} <b>{s["code"]}</b>\n'
-            f"<blockquote expandable><pre><code>{code_display}</code></pre></blockquote>\n"
+            f"<blockquote expandable><pre><code>{
+                code_display}</code></pre></blockquote>\n"
             f'{CUSTOM_EMOJI["🧬"]} <b>{result_header}</b>\n'
             f"{result_block}\n"
             f'<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> '

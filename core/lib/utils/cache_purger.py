@@ -6,8 +6,7 @@
 Three levels of aggression:
 
     Level 1 - Safe caches
-        Clears TTL, inline sessions, callback maps, docs, metadata.
-        All auto-rebuild on next use.  Zero side-effects.
+        Clears rebuildable caches and expires stale inline sessions.
 
     Level 2 - Extended + stale registries
         Adds stale sys.modules entries, pipe vars, orphan aliases,
@@ -59,34 +58,25 @@ def purge_caches(kernel: Kernel, level: int = 1) -> dict[str, Any]:
     # Level 1: Safe caches
     # TTLCache
     ttl = getattr(kernel, "cache", None)
-    if ttl and hasattr(ttl, "clear"):
-        ttl.clear()
+    if ttl and hasattr(ttl, "clear_except"):
+        ttl.clear_except(("form_", "inline_temp_"))
         cleared.append("ttl_cache")
 
-    # Inline sessions
-    im = getattr(kernel, "inline_message_manager", None)
-    if im and hasattr(im, "_sessions"):
-        im._sessions.clear()
-        cleared.append("inline_sessions")
+    # A displayed keyboard cannot recreate its callback registrations.
+    # Preserve live forms, removing only expired entries.
+    im = getattr(kernel, "_inline", None)
+    if callable(getattr(im, "_purge_expired_sessions", None)):
+        im._purge_expired_sessions(force=True)
+    from core_inline.api import cleanup_inline_callback_map
 
-    # Callback map
-    _dict_clear(kernel, "inline_callback_map")
-    cleared.append("inline_callback_map")
+    cleanup_inline_callback_map(kernel)
+    state = getattr(kernel, "_hikka_compat_inline_state", None)
+    if isinstance(state, dict):
+        from core.lib.loader.hikka_compat.runtime import InlineProxy
 
-    # Hikka-compat inline state (units + custom_map)
-    hikka_state = getattr(kernel, "_hikka_compat_inline_state", None)
-    if isinstance(hikka_state, dict):
-        for _sub in ("units", "custom_map"):
-            sub = hikka_state.get(_sub)
-            if isinstance(sub, dict):
-                sub.clear()
-        cleared.append("hikka_compat_inline_state")
-
-    # Hikka-compat inline units direct references (aliases)
-    _dict_clear(kernel, "_hikka_compat_inline_units")
-    cleared.append("hikka_compat_inline_units")
-    _dict_clear(kernel, "_hikka_compat_inline_custom_map")
-    cleared.append("hikka_compat_inline_custom_map")
+        proxy = InlineProxy(kernel)
+        proxy._cleanup_expired_units()
+        proxy._cleanup_custom_map()
 
     # Kernel runtime dicts
     for attr in (
@@ -110,18 +100,12 @@ def purge_caches(kernel: Kernel, level: int = 1) -> dict[str, Any]:
         _dict_clear(db, "_get_cache")
         cleared.append("db_get_cache")
 
-    # Inline temp registries (ModuleBase class-level - shared across instances)
-    for mod_instance in getattr(kernel, "_class_module_instances", {}).values():
-        for reg_attr in ("_inline_temp_registry",):
-            _dict_clear(mod_instance, reg_attr)
-            cleared.append(f"inline_temp:{getattr(mod_instance, 'name', '?')}")
-
     # Level 2: Extended
     if level >= 2:
         # Callback permissions
         perms = getattr(kernel, "callback_permissions", None)
-        if perms and hasattr(perms, "clear"):
-            perms.clear()
+        if perms and hasattr(perms, "cleanup"):
+            perms.cleanup()
             cleared.append("callback_permissions")
 
         # Live configs of unloaded modules - only keep configs for still-loaded

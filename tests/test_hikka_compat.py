@@ -1907,12 +1907,12 @@ class TestInlineProxyFormGalleryList:
         button = prepared[0][0]
         assert button == {
             "text": "Ask",
-            "switch_inline_query_current_chat": "input-token Type",
+            "switch_inline_query_current_chat": "input-token ",
         }
         assert captured["kwargs"]["ttl"] == 60
 
         telethon_buttons = proxy._to_telethon_buttons(prepared)
-        assert telethon_buttons[0][0].type.query == "input-token Type"
+        assert telethon_buttons[0][0].type.query == "input-token "
         assert telethon_buttons[0][0].type.same_peer is True
 
         event = types.SimpleNamespace(msg_id=None, user_id=12345)

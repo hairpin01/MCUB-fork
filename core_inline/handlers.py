@@ -572,13 +572,6 @@ class InlineHandlers:
             )
 
             if isinstance(event, UpdateBotInlineSend):
-                self.kernel.logger.debug(
-                    "[InlineHandlers] UpdateBotInlineSend received: "
-                    "id=%r user_id=%s query=%r " + f"all={event}",
-                    getattr(event, "id", "?"),
-                    getattr(event, "user_id", "?"),
-                    getattr(event, "query", "?"),
-                )
                 msg_id = event.msg_id
                 inline_msg_id_str = (
                     _serialize_inline_message_id(msg_id)
@@ -593,6 +586,16 @@ class InlineHandlers:
                     if hasattr(self.kernel, "cache")
                     else None
                 )
+
+                if temp_data:
+                    # Use the actual submitted value, not the last preview. Telegram
+                    # can deliver multiple previews out of order for one token.
+                    expires = temp_data.get("expires_at")
+                    if expires and expires <= time.time():
+                        return
+                    query_user = temp_data.get("query_user")
+                    if query_user is not None and query_user != event.user_id:
+                        return
 
                 if inline_msg_id_str:
                     self.kernel.logger.debug(
@@ -619,7 +622,7 @@ class InlineHandlers:
                         self.kernel.cache.set(
                             cache_key,
                             temp_data,
-                            ttl=temp_data.get("_ttl", 3600),
+                            ttl=max(1, int(expires - time.time())) if expires else 3600,
                         )
                     form_data = self.kernel.cache.get(event.id)
                     if form_data:
@@ -660,14 +663,11 @@ class InlineHandlers:
                     data = temp_data.get("data")
                     query_args = temp_data.get("query_args", "")
 
-                    self.kernel.logger.debug(
-                        "[InlineHandlers] temp_data: handler=%s "
-                        "has_handler=%s query_args=%r data=%r",
-                        handler,
-                        handler is not None,
-                        query_args,
-                        data,
-                    )
+                    submitted = getattr(event, "query", None)
+                    if isinstance(submitted, str):
+                        token, _, value = submitted.partition(" ")
+                        if token.lower() == temp_uuid:
+                            query_args = value
 
                     if handler:
                         # inline_temp handlers may take (event,),
@@ -1331,13 +1331,15 @@ class InlineHandlers:
             "handler": entry.get("handler"),
             "data": entry.get("data"),
             "query_args": query_args,
+            "query_user": entry.get("user_id"),
+            "expires_at": entry.get("expires_at"),
             "module_name": entry.get("module_name"),
             "allow_user": entry.get("allow_user"),
             "allow_ttl": entry.get("allow_ttl", 100),
         }
-        self.kernel.cache.set(
-            f"inline_temp_{temp_uuid}", temp_data, ttl=entry.get("expires_at", 300)
-        )
+        expires = entry.get("expires_at")
+        ttl = max(1, int(expires - time.time())) if expires else 3600
+        self.kernel.cache.set(f"inline_temp_{temp_uuid}", temp_data, ttl=ttl)
 
     def _cleanup_inline_temp(self, force: bool = False) -> int:
         """Clean up expired temporary inline handlers."""
@@ -1354,7 +1356,10 @@ class InlineHandlers:
             expires_at = entry.get("expires_at")
             if force or (expires_at and expires_at < now):
                 del self.kernel._inline_temp_map[temp_uuid]
-                self.kernel.cache.pop(f"inline_temp_{temp_uuid}", None)
+                self.kernel.cache.delete(f"inline_temp_{temp_uuid}")
+                ids = getattr(self.kernel, "_inline_temp_uuids", None)
+                if ids and temp_uuid in ids:
+                    ids.remove(temp_uuid)
                 removed += 1
 
         if removed:
@@ -1416,7 +1421,12 @@ class InlineHandlers:
         parts = query.split(maxsplit=1)
         handlers = getattr(self.kernel, "guest_handler", None)
         dispatcher = getattr(self.kernel, "dispatcher", None)
-        if not parts or not isinstance(handlers, dict) or not handlers or dispatcher is None:
+        if (
+            not parts
+            or not isinstance(handlers, dict)
+            or not handlers
+            or dispatcher is None
+        ):
             return None
 
         cmd = dispatcher.resolve_guest_command(parts[0])
@@ -1468,7 +1478,9 @@ class InlineHandlers:
             except (ValueError, binascii.Error):
                 return None
             if len(raw) == struct.calcsize("<iqiq"):
-                inline_id = types.InputBotInlineMessageID64(*struct.unpack("<iqiq", raw))
+                inline_id = types.InputBotInlineMessageID64(
+                    *struct.unpack("<iqiq", raw)
+                )
             elif len(raw) == struct.calcsize("<iqq"):
                 inline_id = types.InputBotInlineMessageID(*struct.unpack("<iqq", raw))
             else:
@@ -1567,7 +1579,9 @@ class InlineHandlers:
                 # A named command grant does not imply access to the inline menu.
                 parts = query.split(maxsplit=1)
                 cmd = parts[0].lower() if parts else ""
-                if cmd in self.kernel.inline_handlers and cmd not in (getattr(self.kernel, "_inline_temp_map", None) or {}):
+                if cmd in self.kernel.inline_handlers and cmd not in (
+                    getattr(self.kernel, "_inline_temp_map", None) or {}
+                ):
                     handled = await self._dispatch_inline_handler(cmd, query, event)
                     if not handled:
                         await self._answer_guest_inline(event, query, has_inline=True)
@@ -1702,13 +1716,12 @@ class InlineHandlers:
             query_args = ""
             if query.strip() and " " in query:
                 query_args = query.split(" ", 1)[1]
-            self.kernel.logger.debug(
-                f"[InlineHandlers] query_cmd={query_cmd}, query={query}"
-            )
-
             temp_map = getattr(self.kernel, "_inline_temp_map", None)
             if temp_map and query_cmd in temp_map:
                 entry = temp_map[query_cmd]
+                if entry.get("expires_at") and entry["expires_at"] <= time.time():
+                    await event.answer([], cache_time=0, private=True)
+                    return
                 if not self._should_deliver(
                     event,
                     entry.get("module_name"),
@@ -1751,8 +1764,7 @@ class InlineHandlers:
 
                         builder = event.builder.article(
                             id=query_cmd,
-                            title="💣 Do not delete ID!",
-                            description="✏️ Write the meaning...",
+                            title=self.lang["execute"],
                             text=(
                                 f"🎲 <strong><a href='tg://btn/{html.escape(query_cmd, quote=True)}'>"
                                 "I send a request to the module...​</a></strong>"
@@ -1762,20 +1774,9 @@ class InlineHandlers:
                             thumb=thumb_paper,
                         )
 
-                    self.kernel.logger.debug(
-                        "[InlineHandlers] inline_temp found: "
-                        "query_cmd=%s query_args=%r "
-                        "handler=%s data=%r allow_user=%r",
-                        query_cmd,
-                        query_args,
-                        entry.get("handler"),
-                        entry.get("data"),
-                        entry.get("allow_user"),
-                    )
-
                     entry["user_id"] = event.sender_id
                     await self._save_inline_temp_data(query_cmd, query_args, entry)
-                    await event.answer([builder])
+                    await event.answer([builder], cache_time=0, private=True)
                     return
                 except Exception as e:
                     self.kernel.logger.error(f"inline_temp article error: {e}")
@@ -1987,8 +1988,9 @@ class InlineHandlers:
                 callback_permissions = getattr(
                     self.kernel, "callback_permissions", None
                 )
-                if callback_permissions is not None and callback_permissions.is_allowed(
-                    event.sender_id, data_str
+                if (
+                    callback_permissions is not None
+                    and callback_permissions.is_allowed(event.sender_id, data_str)
                 ):
                     callback_user_allowed = True
                 is_allowed = await self.kernel.is_allow(
@@ -2006,7 +2008,9 @@ class InlineHandlers:
                 if not is_allowed:
                     is_allowed = await self.check_admin(event)
                 if not is_allowed and callback_permissions is not None:
-                    is_allowed = callback_permissions.is_allowed(event.sender_id, data_str)
+                    is_allowed = callback_permissions.is_allowed(
+                        event.sender_id, data_str
+                    )
             if not is_allowed:
                 return await event.answer(self.lang["no_access"], alert=False)
             # 1. Built-in service callbacks
@@ -2209,7 +2213,9 @@ class InlineHandlers:
             self.kernel.logger.debug("[InlineHandlers] cmd not in inline_handlers")
             return False
 
-        guest_article = await self._guest_inline_article(event, raw_query, has_inline=True)
+        guest_article = await self._guest_inline_article(
+            event, raw_query, has_inline=True
+        )
 
         if not await self._inline_manager.is_allowed(
             event.sender_id,
@@ -2250,7 +2256,8 @@ class InlineHandlers:
                         no_access_text,
                         buttons=denial_buttons,
                     )
-                ] + ([guest_article] if guest_article is not None else []),
+                ]
+                + ([guest_article] if guest_article is not None else []),
                 cache_time=0,
                 is_personal=guest_article is not None,
             )
@@ -2287,7 +2294,8 @@ class InlineHandlers:
                         no_access_text,
                         buttons=denial_buttons,
                     )
-                ] + ([guest_article] if guest_article is not None else []),
+                ]
+                + ([guest_article] if guest_article is not None else []),
                 cache_time=0,
                 is_personal=guest_article is not None,
             )

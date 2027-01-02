@@ -27,6 +27,12 @@ from typing import Any
 import aiohttp
 
 from core.lib.base.database import DatabaseManager
+from core.lib.types.inline_message import (
+    _normalize_inline_message_id,
+    _serialize_inline_message_id,
+    build_inline_edit_request,
+    is_inline_message_id,
+)
 
 from .types import get_callback_handlers, get_inline_handlers, get_watchers
 
@@ -558,7 +564,9 @@ class _PointerList(list):
         from .proxies import _wrap_nested
 
         if isinstance(index, slice):
-            super().__setitem__(index, [_wrap_nested(item, self._save) for item in value])
+            super().__setitem__(
+                index, [_wrap_nested(item, self._save) for item in value]
+            )
         else:
             super().__setitem__(index, _wrap_nested(value, self._save))
         self._save()
@@ -2162,7 +2170,19 @@ class InlineProxy:
             from_user_id = getattr(getattr(raw_event, "from_user", None), "id", None)
             if from_user_id is None:
                 from_user_id = getattr(raw_event, "sender_id", None)
-            inline_message_id = getattr(raw_event, "inline_message_id", None)
+            # Telethon keeps the inline address in query.msg_id. Its public
+            # message_id is only the numeric message component.
+            address = getattr(getattr(raw_event, "query", None), "msg_id", None)
+            if not is_inline_message_id(address):
+                address = getattr(event, "inline_message_id", None) or getattr(
+                    raw_event, "inline_message_id", None
+                )
+            inline_message_id = _serialize_inline_message_id(address)
+            if (
+                is_inline_message_id(_normalize_inline_message_id(inline_message_id))
+                and _unit_id in _proxy._units
+            ):
+                _proxy._units[_unit_id]["inline_message_id"] = inline_message_id
             message = getattr(raw_event, "message", None)
             chat_id = getattr(raw_event, "chat_id", None) or getattr(
                 message, "chat_id", None
@@ -2186,7 +2206,19 @@ class InlineProxy:
                 message_id=message_id,
                 from_user_id=from_user_id,
             )
-            return await _h(call_obj, *_a, **_k)
+            result = await _h(call_obj, *_a, **_k)
+            # Direct _edit_unit calls do not trigger Telethon event.edit's
+            # automatic acknowledgment. Let explicit answers take priority.
+            query_id = getattr(raw_event, "query_id", None) or getattr(
+                getattr(raw_event, "query", None), "query_id", None
+            )
+            if (
+                query_id
+                and not call_obj._answered
+                and not getattr(raw_event, "_answered", False)
+            ):
+                await call_obj.answer()
+            return result
 
         cb_map[cb_data] = {
             "handler": _hikka_callback_wrapper,
@@ -2237,6 +2269,7 @@ class InlineProxy:
         except Exception:
             TLObject = TelethonButton = ()
 
+        input_ttl = (unit or {}).get("ttl") or getattr(self, "_current_form_ttl", 3600)
         prepared_rows = []
         for row in rows:
             prepared_row = []
@@ -2263,21 +2296,17 @@ class InlineProxy:
                         try:
                             from .inline_utils import _register_input_button
 
-                            _ttl = getattr(self, "_current_form_ttl", 3600)
                             switch_query = _register_input_button(
                                 btn,
                                 inline_proxy=self,
                                 unit_id=unit_id,
-                                ttl=_ttl,
+                                ttl=input_ttl,
                             )
                             if switch_query:
-                                hint = str(btn.get("input") or "").strip()
                                 for key in ("input", "handler", "args", "kwargs"):
                                     btn.pop(key, None)
                                 btn["switch_inline_query_current_chat"] = (
-                                    f"{switch_query} {hint}"
-                                    if hint
-                                    else f"{switch_query} "
+                                    f"{switch_query} "
                                 )
                         except Exception:
                             pass  # fallback: button visually works, no dispatch
@@ -2345,16 +2374,13 @@ class InlineProxy:
                                 btn,
                                 inline_proxy=self,
                                 unit_id=unit_id,
-                                ttl=getattr(self, "_current_form_ttl", 3600),
+                                ttl=input_ttl,
                             )
                         except Exception:
                             _input_q = None
-                    hint = str(btn.get("input") or "").strip()
                     _input_q = _input_q or _rand_token(10)
                     btn["_switch_query"] = _input_q
-                    btn["switch_inline_query_current_chat"] = (
-                        f"{_input_q} {hint}" if hint else f"{_input_q} "
-                    )
+                    btn["switch_inline_query_current_chat"] = f"{_input_q} "
 
                 if "copy" in btn and "copy_text" not in btn:
                     btn["copy_text"] = {"text": str(btn.get("copy", ""))}
@@ -2474,14 +2500,10 @@ class InlineProxy:
                                 button["_switch_query"] = _switch_q
                         except Exception:
                             _switch_q = None
-                    hint = str(button.get("input") or "").strip()
-                    query = str(button.get("switch_inline_query_current_chat") or "")
-                    if not query:
-                        query = (
-                            f"{_switch_q} {hint}"
-                            if _switch_q and hint
-                            else f"{_switch_q or ''} "
-                        )
+                    query = (
+                        button.get("switch_inline_query_current_chat")
+                        or f"{_switch_q or ''} "
+                    )
                     out_row.append(Button.switch_inline(text, query, same_peer=True))
                 elif "switch_inline_query_current_chat" in button:
                     query = str(button.get("switch_inline_query_current_chat", ""))
@@ -2565,9 +2587,9 @@ class InlineProxy:
                     continue
                 unit_id = payload.get("unit_id")
                 expires_at = payload.get("expires_at")
-                if (unit_id and unit_id not in live_units) or (
-                    expires_at and expires_at <= now
-                ):
+                if (
+                    key in self._custom_map and unit_id and unit_id not in live_units
+                ) or (expires_at and expires_at <= now):
                     cb_map.pop(key, None)
 
         for key, payload in list(self._custom_map.items()):
@@ -2625,10 +2647,16 @@ class InlineProxy:
         if not sent_msg:
             return
 
-        message_id = getattr(sent_msg, "id", None)
+        address = getattr(sent_msg, "inline_message_id", None) or getattr(
+            sent_msg, "_inline_msg_id", None
+        )
+        if address:
+            unit["inline_message_id"] = _serialize_inline_message_id(address)
+        message_id = getattr(sent_msg, "message_id", None) or getattr(
+            sent_msg, "id", None
+        )
         if message_id is not None:
             unit["message_id"] = message_id
-            unit["inline_message_id"] = str(message_id)
 
         chat_id = getattr(sent_msg, "chat_id", None)
         if chat_id is not None:
@@ -2789,7 +2817,7 @@ class InlineProxy:
                 "chat": chat_id,
                 "message_id": None,
                 "inline_message_id": None,
-                "ttl": ttl,
+                "ttl": self._current_form_ttl,
                 "created_at": created_at,
                 "expires_at": expires_at,
                 "force_me": force_me,
@@ -2827,14 +2855,9 @@ class InlineProxy:
                     success, sent_msg = result
                     if success and sent_msg:
                         self._bind_unit_message(unit_id, sent_msg)
-                        inline_msg_id = getattr(sent_msg, "inline_message_id", None)
-                        if inline_msg_id:
-                            if hasattr(inline_msg_id, "dc_id"):
-                                inline_msg_id = f"{inline_msg_id.dc_id}:{inline_msg_id.id}:{inline_msg_id.access_hash}"
-                            else:
-                                inline_msg_id = str(inline_msg_id)
-                        else:
-                            inline_msg_id = ""
+                        inline_msg_id = (
+                            self._units[unit_id].get("inline_message_id") or ""
+                        )
                         return _InlineMessage(
                             inline_message_id=inline_msg_id,
                             unit_id=unit_id,
@@ -2859,14 +2882,7 @@ class InlineProxy:
             self._units.pop(unit_id, None)
             return False
         self._bind_unit_message(unit_id, sent)
-        inline_msg_id = getattr(sent, "inline_message_id", None)
-        if inline_msg_id:
-            if hasattr(inline_msg_id, "dc_id"):
-                inline_msg_id = f"{inline_msg_id.dc_id}:{inline_msg_id.id}:{inline_msg_id.access_hash}"
-            else:
-                inline_msg_id = str(inline_msg_id)
-        else:
-            inline_msg_id = ""
+        inline_msg_id = self._units[unit_id].get("inline_message_id") or ""
         return _InlineMessage(
             inline_message_id=inline_msg_id,
             unit_id=unit_id,
@@ -3197,6 +3213,13 @@ class InlineProxy:
         if not unit:
             return False
 
+        # Commit the unit only after Telegram accepts the edit. The visible
+        # buttons must stay usable if the network request fails.
+        original = unit
+        unit = unit.copy()
+        cb_map = getattr(self._kernel, "inline_callback_map", None) or {}
+        previous = dict(cb_map) if reply_markup is not None else {}
+        previous_custom = self._custom_map.copy() if reply_markup is not None else {}
         unit_id = found_id
         if "force_me" in kwargs:
             unit["force_me"] = bool(kwargs.pop("force_me"))
@@ -3222,112 +3245,86 @@ class InlineProxy:
 
         target_chat = chat_id if chat_id is not None else unit.get("chat")
         target_msg = message_id if message_id is not None else unit.get("message_id")
-        if target_chat is None or target_msg is None:
-            inline_id = inline_message_id or unit.get("inline_message_id")
-            if inline_id:
-                try:
-                    from core.lib.types.inline_message import (
-                        build_inline_edit_request,
-                    )
-
-                    buttons = self._to_telethon_buttons(unit.get("buttons"))
-                    if text is not None or buttons:
-                        client = getattr(self._kernel, "bot_client", None) or getattr(
-                            self._kernel, "client", None
-                        )
-                        if client is not None:
-                            request = await build_inline_edit_request(
-                                client,
-                                inline_id,
-                                text=text,
-                                buttons=buttons,
-                            )
-                            if request is not None:
-                                await client(request)
-                except Exception as e:
-                    self._kernel.logger.debug(
-                        f"[hikka_compat] _edit_unit inline edit failed: {e}"
-                    )
-            return _InlineMessage(
-                inline_message_id=str(unit.get("inline_message_id", "") or ""),
-                unit_id=unit_id,
-                inline_proxy=self,
-            )
-
-        edit_kwargs = {"parse_mode": "html"}
+        inline_id = _normalize_inline_message_id(
+            inline_message_id or unit.get("inline_message_id")
+        )
         buttons = self._to_telethon_buttons(unit.get("buttons"))
+        edit_kwargs = {"parse_mode": "html"}
         if buttons:
             edit_kwargs["buttons"] = buttons
         if media:
             edit_kwargs["file"] = media
         edit_kwargs.update(kwargs)
 
-        # Snapshot new callback tokens so we can roll back if edit fails.
-        # _prepare_markup already registered new tokens in inline_callback_map;
-        # if the actual Telegram edit fails the old buttons are still shown, so
-        # those new tokens would never be triggered - leaving the map poisoned.
         cb_map = getattr(self._kernel, "inline_callback_map", None) or {}
-        if reply_markup is not None:
-            # Keys registered during this _prepare_markup call all share the
-            # current unit_id.  Snapshot them so we can remove on failure.
-            new_cb_keys = [
-                k
-                for k, v in cb_map.items()
-                if isinstance(v, dict) and v.get("unit_id") == unit_id
-            ]
-        else:
-            new_cb_keys = []
-
-        # The message was sent by the inline bot, so prefer bot_client for
-        # editing. Userbot cannot edit messages sent by another user/bot.
-        bot_client = getattr(self._kernel, "bot_client", None)
-        result = None
+        changed = (
+            {
+                key: value
+                for key, value in cb_map.items()
+                if previous.get(key) is not value
+            }
+            if reply_markup is not None
+            else {}
+        )
+        bot = getattr(self._kernel, "bot_client", None)
+        user = getattr(self._kernel, "client", None)
         edited = False
-
-        if bot_client and hasattr(bot_client, "edit_message"):
-            try:
-                result = await bot_client.edit_message(
-                    target_chat,
-                    target_msg,
-                    unit.get("text", ""),
-                    **edit_kwargs,
-                )
-                if result:
-                    self._bind_unit_message(unit_id, result)
+        try:
+            if is_inline_message_id(inline_id):
+                client = bot or user
+                if client is None:
+                    return False
+                # Telethon routes inline edits to the DC in the inline address.
+                if hasattr(client, "edit_message"):
+                    await client.edit_message(
+                        inline_id, unit.get("text", ""), **edit_kwargs
+                    )
+                else:
+                    request = await build_inline_edit_request(
+                        client, inline_id, text=text, buttons=buttons
+                    )
+                    if request is None:
+                        return False
+                    await client(request)
+                unit["inline_message_id"] = _serialize_inline_message_id(inline_id)
                 edited = True
-            except Exception as e:
-                self._kernel.logger.debug(
-                    f"[hikka_compat] _edit_unit bot_client failed, trying userbot: {e}"
-                )
-
-        if not edited:
-            client = getattr(self._kernel, "client", None)
-            if client is None or not hasattr(client, "edit_message"):
-                # Both clients unavailable - roll back new token registrations
-                # so the existing buttons still work.
-                for k in new_cb_keys:
-                    cb_map.pop(k, None)
+            elif target_chat is not None and target_msg is not None:
+                for client in (bot, user):
+                    if not hasattr(client, "edit_message"):
+                        continue
+                    try:
+                        await client.edit_message(
+                            target_chat, target_msg, unit.get("text", ""), **edit_kwargs
+                        )
+                    except Exception:
+                        continue
+                    edited = True
+                    break
+            if not edited:
                 return False
-            try:
-                result = await client.edit_message(
-                    target_chat,
-                    target_msg,
-                    unit.get("text", ""),
-                    **edit_kwargs,
-                )
-                if result:
-                    self._bind_unit_message(unit_id, result)
-                edited = True
-            except Exception as e:
-                self._kernel.logger.debug(f"[hikka_compat] _edit_unit failed: {e}")
-                # Roll back new token registrations - edit failed, old buttons
-                # are still shown in Telegram with the previous callback_data.
-                for k in new_cb_keys:
-                    cb_map.pop(k, None)
-                return False
+            original.update(unit)
+        except Exception as exc:
+            self._kernel.logger.warning(
+                "Inline panel edit failed: %s", type(exc).__name__
+            )
+            return False
+        finally:
+            if not edited:
+                for key, entry in changed.items():
+                    # Another concurrent edit may already own the same token.
+                    if cb_map.get(key) is not entry:
+                        continue
+                    if key in previous:
+                        cb_map[key] = previous[key]
+                    else:
+                        cb_map.pop(key, None)
+                    if key in previous_custom:
+                        self._custom_map[key] = previous_custom[key]
+                    else:
+                        self._custom_map.pop(key, None)
 
         return _InlineMessage(
-            inline_message_id=str(unit.get("inline_message_id", "") or ""),
+            inline_message_id=unit.get("inline_message_id") or "",
             unit_id=unit_id,
             inline_proxy=self,
         )
@@ -4221,7 +4218,9 @@ class _Utils:
     async def answer(message, text: str, **kwargs) -> None:
         parse_mode = kwargs.pop("parse_mode", "html")
         try:
-            from mcub_utils.utils.custom_placeholders import resolve_placeholders as _res
+            from mcub_utils.utils.custom_placeholders import (
+                resolve_placeholders as _res,
+            )
 
             text = await _res("any", text)
         except ImportError:

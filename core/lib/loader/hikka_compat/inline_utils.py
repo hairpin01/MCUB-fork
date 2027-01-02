@@ -340,8 +340,8 @@ def _register_input_button(
     Tapping the button opens the bot's inline mode in the current chat
     (switch_inline_query_current_chat). Whatever the user types and sends is
     delivered back to ``handler(call, typed_text, *args, **kwargs)``, where
-    ``call`` is an :class:`InlineCall` bound to the newly sent inline
-    message (so ``call.edit(...)`` works as expected).
+    ``call`` is an :class:`InlineCall` bound to the original form
+    when available (so ``call.edit(...)`` works as expected).
 
     Returns the switch-query token (used as the inline_temp uuid). Falls
     back to a plain random id (non-functional, but visually identical) if
@@ -363,18 +363,20 @@ def _register_input_button(
     kwargs = button.get("kwargs", {})
 
     async def _hikka_input_wrapper(event, query_args, _data=None):
-        msg_id = getattr(event, "msg_id", None)
-        inline_message_id = None
-        if is_inline_message_id(msg_id):
-            inline_message_id = _serialize_inline_message_id(msg_id)
-        elif msg_id is not None:
-            inline_message_id = str(msg_id)
+        unit = getattr(inline_proxy, "_units", {}).get(unit_id) or {}
+        inline_message_id = unit.get("inline_message_id")
+        if not unit_id:
+            msg_id = getattr(event, "msg_id", None)
+            if is_inline_message_id(msg_id):
+                inline_message_id = _serialize_inline_message_id(msg_id)
 
         call_obj = InlineCall(
             query_args,
             unit_id=unit_id or "",
             inline_proxy=inline_proxy,
             original_call=event,
+            chat_id=unit.get("chat"),
+            message_id=unit.get("message_id"),
             inline_message_id=inline_message_id,
             from_user_id=getattr(event, "user_id", None),
         )
@@ -486,11 +488,8 @@ def _build_button(button: dict) -> dict | None:
             button.get("switch_inline_query_current_chat", "")
         )
     elif "input" in button:
-        hint = str(button.get("input") or "").strip()
         token = str(button.get("_switch_query") or "")
-        result["switch_inline_query_current_chat"] = (
-            f"{token} {hint}" if token and hint else f"{token} "
-        )
+        result["switch_inline_query_current_chat"] = f"{token} "
     elif "switch_inline_query" in button:
         result["switch_inline_query"] = str(button.get("switch_inline_query", ""))
     elif "copy" in button or "copy_text" in button:

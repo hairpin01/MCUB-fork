@@ -150,6 +150,7 @@ dependencies = [
     "socks",
     "jinja2",
     "aiohttp-jinja2",
+    "meval",
 ]
 
 [project.scripts]

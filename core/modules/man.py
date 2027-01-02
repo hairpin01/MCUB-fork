@@ -11,7 +11,7 @@ import inspect
 import json
 import os
 import traceback
-from html import escape
+from html import escape, unescape
 from typing import Any
 from urllib.parse import urlparse
 
@@ -74,7 +74,7 @@ def _get_metadata_lock() -> asyncio.Lock:
 
 class ManModule(ModuleBase):
     name = "man"
-    version = "1.1.2"
+    version = "1.2.0"
     author = "@hairpin00"
     description = {
         "ru": "Список модулей, и их описание",
@@ -721,47 +721,39 @@ class ManModule(ModuleBase):
             all_modules = {k: v for k, v in all_modules.items() if k not in hidden}
         return all_modules
 
-    async def _generate_detailed_page(
-        self, search_term: str, show_hidden: bool = False
-    ) -> tuple[str, str | None]:
-        search_term_clean = search_term.lower()
-        exact_match = None
-        similar_modules = []
-        s = self.strings
-
-        hidden = await self._get_hidden_modules()
+    def _match_modules(
+        self, search_term: str, hidden: list[str], show_hidden: bool = False
+    ) -> tuple[tuple[str, str, Any] | None, list[tuple[str, str, Any]]]:
+        """Return (module to open or None, similar modules) for a search term."""
+        wanted = search_term.lower()
         all_modules = self._gather_all_modules(show_hidden, hidden)
 
         for name, (typ, module) in all_modules.items():
-            if name.lower() == search_term_clean:
-                exact_match = (name, typ, module)
-                break
+            if name.lower() == wanted:
+                return (name, typ, module), []
 
-        if exact_match:
-            return await self._build_module_detail(exact_match)
-
-        seen = set()
+        similar = []
         for name, (typ, module) in all_modules.items():
-            if search_term_clean in name.lower():
-                if name not in seen:
-                    similar_modules.append((name, typ, module))
-                    seen.add(name)
-            else:
-                commands, _, _ = self._get_module_commands(name)
-                if any(search_term_clean in cmd.lower() for cmd in commands):
-                    if name not in seen:
-                        similar_modules.append((name, typ, module))
-                        seen.add(name)
-                elif any(
-                    search_term_clean in cmd.lower()
-                    for cmd, _desc, _aliases in self._get_module_guest_commands(name)
-                ):
-                    if name not in seen:
-                        similar_modules.append((name, typ, module))
-                        seen.add(name)
+            if wanted in name.lower():
+                similar.append((name, typ, module))
+                continue
+            commands, _, _ = self._get_module_commands(name)
+            if any(wanted in cmd.lower() for cmd in commands) or any(
+                wanted in cmd.lower()
+                for cmd, _desc, _aliases in self._get_module_guest_commands(name)
+            ):
+                similar.append((name, typ, module))
 
-        if len(similar_modules) == 1:
-            return await self._build_module_detail(similar_modules[0])
+        return (similar[0] if len(similar) == 1 else None), similar
+
+    async def _generate_detailed_page(
+        self, search_term: str, show_hidden: bool = False
+    ) -> tuple[str, str | None]:
+        s = self.strings
+        hidden = await self._get_hidden_modules()
+        match, similar_modules = self._match_modules(search_term, hidden, show_hidden)
+        if match:
+            return await self._build_module_detail(match)
 
         main_emoji = self.config.get("man_emoji") or CUSTOM_EMOJI["crystal"]
         error_emoji = self.config.get("man_emoji_error") or CUSTOM_EMOJI["blocked"]
@@ -809,7 +801,7 @@ class ManModule(ModuleBase):
 
         module_emoji = self.config.get("man_emoji") or CUSTOM_EMOJI["dna"]
         author_emoji = self.config.get("man_emoji_author") or CUSTOM_EMOJI["alembic"]
-        msg = f"<p>{module_emoji} <tg-pill style='success'>{display_name}</tg-pill> <tg-pill style='danger'>v{metadata.get('version', '1.0.0')}</tg-pill></p>\n"
+        msg = f"<p>{module_emoji} <tg-pill style='success'>{escape(str(display_name))}</tg-pill> <tg-pill style='danger'>v{escape(str(metadata.get('version', '1.0.0')))}</tg-pill></p>\n"
         # pylint: disable-next=not-callable
         msg += f"<blockquote expandable>{author_emoji} <i>{description}</i><cite>{self.strings('description')}</cite></blockquote>\n"
         module_type_text = self._build_module_type_text(name, typ, _module)
@@ -976,7 +968,21 @@ class ManModule(ModuleBase):
                 f"{self.strings['page_error']}: {str(e)[:50]}", alert=True
             )
 
-    def _build_buttons(self):
+    def _manage_button(self, module_name: str | None):
+        """Loader's "manage module" button (reload/update/send/unload)."""
+        if not module_name:
+            return None
+        loader = self.lookup_module("loader")
+        getter = getattr(loader, "manage_button", None)
+        if not callable(getter):
+            return None
+        try:
+            return getter(module_name)
+        except Exception as e:
+            self.log.debug(f"loader manage button unavailable: {e}")
+            return None
+
+    def _build_buttons(self, module_name: str | None = None):
         back_button = self.Button.inline(
             self.strings.get("buttons")("back"),
             self._man_page_cb,
@@ -988,7 +994,11 @@ class ManModule(ModuleBase):
             self._man_close_cb,
             ttl=900,
         )
-        return [[back_button, close_button]]
+        rows = [[back_button, close_button]]
+        manage = self._manage_button(module_name)
+        if manage is not None:
+            rows.insert(0, [manage])
+        return rows
 
     async def cb_open_about_mod(self, cb_event: InlineMessage, data: str) -> None:
         """Render the detail page for a module chosen from the module list."""
@@ -1035,7 +1045,9 @@ class ManModule(ModuleBase):
                 return
 
             msg, banner = await self._build_module_detail(match)
-            await self._edit_man_page(cb_event, msg, self._build_buttons(), banner)
+            await self._edit_man_page(
+                cb_event, msg, self._build_buttons(match[0]), banner
+            )
 
         except Exception as e:
             self.kernel.logger.error(
@@ -1115,7 +1127,10 @@ class ManModule(ModuleBase):
                 self.get_lang(),
                 metadata.get("description") or s["no_description"],
             )
-            description = re.sub(r"\s+", " ", str(description)).strip()
+            # Descriptions may carry HTML: strip it before truncating, otherwise
+            # escape() shows the tags as literal text next to the pill.
+            description = re.sub(r"<[^>]*>", " ", str(description))
+            description = re.sub(r"\s+", " ", unescape(description)).strip()
             if len(description) > 30:
                 description = f"{description[:29].rstrip()}…"
 
@@ -1325,10 +1340,13 @@ class ManModule(ModuleBase):
                 )
                 banner = None
             else:
+                query = " ".join(clean_args)
                 msg, banner = await self._generate_detailed_page(
-                    " ".join(clean_args), show_hidden=show_hidden
+                    query, show_hidden=show_hidden
                 )
-                buttons = self._build_buttons()
+                hidden = await self._get_hidden_modules()
+                match, _ = self._match_modules(query, hidden, show_hidden)
+                buttons = self._build_buttons(match[0] if match else None)
 
             success, _ = await self._send_man_form(event, msg, buttons, banner)
             if not success:

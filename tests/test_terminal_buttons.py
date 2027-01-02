@@ -68,6 +68,9 @@ def _kernel():
         get_module_config=AsyncMock(return_value={}),
         save_module_config=AsyncMock(),
         _live_module_configs={},
+        inline=None,
+        system_modules={},
+        db_manager=None,
     )
     kernel.register = _Register()
     return kernel
@@ -94,17 +97,9 @@ def _query_key(button, form_id):
 
 async def _instance():
     kernel = _kernel()
-    terminal_module.register(kernel)
-    # register() schedules a config-sync task; let it run before assertions.
-    await __import__("asyncio").sleep(0)
-    forms = list(kernel.register.forms.items())
-    # Two inline forms: stdin (input_form_id) and next command (next_form_id).
-    input_form, next_form = forms[0][0], forms[1][0]
-    handler, _ = forms[0][1]
-    instance = handler.__self__
-    instance.input_form_id = input_form
-    instance.next_form_id = next_form
-    return kernel, instance, input_form, next_form
+    instance = terminal_module.TerminalModule(kernel, kernel.client, kernel.register)
+    await instance.on_load()
+    return kernel, instance, instance.input_form_id, instance.next_form_id
 
 
 def test_buttons_are_stdin_plus_exit_while_running():

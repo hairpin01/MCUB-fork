@@ -16,11 +16,11 @@
     },
     "config": {
       "path": "core/modules/config.py",
-      "sha256": "7228d015a8c7b7d55ab35a58b30c9a95d5eafcf266e1ffb6e3d7d8ccd877c31b"
+      "sha256": "fac25adea2c4c60ed6434505b69fbdeb7456b8c7bb6ca198222107a9f5b295fa"
     },
     "evaluator": {
       "path": "core/modules/evaluator.py",
-      "sha256": "f7e178ff64ea0631f21322a7d3b91357ab77d81c846903429f89f0d591423eb7"
+      "sha256": "17f801b06ad189a499a4f9a0a998f9ac0d7d6b55c2180ec0e5cd49a406d7118f"
     },
     "installation": {
       "path": "core/modules/installation.py",
@@ -28,7 +28,7 @@
     },
     "loader": {
       "path": "core/modules/loader.py",
-      "sha256": "e18c00b380add6cb12dd2405bc2dcb86562ccaa2b3a68091c5a144ba45789d4a"
+      "sha256": "1b369d92e9fe0a55d99cdd8336ce71c37680d6bf7fb68ebb015557ec3e371197"
     },
     "log_bot": {
       "path": "core/modules/log_bot.py",
@@ -36,7 +36,7 @@
     },
     "man": {
       "path": "core/modules/man.py",
-      "sha256": "3a9bb2d387d0f76cb403399506d574fd148088101882ab44cbc7c5f7a0656cc9"
+      "sha256": "6df0359dc98f0fff3dc2c99fe6bc6c4585b10658ce926ad754f7bcccb196eb0e"
     },
     "settings": {
       "path": "core/modules/settings.py",
@@ -44,7 +44,7 @@
     },
     "terminal": {
       "path": "core/modules/terminal.py",
-      "sha256": "97084205dbe611e373ba271e46bd662fa814d7484110171b1983a9ff6cb9c81d"
+      "sha256": "6be176784e8d99d466d75db8a9f39ac706c59bd2eb36fe4cbd51b03d4b87da4c"
     },
     "tester": {
       "path": "core/modules/tester.py",

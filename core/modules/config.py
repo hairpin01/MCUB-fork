@@ -5054,7 +5054,6 @@ class ConfigModule(loader.ModuleBase):
                         f"of <tg-pill style='danger'>{html.escape(str(module_name))}</tg-pill> module</h1>\n"
                         f"<pre><code>{html.escape(value_text)}</code></pre>"
                     )
-                    await cb_event.answer("Show in ephemeral")
                     await cb_event.rich_answer_ephemeral(
                         ephemeral_text,
                         buttons=[
@@ -5067,7 +5066,10 @@ class ConfigModule(loader.ModuleBase):
                         ],
                     )
 
+                    await cb_event.answer("Show in ephemeral")
+
                 except Exception as e:
+                    kernel.logger.exception("cfg ephemeral failed")
                     await cb_event.answer(str(e)[:50], alert=True)
 
         async def _open_config_callback(event, callback_data: bytes) -> bool:
@@ -5752,12 +5754,7 @@ class ConfigModule(loader.ModuleBase):
             bot_client._mcub_config_chosen_result_handler = chosen_result_handler
             if not getattr(bot_client, "_mcub_config_raw_handler_registered", False):
                 bot_client._mcub_config_raw_handler_registered = True
-                inline_send_event = getattr(events, "InlineSend", None)
-                event_filter = (
-                    inline_send_event()
-                    if inline_send_event is not None
-                    else events.Raw(types.UpdateBotInlineSend)
-                )
+                event_filter = events.Raw(types.UpdateBotInlineSend)
 
                 @bot_client.on(event_filter)
                 async def handle_chosen_result(event):

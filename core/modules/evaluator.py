@@ -5,30 +5,31 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
 import contextvars
 import html
 import io
 import keyword
 import os
 import pprint
+import re
 import tempfile
+import textwrap
 import time
 import traceback
 from typing import Any
 
+import telethon
+import utils
+
 import core.lib.loader.module_base as loader
-from core.lib.loader.module_config import Boolean, ConfigValue, ModuleConfig
+from core.lib.loader.module_config import Boolean, ConfigValue, Integer, ModuleConfig
 from core.lib.types import Event
 from core.lib.utils.logger import ErrorFormatter
 from mcub_utils.utils.strings import Strings
-
 from mcub_utils.utils.tg_emoji import account_has_premium, tg_emoji_to_link
 
-_TG_EMOJI_RE = __import__("re").compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", 16)
-
-
-def _plain_emoji(text: str) -> str:
-    return _TG_EMOJI_RE.sub(r"\1", text)
+_TG_EMOJI_RE = re.compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", re.S)
 
 CUSTOM_EMOJI = {
     "🧿": '<tg-emoji emoji-id="5426900601101374618">🧿</tg-emoji>',
@@ -45,7 +46,65 @@ LANG_EMOJI = {
     "rs": '<tg-emoji emoji-id="5301209568594894358">💻</tg-emoji>',
 }
 
+_LANG_SPECS: dict[str, tuple[str, list[str], str]] = {
+    "js": ("JavaScript", ["node"], ".js"),
+    "rb": ("Ruby", ["ruby"], ".rb"),
+    "go": ("Go", ["go", "run"], ".go"),
+    "rs": ("Rust", ["rustc"], ".rs"),
+}
+
+_LABELS = {
+    "ru": ("готово", "ошибка", "копировать код", "копировать вывод", "полный вывод: файл ниже"),
+    "rofl": ("кайф", "всё сломалось", "копировать код", "копировать вывод", "полный вывод: файл ниже"),
+    "uk": ("готово", "помилка", "копіювати код", "копіювати вивід", "повний вивід: файл нижче"),
+    "en": ("ok", "error", "copy code", "copy output", "full output: file below"),
+}
+
+_RICH_CAPS = (12000, 3500, 1800)
+_PLAIN_CAP = 3500
+_COPY_LIMIT = 256  # Telegram limit for copy_text button payload
 _NO_RETURN = object()
+
+
+def _plain_emoji(text: str) -> str:
+    return _TG_EMOJI_RE.sub(r"\1", text)
+
+
+def _is_guest(event: Any) -> bool:
+    return bool(getattr(event, "guest_mode", False))
+
+
+def _clean_code(raw: str) -> str:
+    text = html.unescape(raw).replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
+    return textwrap.dedent(text.strip("\n")).rstrip()
+
+
+def _normalize_output(text: str) -> str:
+    if not text:
+        return ""
+    text = text.replace("\r\n", "\n")
+    if "\r" in text:
+        text = "\n".join(line.rsplit("\r", 1)[-1] for line in text.split("\n"))
+    return text.rstrip("\n")
+
+
+def _clip_tail(raw: str, cap: int) -> str:
+    if len(raw) <= cap:
+        return raw
+    tail = raw[-cap:]
+    nl = tail.find("\n")
+    if 0 <= nl < cap // 4:
+        tail = tail[nl + 1 :]
+    return "…\n" + tail
+
+
+def _truncate_lines(text: str, max_lines: int) -> str:
+    if max_lines <= 0 or not text:
+        return text
+    lines = text.split("\n")
+    if len(lines) <= max_lines:
+        return text
+    return "...\n" + "\n".join(lines[-max_lines:])
 
 
 def _compile_function(code: str, name: str, *, with_arguments: bool = False):
@@ -199,7 +258,7 @@ def _format_eval_value(value: Any) -> str:
 
 class EvalModule(loader.ModuleBase):
     name = "evaluator"
-    version = "1.1.0"
+    version = "1.2.0"
     author = "@hairpin00"
     description = {
         "ru": "Выпoлнeниe Python, JS, Ruby, Go, Rust кoдa",
@@ -246,10 +305,26 @@ class EvalModule(loader.ModuleBase):
             description="Send the whole output as a file when the card had to cut it",
             validator=Boolean(),
         ),
+        ConfigValue(
+            "timeout",
+            30,
+            description="Subprocess execution timeout in seconds (0 = disabled)",
+            validator=Integer(min=0),
+        ),
+        ConfigValue(
+            "max_lines",
+            0,
+            description="Truncate output to last N lines (0 = disabled)",
+            validator=Integer(min=0),
+        ),
     )
 
     async def on_load(self) -> None:
         await super().on_load()
+        self._premium: bool | None = None
+        self._direct_off = False
+        self._direct_badges = True
+
         defaults = {
             "rich_mode": False,
             "rich_direct": False,
@@ -257,17 +332,49 @@ class EvalModule(loader.ModuleBase):
             "error_pills": False,
             "copy_buttons": False,
             "output_file": False,
+            "timeout": 30,
+            "max_lines": 0,
         }
+        self.kernel.store_module_config_schema(self.name, self.config)
         config_dict = await self.kernel.get_module_config(self.name, defaults)
         self.config.from_dict(config_dict)
-        self.kernel.store_module_config_schema(self.name, self.config)
         self._functions = _EvalFunctionStore(self)
         await self._functions.load()
         clean = {k: v for k, v in self.config.to_dict().items() if v is not None}
         if clean:
             await self.kernel.save_module_config(self.name, clean)
 
-    def _cfg(self, key: str, default=False):
+        self._register_guest_command(
+            "py",
+            self._guest_cmd_py,
+            doc_ru="<кoд> выпoлнить Python кoд",
+            doc_en="<code> execute Python code",
+            doc_uk="<код> виконати Python код",
+        )
+
+    def _register_guest_command(self, cmd: str, handler, **kwargs: Any) -> None:
+        reg = self.kernel.register
+        if not hasattr(reg, "guest_command"):
+            return
+        # on_load runs after sync module registration clears current_loading_module.
+        prev_mod = getattr(self.kernel, "current_loading_module", None)
+        prev_type = getattr(self.kernel, "current_loading_module_type", None)
+        if prev_mod is None:
+            mod_type = (
+                "system"
+                if self.name in getattr(self.kernel, "system_modules", {})
+                else "user"
+            )
+            self.kernel.current_loading_module = self.name
+            self.kernel.current_loading_module_type = mod_type
+        try:
+            reg.guest_command(cmd, **kwargs)(handler)
+        finally:
+            if prev_mod is None:
+                self.kernel.current_loading_module = prev_mod
+                self.kernel.current_loading_module_type = prev_type
+
+    def _cfg(self, key: str, default: Any = False) -> Any:
         live = getattr(self.kernel, "_live_module_configs", {}).get(self.name)
         cfg = live if live else self.config
         try:
@@ -276,6 +383,33 @@ class EvalModule(loader.ModuleBase):
             return default
         return default if value is None else value
 
+    def _caps(self) -> tuple[int, ...]:
+        return _RICH_CAPS if self._cfg("rich_big_output") else (_PLAIN_CAP,)
+
+    async def _guest_cmd_py(self, event: Event) -> None:
+        command_text = event.raw_text
+        try:
+            message = await event.reply("🤔")
+        except Exception as err:
+            self.kernel.logger.error(f"eval: guest reply failed: {err}")
+            await self.kernel.handle_error(err, message="eval guest reply failed")
+            return
+        if message is None or not hasattr(message, "edit"):
+            return
+
+        # Assign raw_text (not .text) so markdown parsing does not mangle code.
+        message.raw_text = command_text
+        message.guest_mode = True
+        try:
+            await self.cmd_py(message)
+        except Exception as err:
+            self.kernel.logger.error(f"eval: guest run failed: {err}")
+            await self.kernel.handle_error(err, message="eval guest run failed")
+            with contextlib.suppress(Exception):
+                await message.edit(
+                    f"⚠️ <code>{html.escape(str(err))}</code>", parse_mode="html"
+                )
+
     @loader.command(
         "py",
         doc_ru="<кoд> выпoлнить Python кoд",
@@ -283,26 +417,19 @@ class EvalModule(loader.ModuleBase):
         doc_uk="<код> виконати Python код",
     )
     async def cmd_py(self, event: Event) -> None:
-        code = html.unescape(self.args_raw(event).strip()).replace("\u00a0", " ")
+        code = _clean_code(self.args_raw(event))
         pipe_input = getattr(event, "pipe_input", None) or ""
-
         if not code and pipe_input:
             code = pipe_input
 
         start_time = time.time()
-
-        # Use a per-invocation buffer.  Do NOT replace sys.stdout globally -
-        # that is not concurrency-safe: two concurrent .py commands would share
-        # or swap each other's buffers, and an unhandled exception before the
-        # restore line would permanently silence all logging.
+        # Per-invocation buffer: replacing sys.stdout globally breaks concurrent .py runs.
         output = io.StringIO()
 
         me = await self.client.get_me()
-        m = event
-        bot = self.kernel.bot_client
-        reply = await m.get_reply_message()
+        reply = await event.get_reply_message()
         r_text = html.unescape(self.kernel.raw_text(reply))
-        r_html = html.unescape(self.kernel.raw_text(reply))
+        r_html = getattr(reply, "text", None) or r_text
 
         local_vars: dict[str, Any] = {
             "loader": loader,
@@ -311,19 +438,19 @@ class EvalModule(loader.ModuleBase):
             "r_html": r_html,
             "r": reply,
             "c": self.client,
-            "m": m,
+            "m": event,
             "me": me,
             "start_time": start_time,
             "kernel": self.kernel,
             "k": self.kernel,
             "client": self.client,
-            "bot": bot,
+            "bot": self.kernel.bot_client,
             "event": event,
-            "utils": __import__("utils"),
-            "asyncio": __import__("asyncio"),
-            "telethon": __import__("telethon"),
-            "Button": __import__("telethon").Button,
-            "events": __import__("telethon").events,
+            "utils": utils,
+            "asyncio": asyncio,
+            "telethon": telethon,
+            "Button": telethon.Button,
+            "events": telethon.events,
             "pipe_input": pipe_input,
             "_": pipe_input,
             "_NO_RETURN": _NO_RETURN,
@@ -331,9 +458,7 @@ class EvalModule(loader.ModuleBase):
         }
         self._functions.bind(local_vars)
 
-        _tb_raw: str | None = None
-        import contextlib
-
+        tb_raw: str | None = None
         stdout_text = ""
         return_val = _NO_RETURN
         try:
@@ -342,22 +467,21 @@ class EvalModule(loader.ModuleBase):
                 return_val = await local_vars["__exec"]()
             stdout_text = output.getvalue()
         except Exception:
-            _tb_raw = traceback.format_exc()
+            tb_raw = traceback.format_exc()
 
-        end_time = time.time()
-        elapsed = round((end_time - start_time) * 1000, 2)
-
+        elapsed = round((time.time() - start_time) * 1000, 2)
         s = self.strings
+        max_lines = int(self._cfg("max_lines", 0) or 0)
 
-        if _tb_raw:
-            _tb_clean = _tb_raw.replace("Traceback (most recent call last):\n", "", 1)
-            _tb_lines = [l for l in _tb_clean.split("\n") if l]
-            if len(_tb_lines) > 1:
-                stack_part = "\n".join(_tb_lines[:-1])
-                error_part = _tb_lines[-1]
+        if tb_raw:
+            tb_clean = tb_raw.replace("Traceback (most recent call last):\n", "", 1)
+            tb_lines = [line for line in tb_clean.split("\n") if line]
+            if len(tb_lines) > 1:
+                stack_part = "\n".join(tb_lines[:-1])
+                error_part = tb_lines[-1]
                 result_text = ErrorFormatter.format_full_traceback(stack_part) + "\n"
             else:
-                error_part = _tb_lines[0] if _tb_lines else "Unknown error"
+                error_part = tb_lines[0] if tb_lines else "Unknown error"
                 result_text = ""
             result_text += (
                 f'{CUSTOM_EMOJI["❌"]} <code>{html.escape(error_part)}</code>'
@@ -365,103 +489,141 @@ class EvalModule(loader.ModuleBase):
             result_header = s["result_header_error"]
         else:
             result_parts = []
-            stdout_text = stdout_text.rstrip("\n")
+            stdout_text = _truncate_lines(_normalize_output(stdout_text), max_lines)
             if stdout_text:
                 result_parts.append(
                     f'{CUSTOM_EMOJI["🧬"]} <b>{s["result_header_stdout"]}</b>\n'
-                    f"<blockquote expandable><code>{html.escape(stdout_text)}</code></blockquote>"
+                    f"<blockquote expandable><pre><code>{html.escape(stdout_text)}</code></pre></blockquote>"
                 )
             if return_val is not _NO_RETURN and return_val is not None:
+                ret_text = _truncate_lines(_format_eval_value(return_val), max_lines)
                 result_parts.append(
                     f'{CUSTOM_EMOJI["🧬"]} <b>{s["result_header_return"]}</b>\n'
-                    f"<blockquote expandable><code>{html.escape(_format_eval_value(return_val))}</code></blockquote>"
+                    f"<blockquote expandable><pre><code>{html.escape(ret_text)}</code></pre></blockquote>"
                 )
             result_text = "\n".join(result_parts)
             result_header = ""
 
-        code_display = html.escape(code[:1000]) + ("..." if len(code) > 1000 else "")
-
-        if getattr(event, "piped", False):
-            event.pipe_output = _tb_raw or result_text
+        if self._handle_piped(event, result_text, None, tb_raw=tb_raw):
             return
 
-        if _tb_raw:
-            sections = [("error", _tb_clean)]
+        if tb_raw:
+            sections = [("error", tb_clean)]
         else:
             sections = [("output", stdout_text)]
             if return_val is not _NO_RETURN and return_val is not None:
                 sections.append(("return", _format_eval_value(return_val)))
+
         if await self._rich_card(
-            event, "Python", code, sections, not _tb_raw, elapsed
+            event, "Python", code, sections, not tb_raw, elapsed
         ):
             return
 
+        code_display = html.escape(code[:1000]) + ("..." if len(code) > 1000 else "")
         if len(result_text) > 4600:
-            file_content = _tb_raw or result_text
-            result_file = io.BytesIO(file_content.encode("utf-8", errors="replace"))
-            result_file.name = "eval_result.txt"
+            await self._deliver_plain_file(
+                event,
+                LANG_EMOJI["py"],
+                code_display,
+                tb_raw or result_text,
+                "eval_result.txt",
+                elapsed,
+            )
+            return
 
-            response = f"""{LANG_EMOJI["py"]} <b>{s["code"]}</b>
-<blockquote expandable><code>{code_display}</code></blockquote>
-{CUSTOM_EMOJI["🧬"]} <b>{s["result_file"]}</b>
-<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
-
-            response = await self._emo(response)
-            try:
-                await self.edit(
-                    event, response, file=result_file, as_html=True, force_document=True
-                )
-            except Exception:
-                try:
-                    result_file.seek(0)
-                except Exception:
-                    pass
-                try:
-                    await self.client.send_file(
-                        event.chat_id,
-                        file=result_file,
-                        caption=response,
-                        parse_mode="html",
-                        reply_to=event.id,
-                        force_document=True,
-                    )
-                except Exception:
-                    try:
-                        await self.edit(event, response, as_html=True)
-                    except Exception:
-                        pass
+        if tb_raw:
+            result_output = (
+                f'{CUSTOM_EMOJI["🧬"]} <b>{result_header}</b>\n'
+                f"<blockquote expandable>{result_text}</blockquote>"
+            )
         else:
-            if _tb_raw:
-                result_output = (
-                    f'{CUSTOM_EMOJI["🧬"]} <b>{result_header}</b>\n'
-                    f"<blockquote expandable>{result_text}</blockquote>"
-                )
-            elif result_text:
-                result_output = result_text
-            else:
-                result_output = ""
-            response = f"""{LANG_EMOJI["py"]} <b>{s["code"]}</b>
-<blockquote expandable><code>{code_display}</code></blockquote>
-{result_output}
-<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
-            response = await self._emo(response)
+            result_output = result_text
+
+        parts = [
+            f'{LANG_EMOJI["py"]} <b>{s["code"]}</b>',
+            f'<blockquote expandable><pre><code class="language-python">{code_display}</code></pre></blockquote>',
+        ]
+        if result_output:
+            parts.append(result_output)
+        parts.append(
+            f'<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> '
+            f'<code>{elapsed}{s["ms"]}</code></blockquote>'
+        )
+        response = "\n".join(parts)
+        await self._edit_plain(event, await self._emo(response))
+
+    async def _edit_plain(self, event: Event, text: str, **kwargs: Any) -> None:
+        if _is_guest(event):
+            with contextlib.suppress(Exception):
+                await event.edit(text, parse_mode="html")
+            return
+        with contextlib.suppress(Exception):
+            await self.edit(event, text, as_html=True, **kwargs)
+
+    async def _deliver_plain_file(
+        self,
+        event: Event,
+        lang_emoji: str,
+        code_display: str,
+        file_content: str,
+        filename: str,
+        elapsed: float,
+    ) -> None:
+        s = self.strings
+        response = await self._emo(
+            f'{lang_emoji} <b>{s["code"]}</b>\n'
+            f"<blockquote expandable><pre><code>{code_display}</code></pre></blockquote>\n"
+            f'{CUSTOM_EMOJI["🧬"]} <b>{s["result_file"]}</b>\n'
+            f'<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> '
+            f'<code>{elapsed}{s["ms"]}</code></blockquote>'
+        )
+        # Never send files via user client in guest mode (would expose the account).
+        if _is_guest(event):
+            snippet = html.escape(file_content[-3000:])
+            await self._edit_plain(
+                event,
+                f"{response}\n<blockquote expandable><code>{snippet}</code></blockquote>",
+            )
+            return
+
+        result_file = io.BytesIO(file_content.encode("utf-8", errors="replace"))
+        result_file.name = filename
+        try:
+            await self.edit(
+                event, response, file=result_file, as_html=True, force_document=True
+            )
+        except Exception:
+            result_file.seek(0)
             try:
-                await self.edit(event, response, as_html=True)
+                await self.client.send_file(
+                    event.chat_id,
+                    file=result_file,
+                    caption=response,
+                    parse_mode="html",
+                    reply_to=event.id,
+                    force_document=True,
+                )
             except Exception:
-                pass
+                await self._edit_plain(event, response)
 
     async def _rich_card(
-        self, event, lang: str, code: str, sections, ok: bool, elapsed
+        self,
+        event: Event,
+        lang: str,
+        code: str,
+        sections: list[tuple[str, str]],
+        ok: bool,
+        elapsed: float,
     ) -> bool:
-        """Rich result card. False: let the plain view (or file) handle it.
-
-        The card carries the whole output in folded blocks. If Telegram
-        refuses it, it is retried with less; what does not fit is attached
-        to the card itself as a file.
-        """
         if not self._cfg("rich_mode"):
             return False
-        sections = [(t, str(v).rstrip("\n")) for t, v in sections if str(v).strip()]
+
+        max_lines = int(self._cfg("max_lines", 0) or 0)
+        sections = [
+            (t, _truncate_lines(_normalize_output(str(v)), max_lines))
+            for t, v in sections
+            if str(v).strip()
+        ]
 
         s = self.strings
         titles = {
@@ -470,21 +632,15 @@ class EvalModule(loader.ModuleBase):
             "error": "result_header_error",
             "return": "result_header_return",
         }
-        caps = (12000, 3500) if self._cfg("rich_big_output") else (3500,)
+        caps = self._caps()
+        via_guest = _is_guest(event)
 
-        def badge(text, style=None):
+        def badge(text: str, style: str | None = None) -> str:
             attr = f' style="{style}"' if style else ""
-            return f'<tg-button type="disabled"{attr}>{text}</tg-button>'
+            return f"<tg-badge{attr}>{text}</tg-badge>"
 
         locale = self.kernel.config.get("language", "ru")
-        words = {
-            "ru": ("готово", "ошибка", "копировать код", "копировать вывод", "полный вывод файлом ниже"),
-            "rofl": ("кайф", "всё сломалось", "копировать код", "копировать вывод", "полный вывод файлом ниже"),
-            "uk": ("готово", "помилка", "копіювати код", "копіювати вивід", "повний вивід файлом нижче"),
-        }.get(
-            locale,
-            ("ok", "error", "copy code", "copy output", "full output as a file below"),
-        )
+        words = _LABELS.get(locale, _LABELS["en"])
         good = str(s.get("rich_ok") or words[0])
         bad = str(s.get("rich_error") or words[1])
         key = {"Python": "py", "JavaScript": "js", "Ruby": "rb", "Rust": "rs"}.get(
@@ -493,16 +649,27 @@ class EvalModule(loader.ModuleBase):
         icon = LANG_EMOJI.get(key, CUSTOM_EMOJI["💠"])
         shown_code = code[:1500] + ("..." if len(code) > 1500 else "")
 
-        def clip(raw, cap):
-            return raw if len(raw) <= cap else "…\n" + raw[-cap:]
+        clip = _clip_tail
 
-        def block(title, raw, cap, bd, language=None):
+        def block(
+            title: str,
+            raw: str,
+            cap: int,
+            bd,
+            language: str | None = None,
+        ) -> str:
             label = str(s.get(titles.get(title, title)) or title)
             body = html.escape(clip(raw, cap))
             if language:
                 body = f'<code class="language-{language}">{body}</code>'
             body = f"<pre>{body}</pre>"
             lines = raw.count("\n") + 1
+
+            if title == "code":
+                if len(raw) > 200 or raw.count("\n") > 4:
+                    return f"<details><summary><b>{label}</b> ({lines})</summary>{body}</details>"
+                return body
+
             if title == "error":
                 head = (
                     bd(label, "danger")
@@ -511,39 +678,33 @@ class EvalModule(loader.ModuleBase):
                 )
                 short = lines <= 12 and len(raw) <= 700
                 return (
-                    f"<p>{head}</p>\n<details{' open' if short else ''}>"
-                    f"<summary>{lines}</summary>{body}</details>"
+                    f"<details{' open' if short else ''}>"
+                    f"<summary>{head} ({lines})</summary>{body}</details>"
                 )
-            if lines > 12 or len(raw) > 700:
-                return (
-                    f"<details><summary><b>{label}</b> ({lines})</summary>{body}</details>"
-                )
-            head = (
-                bd(label, "danger")
-                if title == "error" and self._cfg("error_pills")
-                else f"<b>{label}</b>"
-            )
-            return f"<p>{head}</p>\n{body}"
 
-        def make_for(cap, note):
+            if lines > 12 or len(raw) > 700:
+                return f"<details><summary><b>{label}</b> ({lines})</summary>{body}</details>"
+            if title == "output" and len(sections) == 1:
+                return body
+            return f"<p><b>{label}</b></p>\n{body}"
+
+        def make_for(cap: int, note: bool):
             def make(badges: bool) -> str:
-                def bd(text, style=None):
-                    if not badges:
-                        return f"<code>{text}</code>"
-                    return badge(text, style)
+                def bd(text: str, style: str | None = None) -> str:
+                    return badge(text, style) if badges else f"<code>{text}</code>"
 
                 st = bd(good, "success") if ok else bd(bad, "danger")
                 parts = [
                     f"<blockquote>{icon} {bd(lang, 'primary')} {st}</blockquote>",
                     block("code", shown_code, cap, bd, lang.lower()),
                 ]
-                parts += [block(t, raw, cap, bd) for t, raw in sections]
+                parts.extend(block(t, raw, cap, bd) for t, raw in sections)
                 parts.append(
                     f"<p>{bd(str(elapsed) + ' ' + str(s.get('ms') or 'ms'))}</p>"
                 )
                 if badges and self._cfg("copy_buttons"):
-                    def copy_pill(label, value):
-                        safe = html.escape(value[:256], quote=True)
+                    def copy_pill(label: str, value: str) -> str:
+                        safe = html.escape(value[:_COPY_LIMIT], quote=True)
                         return (
                             f'<tg-button type="copy_text" style="link" text="{safe}">'
                             f"{label}</tg-button>"
@@ -551,10 +712,10 @@ class EvalModule(loader.ModuleBase):
 
                     pills = [copy_pill(words[2], code)]
                     first = next((r for t, r in sections if t != "error"), "")
-                    if first.strip() and len(first.strip()) <= 256:
+                    if first.strip() and len(first.strip()) <= _COPY_LIMIT:
                         pills.append(copy_pill(words[3], first.strip()))
                     parts.append(f"<p>{' '.join(pills)}</p>")
-                if note:
+                if note and not via_guest:
                     parts.append(f"<p>{bd(words[4], 'link')}</p>")
                 return "\n".join(parts)
 
@@ -567,7 +728,7 @@ class EvalModule(loader.ModuleBase):
         try:
             for i, cap in enumerate(caps):
                 if biggest <= cap and i > 0:
-                    break  # a smaller cap would not shrink the card
+                    break
                 cut = biggest > cap
                 path = (
                     self._write_output_file(code, sections)
@@ -580,7 +741,7 @@ class EvalModule(loader.ModuleBase):
                     event, make_for(cap, cut and want_file), premium, path
                 )
                 if embedded:
-                    if cut and want_file and embedded != "embedded":
+                    if cut and want_file and embedded != "embedded" and not via_guest:
                         await self._send_output_file(event, code, sections)
                     return True
             return False
@@ -589,12 +750,10 @@ class EvalModule(loader.ModuleBase):
             return False
         finally:
             for tmp in tmp_files:
-                try:
+                with contextlib.suppress(OSError):
                     os.remove(tmp)
-                except OSError:
-                    pass
 
-    def _write_output_file(self, code: str, sections) -> str:
+    def _write_output_file(self, code: str, sections: list[tuple[str, str]]) -> str:
         body = "\n\n".join(
             [f"# code\n{code}"] + [f"# {t}\n{raw}" for t, raw in sections]
         )
@@ -604,8 +763,7 @@ class EvalModule(loader.ModuleBase):
         return path
 
     async def _embed_file(self, html_text: str, path: str):
-        """The card with the file as a document block inside it (HTML has no
-        document block, so the page is built from the parsed HTML)."""
+        # Rich HTML has no document block tag; append PageBlockDocument to the parsed page.
         try:
             from telethon.extensions import richparser
             from telethon.tl import types as tl_types
@@ -624,10 +782,12 @@ class EvalModule(loader.ModuleBase):
             ]
             return msg
         except Exception as err:
-            self.kernel.logger.debug(f"eval: cannot embed the file ({err})")
+            self.kernel.logger.debug(f"eval: cannot embed file ({err})")
             return None
 
-    async def _send_output_file(self, event, code: str, sections) -> None:
+    async def _send_output_file(
+        self, event: Event, code: str, sections: list[tuple[str, str]]
+    ) -> None:
         body = "\n\n".join(
             [f"# code\n{code}"] + [f"# {t}\n{raw}" for t, raw in sections]
         )
@@ -641,39 +801,70 @@ class EvalModule(loader.ModuleBase):
             self.kernel.logger.debug(f"eval: output file failed ({err})")
 
     async def _is_premium(self) -> bool:
-        cached = getattr(self, "_premium", None)
-        if cached is None:
+        if self._premium is None:
             try:
-                cached = bool(await account_has_premium(self.client))
+                self._premium = bool(await account_has_premium(self.client))
             except Exception:
-                return False  # not cached: ask again next time
-            self._premium = cached
-        return cached
+                return False
+        return self._premium
 
     async def _emo(self, text: str) -> str:
-        """No Premium: custom emoji become tg://emoji links (still emoji)."""
         if await self._is_premium():
             return text
         return tg_emoji_to_link(text)
 
-    async def _send_rich(
-        self, event, make, premium: bool, embed_path: str | None = None
+    async def _send_rich_guest(
+        self, event: Event, make, premium: bool, embed_path: str | None
     ) -> bool | str:
-        """Deliver the card. ``make(badges)`` renders the HTML.
+        text = make(True)
+        if not premium:
+            text = tg_emoji_to_link(text)
+        embed_failed = False
+        for _ in range(3):
+            page = None
+            if embed_path and not embed_failed:
+                page = await self._embed_file(text, embed_path)
+                if page is None:
+                    embed_failed = True
+            kwargs: dict[str, Any] = {"html": text, "fallback": False}
+            if page is not None:
+                kwargs["rich_message"] = page
+            try:
+                await event.edit_rich(**kwargs)
+                return "embedded" if page is not None else True
+            except TypeError:
+                if page is not None:
+                    embed_failed = True
+                    continue
+                return False
+            except Exception as err:
+                msg = str(err)
+                if "not modified" in msg.lower():
+                    return True
+                if page is not None:
+                    embed_failed = True
+                    continue
+                if "EMOJI" in msg or "DOCUMENT_INVALID" in msg:
+                    text = _plain_emoji(text)
+                    continue
+                self.kernel.logger.error(f"eval: guest rich card error: {err}")
+                return False
+        return False
 
-        Premium: first try turning the command message itself into the card
-        (no "via bot"), badges then plain <code> badges if refused. Otherwise,
-        or if Telegram refuses, the inline bot sends it. Without Premium the
-        emoji are links; if even that is refused, ordinary characters.
-        """
+    async def _send_rich(
+        self, event: Event, make, premium: bool, embed_path: str | None = None
+    ) -> bool | str:
+        if _is_guest(event):
+            return await self._send_rich_guest(event, make, premium, embed_path)
+
         if (
             premium
             and not embed_path
             and self._cfg("rich_direct")
             and getattr(event, "out", False)
-            and not getattr(self, "_direct_off", False)
+            and not self._direct_off
         ):
-            variants = [True, False] if getattr(self, "_direct_badges", True) else [False]
+            variants = [True, False] if self._direct_badges else [False]
             last = ""
             for badges in variants:
                 text = make(badges)
@@ -713,17 +904,20 @@ class EvalModule(loader.ModuleBase):
                     return "embedded" if page is not None else True
             except Exception as err:
                 self.kernel.logger.error(f"eval: rich card error: {err}")
-            text = _plain_emoji(make(True))  # retry once without custom emoji
+            text = _plain_emoji(make(True))
         return False
 
     async def _run_subprocess(
-        self, code: str, cmd: list[str], ext: str, lang_name: str, timeout: int = 30
+        self, code: str, cmd: list[str], ext: str, lang_name: str
     ) -> tuple[str, str | None, float]:
-        code = html.unescape(code).replace("\u00a0", " ")
+        code = _clean_code(code)
+        timeout_val = int(self._cfg("timeout", 30) or 0)
+        timeout = timeout_val if timeout_val > 0 else None
         start = time.time()
         tmp = tempfile.NamedTemporaryFile(
             suffix=ext, mode="w", delete=False, encoding="utf-8"
         )
+        exe: str | None = None
         try:
             tmp.write(code)
             tmp.close()
@@ -745,32 +939,21 @@ class EvalModule(loader.ModuleBase):
                 except TimeoutError:
                     compile_proc.kill()
                     await compile_proc.wait()
-                    elapsed = round((time.time() - start) * 1000, 2)
-                    return "", f"⏱ rustc timeout ({timeout}s)", elapsed
-                cerr_text = cerr.decode("utf-8", errors="replace").strip()
+                    return "", f"⏱ rustc timeout ({timeout}s)", round((time.time() - start) * 1000, 2)
+                cerr_text = _normalize_output(cerr.decode("utf-8", errors="replace"))
                 if compile_proc.returncode != 0:
-                    elapsed = round((time.time() - start) * 1000, 2)
-                    try:
-                        os.unlink(exe)
-                    except Exception:
-                        pass
-                    return "", cerr_text or "Rust compilation failed", elapsed
+                    return "", cerr_text or "Rust compilation failed", round((time.time() - start) * 1000, 2)
                 if not os.path.isfile(exe):
-                    elapsed = round((time.time() - start) * 1000, 2)
-                    try:
-                        os.unlink(exe)
-                    except Exception:
-                        pass
-                    return "", "Rust compilation produced no binary", elapsed
+                    return "", "Rust compilation produced no binary", round((time.time() - start) * 1000, 2)
                 proc = await asyncio.create_subprocess_exec(
                     exe,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                 )
             else:
-                full_cmd = [*cmd, tmp.name]
                 proc = await asyncio.create_subprocess_exec(
-                    *full_cmd,
+                    *cmd,
+                    tmp.name,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                 )
@@ -782,16 +965,11 @@ class EvalModule(loader.ModuleBase):
             except TimeoutError:
                 proc.kill()
                 await proc.wait()
-                elapsed = round((time.time() - start) * 1000, 2)
-                return "", f"⏱ Timeout ({timeout}s)", elapsed
+                return "", f"⏱ Timeout ({timeout}s)", round((time.time() - start) * 1000, 2)
+
             elapsed = round((time.time() - start) * 1000, 2)
-            out = stdout.decode("utf-8", errors="replace").strip()
-            err = stderr.decode("utf-8", errors="replace").strip()
-            if lang_name == "Rust":
-                try:
-                    os.unlink(exe)
-                except Exception:
-                    pass
+            out = _normalize_output(stdout.decode("utf-8", errors="replace"))
+            err = _normalize_output(stderr.decode("utf-8", errors="replace"))
             if proc.returncode != 0 and err:
                 return out or "", err, elapsed
             if out:
@@ -800,16 +978,15 @@ class EvalModule(loader.ModuleBase):
                 return "", err, elapsed
             return "[done]", None, elapsed
         except FileNotFoundError:
-            elapsed = round((time.time() - start) * 1000, 2)
-            return "", self.strings("not_installed", lang=lang_name), elapsed
-        except Exception as e:
-            elapsed = round((time.time() - start) * 1000, 2)
-            return "", str(e), elapsed
+            return "", self.strings("not_installed", lang=lang_name), round((time.time() - start) * 1000, 2)
+        except Exception as err:
+            return "", str(err), round((time.time() - start) * 1000, 2)
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp.name)
-            except Exception:
-                pass
+            if exe:
+                with contextlib.suppress(OSError):
+                    os.unlink(exe)
 
     async def _format_subprocess_output(
         self,
@@ -822,6 +999,15 @@ class EvalModule(loader.ModuleBase):
     ) -> None:
         lang_emoji = LANG_EMOJI.get(lang_key, CUSTOM_EMOJI["💠"])
         s = self.strings
+        max_lines = int(self._cfg("max_lines", 0) or 0)
+        output = _truncate_lines(output, max_lines)
+        if error:
+            error = _truncate_lines(error, max_lines)
+
+        lang_name = _LANG_SPECS.get(lang_key, (lang_key, [], ""))[0]
+        sections = [("output", output or ""), ("error", error or "")]
+        if await self._rich_card(event, lang_name, code, sections, not error, elapsed):
+            return
 
         if error:
             result_text = f'{CUSTOM_EMOJI["❌"]} <code>{html.escape(error)}</code>'
@@ -838,64 +1024,56 @@ class EvalModule(loader.ModuleBase):
             result_header = s["result_header_empty"]
 
         code_display = html.escape(code[:1000]) + ("..." if len(code) > 1000 else "")
-
-        name = {"js": "JavaScript", "rb": "Ruby", "go": "Go", "rs": "Rust"}.get(
-            lang_key, lang_key
-        )
-        sections = [("output", output or ""), ("error", error or "")]
-        if await self._rich_card(event, name, code, sections, not error, elapsed):
+        if len(result_text) > 4000:
+            await self._deliver_plain_file(
+                event,
+                lang_emoji,
+                code_display,
+                error or output,
+                "result.txt",
+                elapsed,
+            )
             return
 
-        if len(str(result_text)) > 4000:
-            file_content = error or output
-            fio = io.BytesIO(file_content.encode("utf-8", errors="replace"))
-            fio.name = "result.txt"
-            response = f"""{lang_emoji} <b>{s["code"]}</b>
-<blockquote expandable><code>{code_display}</code></blockquote>
-{CUSTOM_EMOJI["🧬"]} <b>{s["result_file"]}</b>
-<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
-            response = await self._emo(response)
-            try:
-                await self.edit(
-                    event, response, file=fio, as_html=True, force_document=True
-                )
-            except Exception:
-                try:
-                    await self.client.send_file(
-                        event.chat_id,
-                        file=fio,
-                        caption=response,
-                        parse_mode="html",
-                        reply_to=event.id,
-                        force_document=True,
-                    )
-                except Exception:
-                    pass
-        else:
-            if error:
-                result_block = f"<blockquote expandable>{result_text}</blockquote>"
-            else:
-                result_block = f"<blockquote expandable><code>{html.escape(output)}</code></blockquote>"
-            response = f"""{lang_emoji} <b>{s["code"]}</b>
-<blockquote expandable><code>{code_display}</code></blockquote>
-{CUSTOM_EMOJI["🧬"]} <b>{result_header}</b>
-{result_block}
-<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> <code>{elapsed}{s["ms"]}</code></blockquote>"""
-            response = await self._emo(response)
-            try:
-                await self.edit(event, response, as_html=True)
-            except Exception:
-                pass
+        result_block = (
+            f"<blockquote expandable>{result_text}</blockquote>"
+            if error
+            else f"<blockquote expandable><pre><code>{html.escape(output)}</code></pre></blockquote>"
+        )
+        response = (
+            f'{lang_emoji} <b>{s["code"]}</b>\n'
+            f"<blockquote expandable><pre><code>{code_display}</code></pre></blockquote>\n"
+            f'{CUSTOM_EMOJI["🧬"]} <b>{result_header}</b>\n'
+            f"{result_block}\n"
+            f'<blockquote>{CUSTOM_EMOJI["💠"]} <i>{s["executed_in"]}</i> '
+            f'<code>{elapsed}{s["ms"]}</code></blockquote>'
+        )
+        await self._edit_plain(event, await self._emo(response))
 
-    async def _handle_piped(
-        self, event, code: str, out: str, err, elapsed, lang: str, tb_raw=None
+    @staticmethod
+    def _handle_piped(
+        event: Event, out: str, err: str | None, tb_raw: str | None = None
     ) -> bool:
-        piped = getattr(event, "piped", False)
-        if not piped:
+        if not getattr(event, "piped", False):
             return False
-        result = out if not err else err
-        event.pipe_output = tb_raw or result
+        event.pipe_output = tb_raw or (err if err else out)
         return True
+
+    async def _run_lang(self, event: Event, lang_key: str) -> None:
+        code = _clean_code(self.args_raw(event))
+        pipe_input = getattr(event, "pipe_input", None) or ""
+        if not code and pipe_input:
+            code = pipe_input
+        if not code:
+            await self._edit_plain(event, f'❌ {self.strings(f"usage_{lang_key}")}')
+            return
+        _, cmd, ext = _LANG_SPECS[lang_key]
+        out, err, elapsed = await self._run_subprocess(
+            code, cmd, ext, self.strings(f"lang_{lang_key}")
+        )
+        if self._handle_piped(event, out, err):
+            return
+        await self._format_subprocess_output(event, code, out, err, elapsed, lang_key)
 
     @loader.command(
         "js",
@@ -904,19 +1082,7 @@ class EvalModule(loader.ModuleBase):
         doc_ru="<кoд> выпoлнить JavaScript (Node.js) кoд",
     )
     async def cmd_js(self, event: Event) -> None:
-        code = self.args_raw(event).strip()
-        pipe_input = getattr(event, "pipe_input", None) or ""
-        if not code and pipe_input:
-            code = pipe_input
-        if not code:
-            await self.edit(event, f'❌ {self.strings("usage_js")}', parse_mode="html")
-            return
-        out, err, elapsed = await self._run_subprocess(
-            code, ["node"], ".js", self.strings("lang_js")
-        )
-        if await self._handle_piped(event, code, out, err, elapsed, "js"):
-            return
-        await self._format_subprocess_output(event, code, out, err, elapsed, "js")
+        await self._run_lang(event, "js")
 
     @loader.command(
         "rb",
@@ -925,19 +1091,7 @@ class EvalModule(loader.ModuleBase):
         doc_ru="<кoд> выпoлнить Ruby кoд",
     )
     async def cmd_rb(self, event: Event) -> None:
-        code = self.args_raw(event).strip()
-        pipe_input = getattr(event, "pipe_input", None) or ""
-        if not code and pipe_input:
-            code = pipe_input
-        if not code:
-            await self.edit(event, f'❌ {self.strings("usage_rb")}', parse_mode="html")
-            return
-        out, err, elapsed = await self._run_subprocess(
-            code, ["ruby"], ".rb", self.strings("lang_rb")
-        )
-        if await self._handle_piped(event, code, out, err, elapsed, "rb"):
-            return
-        await self._format_subprocess_output(event, code, out, err, elapsed, "rb")
+        await self._run_lang(event, "rb")
 
     @loader.command(
         "go",
@@ -946,19 +1100,7 @@ class EvalModule(loader.ModuleBase):
         doc_ru="<кoд> выпoлнить Go кoд",
     )
     async def cmd_go(self, event: Event) -> None:
-        code = self.args_raw(event).strip()
-        pipe_input = getattr(event, "pipe_input", None) or ""
-        if not code and pipe_input:
-            code = pipe_input
-        if not code:
-            await self.edit(event, f'❌ {self.strings("usage_go")}', parse_mode="html")
-            return
-        out, err, elapsed = await self._run_subprocess(
-            code, ["go", "run"], ".go", self.strings("lang_go")
-        )
-        if await self._handle_piped(event, code, out, err, elapsed, "go"):
-            return
-        await self._format_subprocess_output(event, code, out, err, elapsed, "go")
+        await self._run_lang(event, "go")
 
     @loader.command(
         "rs",
@@ -967,16 +1109,4 @@ class EvalModule(loader.ModuleBase):
         doc_ru="<кoд> выпoлнить Rust кoд",
     )
     async def cmd_rs(self, event: Event) -> None:
-        code = self.args_raw(event).strip()
-        pipe_input = getattr(event, "pipe_input", None) or ""
-        if not code and pipe_input:
-            code = pipe_input
-        if not code:
-            await self.edit(event, f'❌ {self.strings("usage_rs")}', parse_mode="html")
-            return
-        out, err, elapsed = await self._run_subprocess(
-            code, ["rustc"], ".rs", self.strings("lang_rs")
-        )
-        if await self._handle_piped(event, code, out, err, elapsed, "rs"):
-            return
-        await self._format_subprocess_output(event, code, out, err, elapsed, "rs")
+        await self._run_lang(event, "rs")

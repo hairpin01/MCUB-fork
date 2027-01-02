@@ -134,11 +134,11 @@ class TestConfigModule:
         assert isinstance(config_module.CUSTOM_EMOJI, dict)
 
     def test_config_has_register(self):
-        """Test config module has register function"""
+        """Test config module is a ModuleBase subclass"""
         import core.modules.config as config_module
+        from core.lib.loader.module_base import ModuleBase
 
-        assert hasattr(config_module, "register")
-        assert callable(config_module.register)
+        assert issubclass(config_module.ConfigModule, ModuleBase)
 
     def test_config_has_type_emojis(self):
         """Test config module has TYPE_EMOJIS"""
@@ -155,7 +155,7 @@ class TestConfigModule:
 
         source = inspect.getsource(config_module)
         reveal_start = source.index('elif data.startswith("cfg_module_reveal_"):')
-        reveal_end = source.index("    def _set_event_command_text", reveal_start)
+        reveal_end = source.index("kernel.register_inline_handler(name, handler)", reveal_start)
         reveal_handler = source[reveal_start:reveal_end]
         callback_handler = source[
             source.index("async def config_callback_handler(cb_event):") : reveal_end
@@ -168,7 +168,7 @@ class TestConfigModule:
         assert "html.escape(value_text)" in reveal_handler
         assert 'data=b"cfg_ephemeral_close"' in reveal_handler
         assert "await cb_event.delete()" in callback_handler
-        assert 'register_callback_handler("cfg_ephemeral_close"' in source
+        assert '"cfg_ephemeral_close",' in source
 
     def test_config_result_handler_handles_validation_error_in_form(self):
         """ValidationError in inline config result must edit form, not global error."""
@@ -216,6 +216,7 @@ class TestConfigModule:
     def test_cfg_uses_callback_form_and_module_mode_by_default(self):
         """cfg opens cached module/key callbacks through a self-clicked form."""
         import inspect
+        import re
 
         import core.modules.config as config_module
 
@@ -225,7 +226,7 @@ class TestConfigModule:
         assert 'Button.inline(" ", data=callback_data)' in source
         assert "await message.click()" in source
         assert "except DataInvalidError:" in source
-        assert 'event.chat_id,\n                    "cfg",' in source
+        assert re.search(r'event\.chat_id,\s+"cfg",', source)
         assert 'command_args[0] in {"-k", "--kernel"}' in source
         assert 'f"module_cfg_view_{key_id}".encode()' in source
         assert 'f"cfg_view_{key_id}".encode()' in source

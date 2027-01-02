@@ -29,11 +29,9 @@ def test_settings_exposes_heroku_alias_import_export_names():
 def test_config_exposes_heroku_wrappers():
     source = _source("core/modules/config.py")
 
-    _ASSERT.assertIn('@kernel.register.command(\n        "config"', source)
-    _ASSERT.assertIn('@kernel.register.command(\n        "fconfig"', source)
-    _ASSERT.assertIn('_set_event_command_text(event, "cfg", rest)', source)
-    _ASSERT.assertIn('_set_event_command_text(event, "fcfg", rest)', source)
-    _ASSERT.assertIn('f"module {module_name} set {key} {value}"', source)
+    _ASSERT.assertIn('alias="config"', source)
+    _ASSERT.assertIn('alias="fconfig"', source)
+    _ASSERT.assertIn('_set_event_command_text(event, "fcfg", f"set {key} {value}")', source)
 
 
 def test_tester_supports_heroku_ping_placeholders():

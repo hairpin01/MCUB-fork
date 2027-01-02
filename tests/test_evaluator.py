@@ -1,16 +1,12 @@
+import meval
 import pytest
 
-from core.modules.evaluator import (
-    _NO_RETURN,
-    _compile_eval_function,
-    _format_eval_value,
-)
+from core.modules.evaluator import _format_eval_value
 
 
 async def _run_eval(code: str):
-    scope = {"_NO_RETURN": _NO_RETURN}
-    exec(_compile_eval_function(code), scope)
-    return await scope["__exec"]()
+    scope = {"__name__": "__main__", "__package__": None}
+    return await meval.meval(code, scope, **scope)
 
 
 @pytest.mark.asyncio
@@ -19,8 +15,8 @@ async def test_eval_auto_returns_last_expression():
 
 
 @pytest.mark.asyncio
-async def test_eval_no_expression_returns_sentinel():
-    assert await _run_eval("x = 1") is _NO_RETURN
+async def test_eval_no_expression_returns_none():
+    assert await _run_eval("x = 1") is None
 
 
 @pytest.mark.asyncio

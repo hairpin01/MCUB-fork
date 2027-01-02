@@ -1057,6 +1057,7 @@ class TestInlineRichForm:
         assert form_data["rich_parse_mode"] == "html"
         assert form_data["rich_rtl"] is True
         assert form_data["rich_noautolink"] is True
+        assert form_data["_inline_placeholder"] is True
         assert form_data["_ttl"] == 123
 
     @pytest.mark.asyncio
@@ -1108,6 +1109,7 @@ class TestInlineRichForm:
         assert kwargs["rich_text"] == "<h1>Title</h1>"
         assert kwargs["rich_parse_mode"] == "html"
         assert kwargs["rich_rtl"] is True
+        assert kwargs["buttons"][0][0].text == " "
 
     @pytest.mark.asyncio
     async def test_rich_form_query_passes_photo_to_rich_article(self):

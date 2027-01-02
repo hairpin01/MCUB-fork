@@ -7,9 +7,12 @@ Unit tests for logger.py
 
 import asyncio
 import sys
+import threading
+import time
 import types
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
@@ -107,6 +110,8 @@ def _make_kernel(*, log_chat_id=123456):
     k.cache.get.return_value = None
     k.cache.set.return_value = None
     k.logger = MagicMock()
+    k.inline_callback_map = {}
+    k._inline_cb_lock = threading.Lock()
 
     bot = AsyncMock()
     bot.is_user_authorized = AsyncMock(return_value=True)
@@ -389,6 +394,31 @@ class TestHandleError(unittest.TestCase):
             run(kl.handle_error(e, message="src"))
         k.bot_client.send_message.assert_not_called()
 
+    def test_fingerprint_ignores_error_message_and_counts_duplicates(self):
+        class Cache:
+            def __init__(self):
+                self.values = {}
+
+            def get(self, key, default=None):
+                return self.values.get(key, default)
+
+            def set(self, key, value, ttl=None):
+                self.values[key] = value
+
+        k = _make_kernel()
+        k.cache = Cache()
+        kl = KernelLogger(k)
+
+        for message in ("first detail", "different detail"):
+            try:
+                raise ValueError(message)
+            except ValueError as error:
+                run(kl.handle_error(error, message="same source"))
+
+        k.bot_client.send_message.assert_called_once()
+        count_key = next(key for key in k.cache.values if key.startswith("err_count:"))
+        self.assertEqual(k.cache.values[count_key], 2)
+
     def test_message_contains_source(self):
         k = _make_kernel()
         kl = KernelLogger(k)
@@ -434,6 +464,82 @@ class TestHandleError(unittest.TestCase):
         call_args = k.bot_client.send_message.call_args
         sent_text = call_args[1].get("message") or call_args[0][1]
         self.assertNotIn("supersecret123", sent_text)
+
+    def test_error_buttons_use_generated_tokens_and_logger_handlers(self):
+        class Cache:
+            def __init__(self):
+                self.values = {}
+
+            def get(self, key, default=None):
+                return self.values.get(key, default)
+
+            def set(self, key, value, ttl=None):
+                self.values[key] = value
+
+        k = _make_kernel()
+        k.cache = Cache()
+        kl = KernelLogger(k)
+
+        for error_id in ("err_first", "err_second"):
+            run(
+                kl._send_error_with_traceback(
+                    "error",
+                    "traceback",
+                    error_id=error_id,
+                    error_type="ValueError",
+                    source="worker.py:12 in worker",
+                    source_func="worker",
+                )
+            )
+
+        sent_buttons = k.bot_client.send_message.call_args.kwargs["buttons"][0]
+
+        def button_text(button):
+            return button["text"] if isinstance(button, dict) else button.text
+
+        def button_data(button):
+            if isinstance(button, dict):
+                return button["data"]
+            return button.type.data
+
+        similar_button = next(
+            button for button in sent_buttons if "Similar" in button_text(button)
+        )
+        for button in sent_buttons:
+            token = button_data(button).decode()
+            self.assertIn(token, k.inline_callback_map)
+            self.assertGreater(
+                k.inline_callback_map[token]["expires_at"] - time.time(),
+                23 * 60 * 60,
+            )
+        self.assertEqual(
+            k.inline_callback_map[button_data(sent_buttons[0]).decode()]["handler"],
+            kl._handle_show_traceback,
+        )
+        self.assertEqual(
+            k.inline_callback_map[button_data(sent_buttons[-1]).decode()]["handler"],
+            kl._handle_mute_error,
+        )
+        self.assertEqual(
+            k.inline_callback_map[button_data(similar_button).decode()]["handler"],
+            kl._handle_find_similar,
+        )
+
+        kl._error_strings = lambda: {
+            "similar_errors": "Similar errors",
+            "no_similar_errors": "No similar errors",
+        }
+        callback_event = SimpleNamespace(answer=AsyncMock(), edit=AsyncMock())
+        entry = k.inline_callback_map[button_data(similar_button).decode()]
+        run(entry["handler"](callback_event, *entry["args"]))
+
+        callback_buttons = callback_event.edit.call_args.kwargs["buttons"]
+        self.assertEqual(len(callback_buttons), 2)
+        for row in callback_buttons:
+            token = button_data(row[0]).decode()
+            callback = k.inline_callback_map[token]
+            self.assertEqual(callback["handler"], kl._handle_show_traceback)
+            self.assertIn(callback["args"][0], {"err_first", "err_second"})
 
 
 class TestConvenienceHelpers(unittest.TestCase):

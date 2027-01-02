@@ -48,7 +48,7 @@ _LOG_MAX_BYTES = 10 * 1024 * 1024
 _LOG_BACKUP_COUNT = 5
 _CONSOLE_LOG_LEVEL = logging.WARNING
 _DEDUP_TTL = 60
-_TRACE_CACHE_TTL = 300
+_TRACE_CACHE_TTL = 24 * 60 * 60
 _AUTHORIZATION_CACHE_TTL = 10
 _STACK_INSPECT_DEPTH = 10
 _MAX_ERROR_TEXT_LEN = 500
@@ -155,6 +155,19 @@ def strip_html(text: str) -> str:
 def _sig_hash(text: str) -> str:
     """Short, stable SHA-256 hex digest used as a compact cache key."""
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _error_fingerprint(
+    error_type: str, tb: TracebackType | None, fallback_source: str
+) -> str:
+    """Build an error identity from its type and traceback, not its message."""
+    frames = traceback.extract_tb(tb) if tb else []
+    if frames:
+        frame = frames[-1]
+        location = f"{frame.filename}:{frame.lineno}:{frame.name}"
+    else:
+        location = fallback_source
+    return _sig_hash(f"{error_type}\n{location}")
 
 
 def override_text(exception: Exception) -> str | None:
@@ -586,32 +599,95 @@ class KernelLogger:
         if cache:
             cache.set(f"mute:{error_type}:{source}", True, ttl=ttl)
 
-    def _store_mute_target(self, error_type: str, source: str) -> str | None:
-        """Store full mute target and return a callback-safe token."""
-        cache = self.cache
-        if not cache:
-            return None
-        token = uuid.uuid4().hex[:12]
-        cache.set(
-            f"mute_target:{token}",
-            {"error_type": error_type, "source": source},
-            ttl=_TRACE_CACHE_TTL,
-        )
-        return token
+    def _error_button(
+        self,
+        text: str,
+        callback: Callable[..., Awaitable[None]],
+        args: list[object],
+        *,
+        icon: int | None = None,
+    ) -> Button:
+        """Create an error-report button registered with an auto-generated token."""
+        from core_inline.api import make_cb_button
 
-    def get_mute_target(self, token: str) -> dict[str, str] | None:
-        """Return a cached mute target created for an inline button."""
+        return make_cb_button(
+            self.k,
+            text,
+            callback,
+            args=args,
+            ttl=_TRACE_CACHE_TTL,
+            icon=icon,
+        )
+
+    def _error_strings(self) -> Any:
+        from core_inline.strings import get_strings
+
+        return get_strings(self.k)
+
+    async def _answer_error_callback(
+        self, event, text: str, buttons: list[list[Button]] | None = None
+    ) -> None:
+        """Use an ephemeral callback response when available, else edit the message."""
+        for name in ("answer_ephemeral", "ric_answer_ephemeral"):
+            answer = getattr(event, name, None)
+            if callable(answer):
+                await answer(text, parse_mode="html", buttons=buttons)
+                return
+        await event.edit(text, parse_mode="html", buttons=buttons)
+
+    async def _handle_show_traceback(self, event, error_id: str) -> None:
         cache = self.cache
-        if not cache:
-            return None
-        payload = cache.get(f"mute_target:{token}")
-        if not isinstance(payload, dict):
-            return None
-        error_type = str(payload.get("error_type") or "")
-        source = str(payload.get("source") or "")
+        traceback_text = cache.get(f"tb_{error_id}") if cache else None
+        if not traceback_text:
+            await event.answer(
+                f"⚠️ {self._error_strings()['traceback_expired']}", alert=True
+            )
+            return
+
+        if len(traceback_text) > 3800:
+            traceback_text = traceback_text[:3800] + "\n<code>... [truncated]</code>"
+        strings = self._error_strings()
+        await self._answer_error_callback(
+            event,
+            f"<h1>{strings['full_traceback']}:</h1>\n{traceback_text}",
+        )
+
+    async def _handle_find_similar(self, event, func_hash: str) -> None:
+        similar_ids = self.get_similar_errors_by_hash(func_hash)
+        strings = self._error_strings()
+        if not similar_ids:
+            await event.answer(f"📋 {strings['no_similar_errors']}", alert=True)
+            return
+
+        buttons = [
+            [
+                self._error_button(
+                    f"🔍 {error_id}",
+                    self._handle_show_traceback,
+                    [error_id],
+                )
+            ]
+            for error_id in similar_ids
+        ]
+        await self._answer_error_callback(
+            event,
+            f"📋 <b>{strings['similar_errors']} ({len(similar_ids)}):</b>",
+            buttons,
+        )
+
+    async def _handle_mute_error(self, event, error_type: str, source: str) -> None:
         if not error_type or not source:
-            return None
-        return {"error_type": error_type, "source": source}
+            await event.answer(
+                f"⚠️ {self._error_strings()['invalid_request']}", alert=True
+            )
+            return
+
+        self.mute_error(error_type, source)
+        strings = self._error_strings()
+        await event.answer(
+            f"🔕 {strings('muted_for_hour', error_type=html.escape(error_type), source=html.escape(source))}",
+            alert=True,
+        )
 
     def _get_lifetime_info(self, sig_key: str) -> str:
         """Return an HTML blockquote showing first-seen time and occurrence count.
@@ -782,8 +858,11 @@ class KernelLogger:
 
         if error_id:
             buttons.append(
-                Button.inline(
-                    "Traceback", data=f"show_tb:{error_id}", icon=5370872220149099318
+                self._error_button(
+                    "Traceback",
+                    self._handle_show_traceback,
+                    [error_id],
+                    icon=5370872220149099318,
                 )
             )
 
@@ -791,23 +870,23 @@ class KernelLogger:
             count = self._track_similar(source_func, error_id)
             if count > 1:
                 buttons.append(
-                    Button.inline(
+                    self._error_button(
                         f"Similar ({count})",
-                        data=f"find_similar:{_sig_hash(source_func)}",
+                        self._handle_find_similar,
+                        [_sig_hash(source_func)],
                         icon=5267028002650204185,
                     )
                 )
 
         if error_type and source:
-            mute_token = self._store_mute_target(error_type, source)
-            if mute_token:
-                buttons.append(
-                    Button.inline(
-                        "Mute 1h",
-                        data=f"mute_err:{mute_token}",
-                        icon=5451959871257713464,
-                    )
+            buttons.append(
+                self._error_button(
+                    "Mute 1h",
+                    self._handle_mute_error,
+                    [error_type, source],
+                    icon=5451959871257713464,
                 )
+            )
 
         safe_body = mask_sensitive_data(body)
 
@@ -922,13 +1001,14 @@ class KernelLogger:
             )
             return
 
-        signature = f"error:{real_source}:{error_type}:{error}"
-        sig_key = _sig_hash(signature)
-        if self._is_duplicate(signature):
+        sig_key = _error_fingerprint(error_type, error.__traceback__, real_source)
+        lifetime_html = self._get_lifetime_info(sig_key)
+        raw_count = self.cache.get(f"err_count:{sig_key}") if self.cache else 0
+        repeat_count = int(raw_count or 0)
+        if self._is_duplicate(f"error:{sig_key}"):
             return
 
         error_id = f"err_{uuid.uuid4().hex[:8]}"
-        lifetime_html = self._get_lifetime_info(sig_key)
 
         src_esc = html.escape(mask_sensitive_data(display_text), quote=False)
         body = (
@@ -959,10 +1039,6 @@ class KernelLogger:
                 pass
 
         strip_html(mask_sensitive_data(rich.full_stack[:500]))
-
-        # Read repeat count BEFORE _get_lifetime_info increments it again
-        raw_count = self.cache.get(f"err_count:{sig_key}") if self.cache else 0
-        repeat_count = int(raw_count or 0)
 
         await self._send_error_with_traceback(
             body,
@@ -1010,22 +1086,20 @@ class KernelLogger:
             self.k.logger.debug(f"Muted error suppressed: {error_type} in {source}")
             return
 
-        signature = f"error:{source}:{error_type}:{exc_value}"
-        sig_key = _sig_hash(signature)
-        if self._is_duplicate(signature):
+        sig_key = _error_fingerprint(error_type, tb, source)
+        lifetime_html = self._get_lifetime_info(sig_key)
+        raw_count = self.cache.get(f"err_count:{sig_key}") if self.cache else 0
+        repeat_count = int(raw_count or 0)
+        if self._is_duplicate(f"error:{sig_key}"):
             return
 
         rich = RichException.from_exc_info(exc_type, cast(Exception, exc_value), tb)
         error_id = f"err_{uuid.uuid4().hex[:8]}"
-        lifetime_html = self._get_lifetime_info(sig_key)
         _, _, source_func = ErrorFormatter.find_source_location(rich.full_stack)
 
         body = f"{lifetime_html}{rich.message}"
 
         strip_html(mask_sensitive_data(rich.full_stack[:500]))
-
-        raw_count = self.cache.get(f"err_count:{sig_key}") if self.cache else 0
-        repeat_count = int(raw_count or 0)
 
         await self._send_error_with_traceback(
             body,

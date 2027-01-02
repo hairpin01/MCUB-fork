@@ -25,7 +25,6 @@ from telethon.tl.types import (
     MessageEntityMention,
     MessageEntityTextUrl,
     UpdateBotCallbackQuery,
-    UpdateBotInlineSend,
     UpdateInlineBotCallbackQuery,
 )
 
@@ -99,7 +98,7 @@ def register_inline_id_waiter(kernel: Any, form_id: str) -> asyncio.Future:
     return fut
 
 
-def resolve_inline_id_waiter(kernel: Any, form_id: str, inline_id: str) -> None:
+def resolve_inline_id_waiter(kernel: Any, form_id: str, inline_id: Any) -> None:
     """Wake up whoever is waiting for this form's inline message id."""
     waiters = getattr(kernel, "_inline_id_waiters", None)
     if not isinstance(waiters, dict):
@@ -110,8 +109,11 @@ def resolve_inline_id_waiter(kernel: Any, form_id: str, inline_id: str) -> None:
 
 
 async def wait_inline_id(
-    kernel: Any, form_id: str, timeout: float = 10.0
-) -> str | None:
+    kernel: Any,
+    form_id: str,
+    timeout: float = 10.0,
+    waiter: asyncio.Future | None = None,
+) -> Any | None:
     """Wait for the ``inline_message_id`` of an already-sent inline result.
 
     ``messages.sendInlineBotResult`` returns before Telegram notifies the bot
@@ -121,7 +123,7 @@ async def wait_inline_id(
     """
     cache = getattr(kernel, "cache", None)
 
-    def _cached() -> str | None:
+    def _cached() -> Any | None:
         data = cache.get(form_id) if cache is not None else None
         return data.get("inline_message_id") if data else None
 
@@ -129,9 +131,9 @@ async def wait_inline_id(
     if known:
         return known
 
-    fut = register_inline_id_waiter(kernel, form_id)
+    fut = waiter or register_inline_id_waiter(kernel, form_id)
     try:
-        await asyncio.wait_for(asyncio.shield(fut), timeout)
+        resolved = await asyncio.wait_for(asyncio.shield(fut), timeout)
     except (TimeoutError, asyncio.CancelledError):
         return _cached()
     finally:
@@ -139,7 +141,23 @@ async def wait_inline_id(
         if isinstance(waiters, dict):
             waiters.pop(form_id, None)
 
-    return _cached()
+    return resolved or _cached()
+
+
+async def clear_inline_form_placeholder(
+    kernel: Any, inline_message_id: Any
+) -> None:
+    """Remove the temporary callback markup used to obtain an inline id."""
+    if not is_inline_message_id(inline_message_id):
+        return
+
+    client = getattr(kernel, "bot_client", None) or getattr(kernel, "client", None)
+    if client is None:
+        return
+
+    await client.edit_message(
+        inline_message_id,
+    )
 
 
 class _RawCallbackUpdateAdapter:
@@ -556,135 +574,148 @@ class InlineHandlers:
         # InlineHandlers is instantiated many times throughout the codebase
         # (once per inline_form/inline_query_and_click/... call). Each call
         # to .on() registers a brand new closure, and Telethon does not
-        # deduplicate handlers - so without this guard, UpdateBotInlineSend
-        # would trigger inline_temp handlers once per InlineHandlers instance
+        # deduplicate handlers - so without this guard, InlineSend would
+        # trigger inline_temp handlers once per InlineHandlers instance
         # ever created, causing handlers to fire multiple times.
         if getattr(self.bot_client, "_mcub_inline_send_handler_registered", False):
             return
         self.bot_client._mcub_inline_send_handler_registered = True
 
-        @on(events.Raw(types=UpdateBotInlineSend))
+        @on(events.InlineSend)
         async def inline_send_handler(event):
+            msg_id = event.msg_id
+            inline_msg_id = msg_id if is_inline_message_id(msg_id) else None
 
-            self.kernel.logger.debug(
-                "[InlineHandlers] RAW event: %s",
-                type(event).__name__,
+            temp_uuid = str(event.id)
+            form_id = ""
+            for candidate in (
+                getattr(event, "text", None),
+                getattr(event, "query", None),
+                getattr(event, "id", None),
+            ):
+                if not isinstance(candidate, str):
+                    continue
+                candidate = candidate.strip()
+                if candidate.startswith("form_") and self.kernel.cache.get(candidate):
+                    form_id = candidate
+                    break
+            cache_key = f"inline_temp_{temp_uuid}"
+            temp_data = (
+                self.kernel.cache.get(cache_key)
+                if hasattr(self.kernel, "cache")
+                else None
             )
 
-            if isinstance(event, UpdateBotInlineSend):
-                msg_id = event.msg_id
-                inline_msg_id_str = (
-                    _serialize_inline_message_id(msg_id)
-                    if is_inline_message_id(msg_id)
-                    else None
-                )
+            if temp_data:
+                # Use the actual submitted value, not the last preview. Telegram
+                # can deliver multiple previews out of order for one token.
+                expires = temp_data.get("expires_at")
+                if expires and expires <= time.time():
+                    return
+                query_user = temp_data.get("query_user")
+                if query_user is not None and query_user != event.user_id:
+                    return
 
-                temp_uuid = str(event.id)
-                cache_key = f"inline_temp_{temp_uuid}"
-                temp_data = (
-                    self.kernel.cache.get(cache_key)
-                    if hasattr(self.kernel, "cache")
-                    else None
-                )
+            if form_id:
+                resolve_inline_id_waiter(self.kernel, form_id, inline_msg_id)
 
-                if temp_data:
-                    # Use the actual submitted value, not the last preview. Telegram
-                    # can deliver multiple previews out of order for one token.
-                    expires = temp_data.get("expires_at")
-                    if expires and expires <= time.time():
-                        return
-                    query_user = temp_data.get("query_user")
-                    if query_user is not None and query_user != event.user_id:
-                        return
-
-                if inline_msg_id_str:
-                    self.kernel.logger.debug(
-                        f"[InlineHandlers] UpdateBotInlineSend: form_id={event.id} inline_msg_id={inline_msg_id_str}"
-                    )
-                else:
-                    # The update arrived, so stop anyone waiting on this form -
-                    # but msg_id is absent and will not turn up in a later
-                    # update. Telegram omits it when the result was sent from
-                    # the same account that answered the query, which is the
-                    # usual case for MCUB's own subinline.form().
-                    self.kernel.logger.debug(
-                        "[InlineHandlers] UpdateBotInlineSend without msg_id "
-                        "form_id=%s: message is not inline-editable",
-                        event.id,
-                    )
-                    resolve_inline_id_waiter(self.kernel, str(event.id), None)
-
-                if inline_msg_id_str:
-                    if temp_data:
-                        # Store it for inline_temp too, otherwise a message sent
-                        # through a temporary handler stays uneditable.
-                        temp_data["inline_message_id"] = inline_msg_id_str
-                        self.kernel.cache.set(
-                            cache_key,
-                            temp_data,
-                            ttl=max(1, int(expires - time.time())) if expires else 3600,
-                        )
-                    form_data = self.kernel.cache.get(event.id)
-                    if form_data:
-                        form_data["inline_message_id"] = inline_msg_id_str
-                        self.kernel.cache.set(
-                            event.id, form_data, ttl=form_data.get("_ttl", 3600)
-                        )
-
+            if inline_msg_id is not None:
                 self.kernel.logger.debug(
-                    "[InlineHandlers] inline_temp cache lookup: "
-                    "temp_uuid=%s cache_key=%s has_cache=%s found=%s",
-                    temp_uuid,
-                    cache_key,
-                    hasattr(self.kernel, "cache"),
-                    temp_data is not None,
+                    "[InlineHandlers] InlineSend: form_id=%s inline_msg_id=%s",
+                    event.id,
+                    _serialize_inline_message_id(inline_msg_id),
+                )
+            else:
+                self.kernel.logger.debug(
+                    "[InlineHandlers] InlineSend without msg_id "
+                    "form_id=%s: message is not inline-editable",
+                    event.id,
                 )
 
+            if inline_msg_id is not None:
                 if temp_data:
-                    allow_user = temp_data.get("allow_user")
-                    user_id = getattr(event, "user_id", None)
+                    # Store it for inline_temp too, otherwise a message sent
+                    # through a temporary handler stays uneditable.
+                    temp_data["inline_message_id"] = inline_msg_id
+                    self.kernel.cache.set(
+                        cache_key,
+                        temp_data,
+                        ttl=max(1, int(expires - time.time())) if expires else 3600,
+                    )
+                if form_id:
+                    form_data = self.kernel.cache.get(form_id)
+                    if form_data:
+                        form_data["inline_message_id"] = inline_msg_id
+                        self.kernel.cache.set(
+                            form_id, form_data, ttl=form_data.get("_ttl", 3600)
+                        )
+                        if form_data.get("_inline_placeholder"):
+                            try:
+                                await clear_inline_form_placeholder(
+                                    self.kernel, inline_msg_id
+                                )
+                            except Exception as error:
+                                self.kernel.logger.warning(
+                                    "[InlineHandlers] failed to clear form placeholder: %s",
+                                    error,
+                                )
 
-                    if allow_user:
-                        if allow_user != "all":
-                            # allow_user is a user ID (or list) from inline_temp.
-                            # callback_permissions is for callback tokens only;
-                            # inline_temp stores allow_user directly in temp_data.
-                            is_allowed = False
-                            if isinstance(allow_user, int):
-                                is_allowed = user_id == allow_user
-                            elif isinstance(allow_user, (list, tuple)):
-                                is_allowed = user_id in allow_user
-                            if not is_allowed:
-                                if hasattr(event, "answer"):
-                                    await event.answer("Not allowed", alert=True)
-                                return
+            self.kernel.logger.debug(
+                "[InlineHandlers] inline_temp cache lookup: "
+                "temp_uuid=%s cache_key=%s has_cache=%s found=%s",
+                temp_uuid,
+                cache_key,
+                hasattr(self.kernel, "cache"),
+                temp_data is not None,
+            )
 
-                    handler = temp_data.get("handler")
-                    data = temp_data.get("data")
-                    query_args = temp_data.get("query_args", "")
+            if temp_data:
+                allow_user = temp_data.get("allow_user")
+                user_id = getattr(event, "user_id", None)
 
-                    submitted = getattr(event, "query", None)
-                    if isinstance(submitted, str):
-                        token, _, value = submitted.partition(" ")
-                        if token.lower() == temp_uuid:
-                            query_args = value
-
-                    if handler:
-                        # inline_temp handlers may take (event,),
-                        # (event, args) or (event, args, data). A bound wrapper
-                        # already has `self` bound, so inspect.signature() reports
-                        # only the arguments that still have to be supplied.
-                        try:
-                            arity = len(inspect.signature(handler).parameters)
-                        except (TypeError, ValueError):
-                            arity = 3
-                        args = (event, query_args, data)[: max(1, min(arity, 3))]
-                        try:
-                            await handler(*args)
-                        except Exception as e:
-                            self.kernel.logger.error(f"inline_temp handler error: {e}")
+                if allow_user:
+                    if allow_user != "all":
+                        # allow_user is a user ID (or list) from inline_temp.
+                        # callback_permissions is for callback tokens only;
+                        # inline_temp stores allow_user directly in temp_data.
+                        is_allowed = False
+                        if isinstance(allow_user, int):
+                            is_allowed = user_id == allow_user
+                        elif isinstance(allow_user, (list, tuple)):
+                            is_allowed = user_id in allow_user
+                        if not is_allowed:
                             if hasattr(event, "answer"):
-                                await event.answer(f"Error: {e}", alert=True)
+                                await event.answer("Not allowed", alert=True)
+                            return
+
+                handler = temp_data.get("handler")
+                data = temp_data.get("data")
+                query_args = temp_data.get("query_args", "")
+
+                submitted = getattr(event, "text", None) or getattr(
+                    event, "query", None
+                )
+                if isinstance(submitted, str):
+                    token, _, value = submitted.partition(" ")
+                    if token.lower() == temp_uuid:
+                        query_args = value
+
+                if handler:
+                    # inline_temp handlers may take (event,),
+                    # (event, args) or (event, args, data). A bound wrapper
+                    # already has `self` bound, so inspect.signature() reports
+                    # only the arguments that still have to be supplied.
+                    try:
+                        arity = len(inspect.signature(handler).parameters)
+                    except (TypeError, ValueError):
+                        arity = 3
+                    args = (event, query_args, data)[: max(1, min(arity, 3))]
+                    try:
+                        await handler(*args)
+                    except Exception as e:
+                        self.kernel.logger.error(f"inline_temp handler error: {e}")
+                        if hasattr(event, "answer"):
+                            await event.answer(f"Error: {e}", alert=True)
 
     async def close(self) -> None:
         """Close aiohttp session on bot shutdown."""
@@ -781,6 +812,7 @@ class InlineHandlers:
             "rich_rtl": rich_rtl,
             "rich_noautolink": rich_noautolink,
             "rich_files": rich_files,
+            "_inline_placeholder": not bool(buttons),
             "_ttl": ttl,
         }
 
@@ -1799,11 +1831,19 @@ class InlineHandlers:
                     rich_text = form_data.get("rich_text")
                     rich_message = form_data.get("rich_message")
 
+                    result_buttons = buttons or [
+                        [
+                            Button.inline(
+                                " ", data=f"mcub_form_placeholder:{query}".encode()
+                            )
+                        ]
+                    ]
+
                     if rich_text is not None or rich_message is not None:
                         media_kwargs = self._build_article_media_kwargs(media, mtype)
                         article_kwargs = {
                             "id": query,
-                            "buttons": buttons,
+                            "buttons": result_buttons,
                             "rich_text": rich_text,
                             "rich_parse_mode": form_data.get("rich_parse_mode")
                             or "html",
@@ -1826,7 +1866,7 @@ class InlineHandlers:
                                     "Inline Form",
                                     id=query,
                                     text=text,
-                                    buttons=buttons,
+                                    buttons=result_buttons,
                                     parse_mode=parse_mode,
                                     **media_kwargs,
                                 )
@@ -1835,7 +1875,7 @@ class InlineHandlers:
                                     "Inline Form",
                                     id=query,
                                     text=text,
-                                    buttons=buttons,
+                                    buttons=result_buttons,
                                     parse_mode=parse_mode,
                                 )
                         await event.answer([builder])
@@ -1848,7 +1888,7 @@ class InlineHandlers:
                             "Inline Form",
                             id=query,
                             text=text,
-                            buttons=buttons,
+                            buttons=result_buttons,
                             parse_mode=parse_mode,
                         )
                         await event.answer([builder])
@@ -1869,10 +1909,9 @@ class InlineHandlers:
                             result_id=query,
                         )
 
-                    if buttons:
-                        _result_obj = add_inline_keyboard_to_result(
-                            _result_obj, buttons
-                        )
+                    _result_obj = add_inline_keyboard_to_result(
+                        _result_obj, result_buttons
+                    )
 
                     _data = await self.answer_inline_query_custom(
                         inline_query_id=str(event.query.query_id),
@@ -1971,6 +2010,10 @@ class InlineHandlers:
                 self.kernel.logger.debug("[InlineHandlers] duplicate callback ignored")
                 return
 
+            if data_str.startswith("mcub_form_placeholder:"):
+                await event.answer()
+                return
+
             if data_str.startswith(self.INLINE_DENIAL_CALLBACK_PREFIX):
                 await self._handle_inline_denial_reason(event, data_str)
                 return
@@ -2013,13 +2056,6 @@ class InlineHandlers:
                     )
             if not is_allowed:
                 return await event.answer(self.lang["no_access"], alert=False)
-            # 1. Built-in service callbacks
-            if data_str.startswith("show_tb:"):
-                await self._handle_show_traceback(event, data_str)
-            elif data_str.startswith("find_similar:"):
-                await self._handle_find_similar(event, data_str)
-            elif data_str.startswith("mute_err:"):
-                await self._handle_mute_error(event, data_str)
 
             if entry is None:
                 entry = cb_map.get(data_str)
@@ -2086,125 +2122,6 @@ class InlineHandlers:
                     e, message="Error callback_handlers", event=event
                 )
             await event.answer(f"error: {e}")
-
-    async def _handle_show_traceback(self, event, data_str: str) -> None:
-        """Show the stored traceback for a given error ID."""
-        try:
-            # Format is always "show_tb:{error_id}"
-            parts = data_str.split(":", 1)
-            if len(parts) < 2 or not parts[1]:
-                return await event.answer(
-                    f"⚠️ {self.lang['traceback_invalid_id']}", alert=True
-                )
-
-            error_id = parts[1]
-            traceback_text = self.kernel.cache.get(f"tb_{error_id}")
-
-            if not traceback_text:
-                return await event.answer(
-                    f"⚠️ {self.lang['traceback_expired']}", alert=True
-                )
-
-            # traceback_text is already HTML-formatted by ErrorFormatter
-            if len(traceback_text) > 3800:
-                traceback_text = (
-                    traceback_text[:3800] + "\n<code>... [truncated]</code>"
-                )
-
-            await event.edit(
-                f"<b>{self.lang['full_traceback']}:</b>\n{traceback_text}",
-                parse_mode="html",
-                buttons=None,
-            )
-        except Exception as e:
-            self.kernel.logger.error(
-                "Error _handle_show_traceback: %s",
-                "".join(traceback.format_exception(type(e), e, e.__traceback__)),
-            )
-            await event.answer(f"{self.lang['critical_error']}: {e}", alert=True)
-
-    async def _handle_find_similar(self, event, data_str: str) -> None:
-        """Show inline buttons for all recorded errors from the same source function."""
-        try:
-            parts = data_str.split(":", 1)
-            if len(parts) < 2 or not parts[1]:
-                return await event.answer(
-                    f"⚠️ {self.lang['invalid_request']}", alert=True
-                )
-
-            func_hash = parts[1]
-
-            # KernelLogger may be exposed under various attribute names
-            klogger = getattr(self.kernel, "klogger", None) or getattr(
-                self.kernel, "kernel_logger", None
-            )
-            if klogger is not None:
-                similar_ids = klogger.get_similar_errors_by_hash(func_hash)
-            else:
-                # Fallback: access cache directly
-                raw = self.kernel.cache.get(f"similar:{func_hash}")
-                similar_ids = list(raw) if raw else []
-
-            if not similar_ids:
-                return await event.answer(
-                    f"📋 {self.lang['no_similar_errors']}", alert=True
-                )
-
-            buttons = [
-                [Button.inline(f"🔍 {eid}", data=f"show_tb:{eid}")]
-                for eid in similar_ids
-            ]
-            await event.edit(
-                f"📋 <b>{self.lang['similar_errors']} ({len(similar_ids)}):</b>",
-                parse_mode="html",
-                buttons=buttons,
-            )
-        except Exception as e:
-            self.kernel.logger.error(f"Error _handle_find_similar: {e}")
-            await event.answer(f"{self.lang['critical_error']}: {e}", alert=True)
-
-    async def _handle_mute_error(self, event, data_str: str) -> None:
-        """Mute a specific error type+source for one hour."""
-        try:
-            # New format: "mute_err:{token}". The full source is stored in cache.
-            # Old format "mute_err:{error_type}:{source}" is kept as a fallback.
-            parts = data_str.split(":", 2)
-            if len(parts) < 2 or not parts[1]:
-                return await event.answer(
-                    f"⚠️ {self.lang['invalid_format']}", alert=True
-                )
-
-            klogger = getattr(self.kernel, "klogger", None) or getattr(
-                self.kernel, "kernel_logger", None
-            )
-            error_type = ""
-            source = ""
-            if len(parts) == 2 and klogger is not None:
-                target = klogger.get_mute_target(parts[1])
-                if target:
-                    error_type = target["error_type"]
-                    source = target["source"]
-            elif len(parts) >= 3:
-                error_type, source = parts[1], parts[2]
-
-            if not error_type or not source:
-                return await event.answer(
-                    f"⚠️ {self.lang['invalid_request']}", alert=True
-                )
-
-            if klogger is not None:
-                klogger.mute_error(error_type, source)
-            else:
-                # Fallback: write directly to cache
-                self.kernel.cache.set(f"mute:{error_type}:{source}", True, ttl=3600)
-
-            await event.answer(
-                f"🔕 {self.lang('muted_for_hour', error_type=html.escape(error_type), source=html.escape(source))}",
-                alert=True,
-            )
-        except Exception as e:
-            self.kernel.logger.error(f"Error _handle_mute_error: {e}")
-            await event.answer(f"{self.lang['critical_error']}: {e}", alert=True)
 
     async def _dispatch_inline_handler(self, cmd: str, raw_query: str, event) -> bool:
         """Route to a user inline handler once, supporting hikka proxy if needed."""

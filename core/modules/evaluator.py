@@ -19,6 +19,7 @@ import time
 import traceback
 from typing import Any
 
+import meval
 import telethon
 import utils
 
@@ -63,7 +64,6 @@ _LABELS = {
 _RICH_CAPS = (12000, 3500, 1800)
 _PLAIN_CAP = 3500
 _COPY_LIMIT = 256  # Telegram limit for copy_text button payload
-_NO_RETURN = object()
 
 
 def _plain_emoji(text: str) -> str:
@@ -108,37 +108,6 @@ def _truncate_lines(text: str, max_lines: int) -> str:
     return "...\n" + "\n".join(lines[-max_lines:])
 
 
-def _compile_function(code: str, name: str, *, with_arguments: bool = False):
-    tree = ast.parse(code or "pass", mode="exec")
-    body = list(tree.body)
-    if body and isinstance(body[-1], ast.Expr):
-        body[-1] = ast.copy_location(
-            ast.Return(value=body[-1].value), body[-1])
-    body.append(ast.Return(value=ast.Name(id="_NO_RETURN", ctx=ast.Load())))
-
-    fn = ast.AsyncFunctionDef(
-        name=name,
-        args=ast.arguments(
-            posonlyargs=[],
-            args=[],
-            vararg=ast.arg(arg="args") if with_arguments else None,
-            kwonlyargs=[],
-            kw_defaults=[],
-            kwarg=ast.arg(arg="kwargs") if with_arguments else None,
-            defaults=[],
-        ),
-        body=body,
-        decorator_list=[],
-    )
-    module = ast.Module(body=[fn], type_ignores=[])
-    ast.fix_missing_locations(module)
-    return compile(module, "<evaluator>", "exec")
-
-
-def _compile_eval_function(code: str):
-    return _compile_function(code, "__exec")
-
-
 class _EvalFunctionStore:
     """Persistent Python functions exposed to evaluator code as ``function``."""
 
@@ -149,7 +118,6 @@ class _EvalFunctionStore:
     def __init__(self, owner: EvalModule) -> None:
         self._owner = owner
         self._code: dict[str, str] = {}
-        self._compiled: dict[str, Any] = {}
         self._scope: contextvars.ContextVar[dict[str, Any] | None] = (
             contextvars.ContextVar("evaluator_function_scope", default=None)
         )
@@ -163,16 +131,13 @@ class _EvalFunctionStore:
                 continue
             try:
                 self._validate_name(name)
-                compiled = _compile_function(
-                    code, "__stored_function", with_arguments=True
-                )
+                ast.parse(code or "pass", mode="exec")
             except (SyntaxError, ValueError):
                 self._owner.kernel.logger.warning(
                     "evaluator: ignoring invalid stored function %r", name
                 )
                 continue
             self._code[name] = code
-            self._compiled[name] = compiled
 
     def bind(self, scope: dict[str, Any]) -> None:
         self._scope.set(scope)
@@ -184,22 +149,17 @@ class _EvalFunctionStore:
         self._validate_name(name)
         if not isinstance(code, str):
             raise TypeError("function code must be a string")
-        compiled = _compile_function(
-            code, "__stored_function", with_arguments=True)
+        ast.parse(code or "pass", mode="exec")
         previous_code = self._code.get(name)
-        previous_compiled = self._compiled.get(name)
         self._code[name] = code
-        self._compiled[name] = compiled
         try:
             if not await self._save():
                 raise RuntimeError("could not save evaluator function")
         except Exception:
             if previous_code is None:
                 self._code.pop(name, None)
-                self._compiled.pop(name, None)
             else:
                 self._code[name] = previous_code
-                self._compiled[name] = previous_compiled
             raise
         return self(name)
 
@@ -207,13 +167,11 @@ class _EvalFunctionStore:
         if name not in self._code:
             return False
         code = self._code.pop(name)
-        compiled = self._compiled.pop(name)
         try:
             if not await self._save():
                 raise RuntimeError("could not save evaluator functions")
         except Exception:
             self._code[name] = code
-            self._compiled[name] = compiled
             raise
         return True
 
@@ -225,15 +183,16 @@ class _EvalFunctionStore:
         raise AttributeError(name)
 
     def __call__(self, name: str):
-        if name not in self._compiled:
+        if name not in self._code:
             raise KeyError(f"unknown evaluator function: {name}")
-        compiled = self._compiled[name]
+        code = self._code[name]
 
         async def invoke(*args, **kwargs):
             scope = dict(self._scope.get() or {})
+            scope.setdefault("__name__", "__main__")
+            scope.setdefault("__package__", None)
             scope.update({"args": args, "kwargs": kwargs, "function": self})
-            exec(compiled, scope)
-            return await scope["__stored_function"](*args, **kwargs)
+            return await meval.meval(code, scope, **scope)
 
         return invoke
 
@@ -407,18 +366,18 @@ class EvalModule(loader.ModuleBase):
             "events": telethon.events,
             "pipe_input": pipe_input,
             "_": pipe_input,
-            "_NO_RETURN": _NO_RETURN,
             "function": self._functions,
         }
         self._functions.bind(local_vars)
 
         tb_raw: str | None = None
         stdout_text = ""
-        return_val = _NO_RETURN
+        return_val = None
+        local_vars.setdefault("__name__", "__main__")
+        local_vars.setdefault("__package__", None)
         try:
             with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-                exec(_compile_eval_function(code), local_vars)
-                return_val = await local_vars["__exec"]()
+                return_val = await meval.meval(code, local_vars, **local_vars)
             stdout_text = output.getvalue()
         except Exception:
             tb_raw = traceback.format_exc()
@@ -453,7 +412,7 @@ class EvalModule(loader.ModuleBase):
                     f"<blockquote expandable><code>{
                         html.escape(stdout_text)}</code></blockquote>"
                 )
-            if return_val is not _NO_RETURN and return_val is not None:
+            if return_val is not None:
                 ret_text = _truncate_lines(
                     _format_eval_value(return_val), max_lines)
                 result_parts.append(
@@ -471,7 +430,7 @@ class EvalModule(loader.ModuleBase):
             sections = [("error", tb_clean)]
         else:
             sections = [("output", stdout_text)]
-            if return_val is not _NO_RETURN and return_val is not None:
+            if return_val is not None:
                 sections.append(("return", _format_eval_value(return_val)))
 
         if await self._rich_card(

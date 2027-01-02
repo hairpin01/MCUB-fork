@@ -991,15 +991,18 @@ async def api_bot_start(request: web.Request) -> web.Response:
     if kernel is None:
         return web.json_response({"error": "Kernel not ready"}, status=503)
 
-    token = kernel.config.get("inline_bot_token")
+    from core.lib.base.telegram_backend import bot_token_key, config_value
+
+    token = config_value(kernel.config, bot_token_key(kernel))
     if not token:
         return web.json_response({"error": "No bot token configured"}, status=400)
 
     try:
-        from core_inline.bot import InlineBot
-
-        inline_bot = InlineBot(kernel)
-        await inline_bot.start_bot()
+        bot_client = await kernel.start_inline_bot()
+        if bot_client is None:
+            return web.json_response(
+                {"error": "Inline bot failed to start"}, status=503
+            )
         return web.json_response({"success": True, "message": "Bot started"})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)

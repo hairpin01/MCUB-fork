@@ -357,7 +357,7 @@ class InlineMessage:
         # Callback payloads arrive as bytes from Telethon but as str from the
         # aiogram adapters, so both shapes are accepted here.
         self.data: bytes | str = getattr(event, "data", b"")
-        self.inline_message_id = _serialize_inline_message_id(
+        self.inline_message_id = (
             getattr(event, "inline_message_id", None)
             or getattr(event, "_inline_msg_id", None)
             or (
@@ -372,9 +372,7 @@ class InlineMessage:
             if cache is not None:
                 form_data = cache.get(self.unit_id) or cache.get(f"msg_{self.unit_id}")
                 if form_data:
-                    self.inline_message_id = _serialize_inline_message_id(
-                        form_data.get("inline_message_id")
-                    )
+                    self.inline_message_id = form_data.get("inline_message_id")
         self.chat_id = getattr(event, "chat_id", None)
         self.message_id = (
             getattr(event, "message_id", None)
@@ -459,7 +457,7 @@ class InlineMessage:
             return self.inline_message_id
         form_data = self._form_data()
         if form_data:
-            return _serialize_inline_message_id(form_data.get("inline_message_id"))
+            return form_data.get("inline_message_id")
         return None
 
     async def edit(

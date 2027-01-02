@@ -10,7 +10,7 @@ import shutil
 
 import aiohttp
 from telethon import (
-    __path__ as path_telethon,
+    tl
 )
 from telethon import (
     __version__ as version_telethon,
@@ -57,8 +57,8 @@ class SettingsModule(ModuleBase):
 
     def _s(self, key: str, **kwargs) -> str:
         """Get localized string."""
-        text = self.strings(key)
-        return text.format(**kwargs) if kwargs else text
+        text = self.strings(key, **kwargs)
+        return text
 
     def _get_db_path(self) -> str:
         db_manager = getattr(self.kernel, "db_manager", None)
@@ -597,7 +597,7 @@ class SettingsModule(ModuleBase):
         version_kernel = self.kernel.VERSION
         branch = await self.kernel.version_manager.detect_branch()
         commit_sha = await self.kernel.version_manager.get_commit_sha()
-        commit_url = await self.kernel.version_manager.get_github_commit_url()
+        #commit_url = await self.kernel.version_manager.get_github_commit_url()
         me = await self.client.get_me()
         user = f'<tg-emoji emoji-id="{self.user_emojis.get(me.id, "5470015630302287916")}">{"Ⓜ️" if me.id in self.user_emojis else "🕳"}</tg-emoji>'
         mcub_emoji = (
@@ -606,11 +606,10 @@ class SettingsModule(ModuleBase):
             else "Mitrich UserBot"
         )
 
-        text = f"""<blockquote>{mcub_emoji} <code>{version_kernel}</code> #<a href="{commit_url}">{commit_sha}</a></blockquote>
-<blockquote><tg-emoji emoji-id="5397575638146110953">🌎</tg-emoji> <strong>Telethon-MCUB</strong>: <code>{version_telethon}</code>
-<tg-emoji emoji-id="5471950641918121951">☃️</tg-emoji> <strong>Path to Telethon-MCUB:</strong> <code>{' '.join(path_telethon)}</code></blockquote>
-
-<blockquote><tg-emoji emoji-id="5449918202718985124">🌳</tg-emoji> Branch <strong>{branch}</strong>!</blockquote>"""
+        text = f"""<blockquote>{mcub_emoji} <code>{version_kernel}</code></blockquote>
+<blockquote><tg-emoji emoji-id="5397575638146110953">🌎</tg-emoji> <a href="https://github.com/hairpin01/Telethon-MCUB">Telethon-MCUB</a> <code>{version_telethon}</code> · layer <code>{tl.alltlobjects.LAYER}</code>
+<tg-emoji emoji-id="5471950641918121951">☃️</tg-emoji> <b>Build:</b> <code>{branch}@{commit_sha}</code></blockquote>
+<blockquote><tg-emoji emoji-id="5449918202718985124">🌳</tg-emoji> <a href='https://t.me/MCUB_support'>Support</a> | <a href='https://github.com/hairpin01/MCUB-fork'>Source</a></blockquote>"""
         banner_url = "https://raw.githubusercontent.com/hairpin01/MCUB-fork/refs/heads/main/img/info.jpg"
 
         await event.edit(

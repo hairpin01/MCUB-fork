@@ -510,6 +510,14 @@ class KernelHandlersMixin:
         """Start the inline bot client if configured."""
         return await self._client_mgr.setup_inline_bot()
 
+    async def start_inline_bot(self):
+        """Return the single managed inline bot client, starting it if needed."""
+        return await self._client_mgr.start_inline_bot()
+
+    async def stop_inline_bot(self) -> None:
+        """Stop the managed inline bot client and its runtime resources."""
+        await self._client_mgr.stop_inline_bot()
+
     async def safe_connect(self) -> bool:
         """Reconnect the client with exponential back-off."""
         return await self._client_mgr.safe_connect()

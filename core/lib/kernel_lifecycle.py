@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import gc
-import html
 import os
 import secrets
 import time
-import traceback
 from typing import TYPE_CHECKING, Any
 
 from core.lib.types.event import Event
@@ -24,7 +22,7 @@ try:
     from mcub_utils.utils.html_parser import HTML_PARSER_AVAILABLE
 except ImportError:
     HTML_PARSER_AVAILABLE = False
-from telethon import events, install_uvloop
+from telethon import install_uvloop
 
 from core.lib.loader.kernel_proxy import wrap_event_for_module
 from core.lib.utils import purge_caches
@@ -153,7 +151,6 @@ class KernelLifecycleMixin:
             self._log_if_logger("warning", "telegram logging setup failed: %s", e)
             await self.handle_error(e, message="Telegram logging setup failed")
         strings = self._get_strings()
-        from telethon.errors import RPCError
 
         async def _monitor_connection():
             """Monitor connection state and log events."""
@@ -176,9 +173,6 @@ class KernelLifecycleMixin:
                 await asyncio.sleep(1)
 
         self._connection_monitor = asyncio.create_task(_monitor_connection())
-        _tele = '<tg-emoji emoji-id="5429283852684124412">🔭</tg-emoji>'
-        _note = '<tg-emoji emoji-id="5334882760735598374">📝</tg-emoji>'
-
         if self.dispatcher is not None:
             self._core_message_handler = self.dispatcher.watcher_message_handler
             self._core_fallback_message_handler = (
@@ -209,43 +203,6 @@ class KernelLifecycleMixin:
             else:
                 await self._load_startup_modules()
         modules_end = time.time()
-
-        if hasattr(self, "bot_client") and self.bot_client:
-
-            @self.bot_client.on(events.NewMessage(pattern="/"))
-            async def bot_command_handler(event):
-                try:
-                    await self.process_bot_command(event)
-                except Exception as e:
-                    await self.handle_error(
-                        e, source="bot_command_handler", event=event
-                    )
-
-                    if isinstance(e, RPCError):
-                        cmd_text = html.escape(event.text or "")
-                        rpc_msg = html.escape(str(e))
-                        try:
-                            await event.edit(
-                                f"{_tele} {strings('call_failed', cmd=cmd_text, rpc_msg=rpc_msg)}",
-                                parse_mode="html",
-                            )
-                        except Exception as edit_err:
-                            self.logger.error(
-                                f"{strings('could_not_edit', error=edit_err)}"
-                            )
-                        return
-
-                    tb = traceback.format_exc()
-                    if len(tb) > 1000:
-                        tb = tb[-1000:] + "\n...(truncated)"
-                    safe_cmd = html.escape(event.text or "")
-                    try:
-                        await event.edit(
-                            f"{_tele} {strings('call_failed_traceback', cmd=safe_cmd, traceback=tb)}",
-                            parse_mode="html",
-                        )
-                    except Exception as edit_err:
-                        self.logger.error(f"Could not edit error message: {edit_err}")
 
         _logo_art = (
             " _    _  ____ _   _ ____\n"
@@ -456,11 +413,11 @@ class KernelLifecycleMixin:
             finally:
                 self._web_runner = None
 
-        if hasattr(self, "bot_client") and self.bot_client:
+        if getattr(self, "_client_mgr", None) is not None:
             try:
-                await self.bot_client.disconnect()
+                await self.stop_inline_bot()
             except Exception:
-                pass
+                self._log_if_logger("warning", "inline bot shutdown failed")
 
         try:
             import aiohttp

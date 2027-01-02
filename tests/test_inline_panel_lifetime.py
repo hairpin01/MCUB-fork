@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from telethon.tl.types import InputBotInlineMessageID64
+from telethon.tl.types import InputBotInlineMessageID64, UpdateBotInlineSend
 
 from core.lib.loader.hikka_compat.runtime import InlineProxy
 from core.lib.time.cache import TTLCache
@@ -23,6 +23,66 @@ def kernel():
         client=None,
         cache=TTLCache(),
     )
+
+
+@pytest.mark.asyncio
+async def test_inline_send_stores_raw_message_id_and_resolves_waiter(kernel):
+    from telethon import events
+
+    from core_inline.handlers import InlineHandlers, register_inline_id_waiter
+
+    handlers = []
+    client = AsyncMock()
+
+    def on(event_builder):
+        def register(handler):
+            handlers.append((event_builder, handler))
+            return handler
+
+        return register
+
+    client.on = on
+    kernel.bot_client = client
+    kernel.cache.set(
+        "form_test", {"_ttl": 30, "_inline_placeholder": True}, ttl=30
+    )
+    inline_handlers = InlineHandlers.__new__(InlineHandlers)
+    inline_handlers.kernel = kernel
+    inline_handlers.bot_client = client
+    inline_handlers._setup_inline_send_handler()
+
+    event = events.InlineSend.Event(
+        UpdateBotInlineSend(
+            user_id=123,
+            query="form_test",
+            id="result_1",
+            msg_id=InputBotInlineMessageID64(2, 3, 4, 5),
+        )
+    )
+    handler = handlers[0][1]
+    waiter = register_inline_id_waiter(kernel, "form_test")
+    await handler(event)
+
+    assert kernel.cache.get("form_test")["inline_message_id"] is event.msg_id
+    assert await waiter is event.msg_id
+    request = client.await_args.args[0]
+    assert request.id is event.msg_id
+    assert request.reply_markup.rows == []
+
+
+@pytest.mark.asyncio
+async def test_clear_inline_form_placeholder_sends_empty_markup(kernel):
+    from core_inline.handlers import clear_inline_form_placeholder
+
+    client = AsyncMock()
+    kernel.bot_client = client
+    inline_message_id = InputBotInlineMessageID64(2, 3, 4, 5)
+
+    await clear_inline_form_placeholder(kernel, inline_message_id)
+
+    request = client.await_args.args[0]
+    assert request.id is inline_message_id
+    assert request.reply_markup.rows == []
 
 
 @pytest.mark.asyncio

@@ -899,6 +899,12 @@ class InlineManager:
                 result_index = 0
                 k.logger.debug("[inline] result_index reset to 0")
 
+            from core_inline.handlers import (
+                register_inline_id_waiter,
+                wait_inline_id,
+            )
+
+            inline_id_waiter = register_inline_id_waiter(k, query)
             click_kwargs = {}
             if silent:
                 click_kwargs["silent"] = silent
@@ -945,21 +951,13 @@ class InlineManager:
                     await delete()
 
             if message:
-                from core_inline.handlers import wait_inline_id
-
-                from core.lib.types.inline_message import (
-                    _serialize_inline_message_id,
-                )
-
                 cache = getattr(k, "cache", None)
                 form_data = (cache.get(query) if cache is not None else None) or {}
                 inline_msg_id = getattr(message, "inline_message_id", None) or getattr(
                     message, "_inline_msg_id", None
                 )
                 if inline_msg_id:
-                    form_data["inline_message_id"] = _serialize_inline_message_id(
-                        inline_msg_id
-                    )
+                    form_data["inline_message_id"] = inline_msg_id
                     if cache:
                         cache.set(query, form_data, ttl=form_data.get("_ttl", 3600))
                 else:
@@ -967,7 +965,9 @@ class InlineManager:
                     # of sendInlineBotResult's response updates, which is the
                     # bot's feedback and often has msg_id unset. Wait for the
                     # real UpdateBotInlineSend so the message can be edited.
-                    inline_msg_id = await wait_inline_id(k, query)
+                    inline_msg_id = await wait_inline_id(
+                        k, query, waiter=inline_id_waiter
+                    )
                     if inline_msg_id:
                         message.inline_message_id = inline_msg_id
                         message._inline_msg_id = inline_msg_id
@@ -982,7 +982,15 @@ class InlineManager:
             message.form_id = query
             from core.lib.types import InlineMessage as NativeInlineMessage
 
-            return True, NativeInlineMessage(message, unit_id=query, kernel=k)
+            inline_message = NativeInlineMessage(message, unit_id=query, kernel=k)
+            from core.lib.types.inline_message import is_inline_message_id
+
+            inline_msg_id = getattr(message, "inline_message_id", None) or getattr(
+                message, "_inline_msg_id", None
+            )
+            if is_inline_message_id(inline_msg_id):
+                inline_message.inline_message_id = inline_msg_id
+            return True, inline_message
 
         except ChatSendInlineForbiddenError:
             if form_sms:

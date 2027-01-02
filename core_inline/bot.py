@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import aiohttp
-from telethon import TelegramClient, events
+from telethon import TelegramClient
 
 
 @dataclass(slots=True)
@@ -45,10 +45,7 @@ class BotProvisionResult:
 class InlineBot:
     """Inline bot manager.
 
-    This class handles:
-    - Bot provisioning (manual token or BotFather auto-creation).
-    - Bot API profile/commands configuration via HTTP.
-    - Runtime Telethon bot client startup for inline handlers.
+    This class handles bot provisioning and delegates runtime lifecycle to the kernel.
     """
 
     def __init__(self, kernel: Any | None) -> None:
@@ -62,8 +59,6 @@ class InlineBot:
         self.bot_client: TelegramClient | None = None
         self.token: str | None = None
         self.username: str | None = None
-        self._telethon_task: asyncio.Task | None = None
-
         if kernel and getattr(kernel, "logger", None):
             self.logger: logging.Logger = kernel.logger
         else:
@@ -78,7 +73,9 @@ class InlineBot:
             self.logger.warning("[InlineBot] setup skipped: kernel is not available")
             return
 
-        self.token = self.kernel.config.get("inline_bot_token")
+        from core.lib.base.telegram_backend import bot_token_key
+
+        self.token = self.kernel.config.get(bot_token_key(self.kernel))
         self.username = self.kernel.config.get("inline_bot_username")
 
         self.logger.debug(
@@ -95,19 +92,10 @@ class InlineBot:
         self.logger.debug("[InlineBot] setup complete")
 
     async def stop_bot(self) -> None:
-        """Disconnect runtime Telethon bot client if active."""
-
-        if self._telethon_task is not None:
-            self._telethon_task.cancel()
-            try:
-                await self._telethon_task
-            except (asyncio.CancelledError, Exception):
-                pass
-            self._telethon_task = None
-
-        if self.bot_client and self.bot_client.is_connected():
-            await self.bot_client.disconnect()
-            self.logger.info("[InlineBot] bot stopped")
+        """Stop the runtime owned by the kernel's ClientManager."""
+        if self.kernel is not None:
+            await self.kernel.stop_inline_bot()
+        self.bot_client = None
 
     async def create_bot(self) -> None:
         """Interactive CLI flow for creating/configuring inline bot."""
@@ -171,7 +159,9 @@ class InlineBot:
 
         if mode == "config":
             if self.kernel:
-                token = token or self.kernel.config.get("inline_bot_token")
+                from core.lib.base.telegram_backend import bot_token_key
+
+                token = token or self.kernel.config.get(bot_token_key(self.kernel))
                 username = username or self.kernel.config.get("inline_bot_username")
             if not token:
                 return BotProvisionResult(
@@ -808,81 +798,26 @@ class InlineBot:
         if self.kernel.client and self.kernel.client.is_connected():
             await self.kernel.client.disconnect()
 
-        if (
-            hasattr(self.kernel, "bot_client")
-            and self.kernel.bot_client
-            and self.kernel.bot_client.is_connected()
-        ):
-            await self.kernel.bot_client.disconnect()
-
+        await self.kernel.stop_inline_bot()
         await self.kernel.restart()
 
-    async def start_bot(self) -> None:
-        """Start Telethon runtime bot client and register handlers.
-
-        Returns:
-            None.
-        """
-
-        if not self.kernel:
+    async def start_bot(self) -> TelegramClient | None:
+        """Start or return the kernel-owned inline bot runtime."""
+        if self.kernel is None:
             self.logger.error("[InlineBot] start_bot requires kernel context")
-            return
+            return None
 
-        self.token = self.token or self.kernel.config.get("inline_bot_token")
+        from core.lib.base.telegram_backend import bot_token_key
+
+        self.token = self.kernel.config.get(bot_token_key(self.kernel))
         if not self.token:
             self.logger.error("[InlineBot] cannot start: token is missing")
-            return
+            return None
 
-        from mcub_utils.utils.security import get_sessions_dir
-
-        sessions_dir = get_sessions_dir(self.kernel.API_ID, self.kernel.API_HASH)
-        session_name = os.path.join(sessions_dir, "inline_bot")
-        self.logger.info("[InlineBot] starting runtime client session=%s", session_name)
-        self.bot_client = TelegramClient(
-            session_name,
-            self.kernel.API_ID,
-            self.kernel.API_HASH,
-            timeout=30,
-            connection_retries=-1,
-            auto_reconnect=True,
-        )
-
-        try:
-            await self.bot_client.connect()
-            if not await self.bot_client.is_user_authorized():
-                await self.bot_client.start(bot_token=self.token)
-
-            me = await self.bot_client.get_me()
-            self.username = me.username
-            self.kernel.inline_bot_user_id = getattr(me, "id", None)
-            self.kernel.inline_bot_username = self.username
-            self._persist_credentials()
-
-            from .handlers import InlineHandlers
-
-            handlers = InlineHandlers(self.kernel, self.bot_client)
-            await handlers.register_handlers()
-
-            self.kernel.bot_client = self.bot_client
-            await self._register_module_commands()
-
-            dispatcher = getattr(self.kernel, "dispatcher", None)
-            if dispatcher is not None and hasattr(dispatcher, "register_guest"):
-                dispatcher.register_guest(self.bot_client)
-
-            self.logger.info(
-                "[InlineBot] runtime client started username=@%s", self.username
-            )
-            self._telethon_task = asyncio.create_task(
-                self.bot_client.run_until_disconnected()
-            )
-            if not self.kernel.premium_user:
-                self.bot_client.convert_emoji = True
-                self.kernel.logger.debug(
-                    "convert emoji on: %s", self.bot_client.convert_emoji
-                )
-        except Exception:
-            self.logger.error("[InlineBot] runtime start failed", exc_info=True)
+        self.bot_client = await self.kernel.start_inline_bot()
+        if self.bot_client is not None:
+            self.username = getattr(self.kernel, "inline_bot_username", None)
+        return self.bot_client
 
     def _persist_credentials(self) -> None:
         """Persist bot token/username to kernel config when available."""
@@ -891,7 +826,9 @@ class InlineBot:
             return
 
         if self.token:
-            self.kernel.config["inline_bot_token"] = self.token
+            from core.lib.base.telegram_backend import bot_token_key
+
+            self.kernel.config[bot_token_key(self.kernel)] = self.token
         if self.username:
             self.kernel.config["inline_bot_username"] = self.username
         self._write_config_atomic(self.kernel.CONFIG_FILE, self.kernel.config)
@@ -917,47 +854,6 @@ class InlineBot:
                 self.logger.error(
                     "[InlineBot] fallback config write failed", exc_info=True
                 )
-
-    async def _register_module_commands(self) -> None:
-        """Attach module command handlers to runtime Telethon bot client."""
-
-        if not self.kernel or not self.bot_client:
-            self.logger.warning(
-                "[InlineBot] cannot register commands: bot client missing"
-            )
-            return
-
-        try:
-            registered_count = 0
-            for _, (pattern, handler) in self.kernel.bot_command_handlers.items():
-
-                async def command_wrapper(
-                    event: Any, handler: Any = handler, pattern: str = pattern
-                ) -> None:
-                    try:
-                        self.logger.debug(
-                            "[InlineBot] executing bot command pattern=%s", pattern
-                        )
-                        await handler(event)
-                    except Exception as exc:
-                        await self.kernel.handle_error(
-                            exc,
-                            message=f"bot_command:{pattern}",
-                            event=event,
-                        )
-
-                self.bot_client.add_event_handler(
-                    command_wrapper,
-                    events.NewMessage(pattern=pattern),
-                )
-                registered_count += 1
-
-            self.logger.info(
-                "[InlineBot] module commands registered total=%s",
-                registered_count,
-            )
-        except Exception:
-            self.logger.error("[InlineBot] command registration failed", exc_info=True)
 
     @staticmethod
     def _mask_token(token: str) -> str:

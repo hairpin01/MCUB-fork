@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import json
 import os
 import random
@@ -47,10 +48,11 @@ def module_identities(kernel):
 
 
 try:
-    from telethon import TelegramClient as _TelegramClient
+    from telethon import TelegramClient as _TelegramClient, events
 except Exception as e:
     print(f"\033[93m⚠  Degraded: telethon import failed in client.py: {e}\033[0m")
     TelegramClient = None
+    events = None
 else:
 
     class TelegramClient(_TelegramClient):
@@ -173,6 +175,11 @@ class ClientManager:
 
     def __init__(self, kernel: Kernel) -> None:
         self.k = kernel
+        self._inline_bot_lock = asyncio.Lock()
+        self._inline_bot_token: str | None = None
+        self._inline_bot_client = None
+        self._inline_bot_task: asyncio.Task | None = None
+        self._inline_handlers = None
 
     def _get_session_path(self, name: str) -> str:
         """Get session path in ~/.MCUB/{hash}/sessions/."""
@@ -368,87 +375,172 @@ class ClientManager:
             k.logger.warning("Could not write token marker: %s", exc)
 
     async def setup_inline_bot(self) -> bool:
-        """Start the inline bot client if a token is configured.
+        """Compatibility wrapper for starting the shared inline runtime."""
+        return await self.start_inline_bot() is not None
 
-        Registers InlineHandlers and schedules the bot as a background task.
-
-        Returns:
-            True when the bot started successfully.
-        """
+    async def start_inline_bot(self) -> TelegramClient | None:
+        """Return the running inline client, starting it once when necessary."""
         from mcub_utils.utils.security import ensure_locked_after_write
 
         k = self.k
-        key = bot_token_key(k)
-        token = config_value(k.config, key)
+        token = config_value(k.config, bot_token_key(k))
         if not token:
             k.logger.warning("Inline bot not configured (no token)")
-            return False
+            return None
 
-        k.logger.info("Starting inline bot...")
-        k.logger.debug(
-            "Preparing inline bot session=%r token_present=%s",
-            "inline_bot_session",
-            True,
-        )
+        async with self._inline_bot_lock:
+            current = self._inline_bot_client
+            if (
+                current is not None
+                and current.is_connected()
+                and self._inline_bot_task is not None
+                and not self._inline_bot_task.done()
+                and self._inline_bot_token == token
+            ):
+                return current
 
-        session_path = self._get_session_path("inline_bot_session")
-        await self._invalidate_session_on_token_change(session_path, token)
-        session = (
-            open_test_session(session_path) if is_test_backend(k) else session_path
-        )
-        k.bot_client = TelegramClient(
-            session,
-            k.API_ID,
-            k.API_HASH,
-            timeout=30,
-            connection_retries=-1,
-            auto_reconnect=True,
-        )
+            if current is not None:
+                await self._stop_inline_bot_locked()
 
-        try:
-            k.logger.debug("Authorizing inline bot client")
-            await k.bot_client.start(bot_token=token)
-
-            session_file = f"{session_path}.session"
-            ensure_locked_after_write(session_file, k.logger)
-
-            bot_me = await k.bot_client.get_me()
-            k.bot_client._startup_user = bot_me
-            k.config["inline_bot_username"] = bot_me.username
-            k.logger.debug(
-                "Inline bot authorized username=%r id=%r",
-                getattr(bot_me, "username", None),
-                getattr(bot_me, "id", None),
+            k.logger.info("Starting inline bot...")
+            session_path = self._get_session_path("inline_bot_session")
+            await self._invalidate_session_on_token_change(session_path, token)
+            session = (
+                open_test_session(session_path) if is_test_backend(k) else session_path
             )
-
-            if not is_test_backend(k):
-                with open(k.CONFIG_FILE, "w", encoding="utf-8") as f:
-                    json.dump(k.config, f, ensure_ascii=False, indent=2)
-                ensure_locked_after_write(k.CONFIG_FILE, k.logger)
-                k.logger.debug("Inline bot config persisted file=%r", k.CONFIG_FILE)
-
-            from core_inline.handlers import InlineHandlers
-
-            handlers = InlineHandlers(k, k.bot_client)
-            await handlers.register_handlers()
-            k.logger.debug("Inline bot handlers registered")
-
-            task = asyncio.create_task(k.bot_client.run_until_disconnected())
-            if not hasattr(k, "_background_tasks"):
-                k._background_tasks = []
-            k._background_tasks.append(task)
-            k.logger.debug(
-                "Inline bot background task added total_tasks=%d",
-                len(k._background_tasks),
+            bot_client = TelegramClient(
+                session,
+                k.API_ID,
+                k.API_HASH,
+                timeout=30,
+                connection_retries=-1,
+                auto_reconnect=True,
             )
+            k.bot_client = bot_client
+            self._inline_bot_client = bot_client
 
-            k.logger.info(f"Inline bot started: @{bot_me.username}")
-            return True
+            try:
+                k.logger.debug("Authorizing inline bot client")
+                await bot_client.start(bot_token=token)
+                ensure_locked_after_write(f"{session_path}.session", k.logger)
 
-        except Exception as e:
-            k.logger.error(f"Inline bot handler registration failed: {e}")
-            traceback.print_exc()
-            return False
+                bot_me = await bot_client.get_me()
+                bot_client._startup_user = bot_me
+                k.config["inline_bot_username"] = bot_me.username
+                k.inline_bot_user_id = getattr(bot_me, "id", None)
+                k.inline_bot_username = bot_me.username
+
+                if not is_test_backend(k):
+                    with open(k.CONFIG_FILE, "w", encoding="utf-8") as f:
+                        json.dump(k.config, f, ensure_ascii=False, indent=2)
+                    ensure_locked_after_write(k.CONFIG_FILE, k.logger)
+
+                from core_inline.handlers import InlineHandlers
+
+                handlers = InlineHandlers(k, bot_client)
+                self._inline_handlers = handlers
+                await handlers.register_handlers()
+                self._register_inline_bot_command_dispatcher(bot_client)
+
+                dispatcher = getattr(k, "dispatcher", None)
+                if dispatcher is not None and hasattr(dispatcher, "register_guest"):
+                    dispatcher.register_guest(bot_client)
+
+                if not getattr(k, "premium_user", False):
+                    bot_client.convert_emoji = True
+
+                self._inline_bot_token = token
+                self._inline_bot_task = asyncio.create_task(
+                    bot_client.run_until_disconnected()
+                )
+                k.logger.info("Inline bot started: @%s", bot_me.username)
+                return bot_client
+            except asyncio.CancelledError:
+                await self._stop_inline_bot_locked()
+                raise
+            except Exception as e:
+                k.logger.error("Inline bot startup failed: %s", e, exc_info=True)
+                await self._stop_inline_bot_locked()
+                return None
+
+    def _register_inline_bot_command_dispatcher(self, bot_client) -> None:
+        """Register one dynamic dispatcher for commands loaded at any time."""
+        if events is None:
+            return
+
+        @bot_client.on(events.NewMessage(pattern="/"))
+        async def bot_command_handler(event) -> None:
+            try:
+                await self.k.process_bot_command(event)
+            except Exception as exc:
+                await self.k.handle_error(
+                    exc,
+                    source="bot_command_handler",
+                    event=event,
+                )
+                strings = self.k._get_strings()
+                from telethon.errors import RPCError
+
+                safe_command = html.escape(event.text or "")
+                try:
+                    if isinstance(exc, RPCError):
+                        await event.edit(
+                            strings(
+                                "call_failed",
+                                cmd=safe_command,
+                                rpc_msg=html.escape(str(exc)),
+                            ),
+                            parse_mode="html",
+                        )
+                    else:
+                        await event.edit(
+                            f"<b>{strings('error')}: {safe_command}</b>",
+                            parse_mode="html",
+                        )
+                except Exception:
+                    self.k.logger.debug(
+                        "Could not send bot command error response", exc_info=True
+                    )
+
+    async def stop_inline_bot(self) -> None:
+        """Stop the owned inline client and its handler resources."""
+        async with self._inline_bot_lock:
+            await self._stop_inline_bot_locked()
+
+    async def _stop_inline_bot_locked(self) -> None:
+        task = self._inline_bot_task
+        self._inline_bot_task = None
+        if task is not None:
+            if not task.done():
+                task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                self.k.logger.debug(
+                    "Inline bot runtime task ended with an error", exc_info=True
+                )
+
+        handlers = self._inline_handlers
+        self._inline_handlers = None
+        if handlers is not None:
+            try:
+                await handlers.close()
+            except Exception:
+                self.k.logger.debug("Inline handler cleanup failed", exc_info=True)
+
+        bot_client = self._inline_bot_client
+        self._inline_bot_client = None
+        if bot_client is not None:
+            try:
+                await bot_client.disconnect()
+            except Exception:
+                self.k.logger.debug("Inline bot disconnect failed", exc_info=True)
+            if getattr(self.k, "bot_client", None) is bot_client:
+                self.k.bot_client = None
+
+        self._inline_bot_token = None
 
     async def safe_connect(self) -> bool:
         """Attempt to (re-)connect the client with exponential back-off.

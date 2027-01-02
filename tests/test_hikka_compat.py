@@ -1016,6 +1016,37 @@ class TestUtils:
         assert result is False or isinstance(result, str)
 
 
+class TestHikkaDependencyInstallFailure:
+    def test_failed_missing_dependency_install_stops_loading(self, monkeypatch):
+        import asyncio
+
+        from core.lib.loader.hikka_compat import fake_package
+
+        class FailedProcess:
+            returncode = 1
+
+            async def communicate(self):
+                return b"", b"no matching distribution"
+
+        create_process = AsyncMock(return_value=FailedProcess())
+        monkeypatch.setattr(
+            fake_package.asyncio, "create_subprocess_exec", create_process
+        )
+        kernel = types.SimpleNamespace(logger=MagicMock())
+
+        ok, message, data = asyncio.run(
+            fake_package._load_hikka_source(
+                kernel, "/tmp/missing_dep.py", "missing_dep", "import mcub", "hikka"
+            )
+        )
+
+        assert ok is False
+        assert "Could not install missing dependency 'mcub'" in message
+        assert data == {}
+        assert create_process.await_count == 3
+        kernel.logger.warning.assert_called_once()
+
+
 class TestRuntimeModuleUI:
     """Test pre-ready UI compatibility helpers for Heroku modules."""
 

@@ -2476,9 +2476,16 @@ async def _load_hikka_source(
             if not installed:
                 kernel.logger.warning(
                     f"[hikka_compat] Could not install '{missing_pkg}' - "
-                    f"trying to continue anyway"
+                    f"stopping module load"
                 )
-                continue
+                _restore_dangerous_modules()
+                sys.modules.pop(child_pkg, None)
+                return (
+                    False,
+                    f"Could not install missing dependency '{missing_pkg}' "
+                    f"while loading {module_name}",
+                    {},
+                )
 
             mod_obj.__dict__.clear()
             mod_obj.__file__ = file_path

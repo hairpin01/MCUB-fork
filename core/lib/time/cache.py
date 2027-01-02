@@ -152,6 +152,14 @@ class TTLCache:
         )
         self._compact_heap_if_needed()
 
+    def clear_except(self, prefixes: tuple[str, ...]) -> None:
+        """Free rebuildable entries without extending retained deadlines."""
+        self._cleanup_expired()
+        for key in list(self.cache):
+            if not isinstance(key, str) or not key.startswith(prefixes):
+                del self.cache[key]
+        self._compact_heap_if_needed()
+
     def clear(self) -> None:
         """Remove all items from the cache."""
         cache_size = len(self.cache)
